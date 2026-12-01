@@ -456,6 +456,7 @@ CREATE TABLE instrument_daily_status (
     asm_category        VARCHAR,     -- LONG_TERM / SHORT_TERM
     is_fno_ban          BOOLEAN,
     is_cas_stock        BOOLEAN,     -- E04-S05, NSE's security master; NULL: the earlier deadline
+    has_circuit_band    BOOLEAN,     -- E04-S04, NSE's band list; false: "No Band"
     circuit_band_pct    NUMERIC(5,2),
     upper_circuit       NUMERIC(14,4),
     lower_circuit       NUMERIC(14,4),

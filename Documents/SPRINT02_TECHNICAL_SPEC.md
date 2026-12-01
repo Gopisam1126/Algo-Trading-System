@@ -343,7 +343,7 @@ column order changes without notice.
 | `E04-S01` | ASM (short + long term), GSM lists | pre-market | Published as web tables/CSV; layout changes |
 | `E04-S02` | T2T segment list | pre-market | Often bundled with surveillance publications |
 | `E04-S03` | F&O ban list | daily pre-market | Published as a plain list; format stable but URL moves |
-| `E04-S04` | Price band file | daily | Per-symbol band percentages |
+| `E04-S04` | Price band file | daily | `sec_list_<DDMMYYYY>.csv`, named for the session before the one it governs; "No Band" for stocks with derivatives and ETFs |
 | `E04-S05` | CAS-scope classification | daily | One file after all: NSE's security master flags each security (NSE/CMTR/73845) - and its field 24 meant RETDEBT eligibility before 3 Aug 2026 |
 | `E04-S06` | Results calendar, corporate announcements | daily | Least structured of all |
 
@@ -494,6 +494,11 @@ Computes upper/lower circuit from the previous close, which means it depends on
 bhavcopy (`E03-S01`) for `prev_close` — **a dependency the tracker does not
 record.** Sequence `E03-S01` before it, or accept that its first run has no
 previous close to work from.
+
+**Built 1 Dec 2026** (`premarket/price_bands.py`), without the previous close:
+NSE publishes each security's band, and a limit computed from the close is wrong
+for about one stock in ten. "No Band" is stored as `has_circuit_band = false`. The
+filter is E07-S02's; refusing an order outside the band is E14-S14's.
 
 ### E04-S05 · CAS classification (1 d, 🔴)
 Wires into `MarketCalendar.squareoff_deadline(is_cas_stock=...)`, which already

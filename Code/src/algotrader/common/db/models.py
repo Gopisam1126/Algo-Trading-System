@@ -217,6 +217,11 @@ class InstrumentDailyStatus(Base):
     #: Unknown (NULL) takes the earlier deadline, or is refused at entry.
     is_cas_stock: Mapped[bool | None] = mapped_column(Boolean)
 
+    #: NSE's price band (E04-S04): true - a fixed band, in ``circuit_band_pct``;
+    #: false - no fixed band ("No Band": stocks with derivatives and ETFs,
+    #: whose operating range NSE widens during the day), and
+    #: ``circuit_band_pct`` stays NULL; NULL - not reported (migration 5a7c3e9d2b14).
+    has_circuit_band: Mapped[bool | None] = mapped_column(Boolean)
     circuit_band_pct: Mapped[Decimal | None] = mapped_column(Pct5)
     upper_circuit: Mapped[Decimal | None] = mapped_column(Money)
     lower_circuit: Mapped[Decimal | None] = mapped_column(Money)

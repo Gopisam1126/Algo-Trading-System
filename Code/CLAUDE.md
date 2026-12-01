@@ -297,7 +297,8 @@ Built and tested as components (counts: the latest CI run; it must say
 **Empty (`__init__.py` only):** `orchestrator/`, `api/`, `notifier/`, `ai/`,
 `macro/` - five of thirteen packages. `premarket/` holds the base universe
 loader (E07-S01), the bhavcopy (E03-S01), the surveillance roster (E04-S01, S02) and
-the F&O ban list (E04-S03) and the CAS scope (E04-S05), and no pipeline yet. `execution/` holds the
+the F&O ban list (E04-S03), the CAS scope (E04-S05) and the price bands
+(E04-S04), and no pipeline yet. `execution/` holds the
 whole order path: risk engine, sizer, slots, halt and loss latches, gateway and
 state machine, protective stop, position book, reconciliation, square-off,
 autonomy gate, day ledger, end-of-day verdict and the service that drives them. **Nothing composes
@@ -745,6 +746,26 @@ Recorded because each was believed, written down, and wrong.
   from `Code/` it stripped nothing and its own "absent" checks looked in `Code/`
   and passed. Every git command now runs at the repository root (QA-E04-17,
   1 Dec 2026, found by a dry run).
+
+- **E04-S04 price bands** — `premarket/price_bands.py`: `has_circuit_band` and
+  `circuit_band_pct` for trade date T from NSE's "Price Band complete list",
+  `sec_list_<DDMMYYYY>.csv` (`nsearchives.nseindia.com/content/equities/`), named for
+  the session whose evening wrote it and holding the next session's bands. T reads
+  the last list NSE wrote before T opened (E04-S02's rule; NSE writes one after the
+  Budget and Muhurat sessions). Read by column name; a band is a percentage or NSE's
+  exact `No Band`; floors on rows, no-band and banded rows. Every active instrument
+  the list names is written; one it does not name stays NULL. The day's limits are
+  not written - E14-S14 takes them from the live quote. `scripts/sync_price_bands.py
+  --date T` (or `--start/--end`, `--offline`), as `algotrader_svc` only.
+
+- **"Every stock has a price band."** Stocks with derivatives have none, and
+  since the autumn of 2026 neither have ETFs: NSE's list says "No Band" (565 of
+  3,621 on 30 Nov). The schema could only have stored that as NULL - unknown, and
+  refused - so the most liquid half of the universe would have failed the band
+  filter. `has_circuit_band` (migration 5a7c3e9d2b14) says it.
+- **"The limit is the close plus or minus the band."** For 300 of 2,926 banded
+  securities on 30 Nov it was not: NSE's base is not always the close, and SME
+  ranges round to 0.05. Read the exchange's number; do not recompute it.
 
 - **E07-S01 base universe** — `premarket/universe.py`. `universe.base` (now a
   Literal) is a Nifty 50/100/200/500 constituent file from niftyindices.com

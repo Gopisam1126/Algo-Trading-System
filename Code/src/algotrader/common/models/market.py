@@ -169,6 +169,8 @@ class InstrumentDailyStatus(_Frozen):
     is_gsm: bool | None = None
     is_fno_ban: bool | None = None
     is_cas_stock: bool | None = None  # drives the square-off deadline
+    #: False is "no fixed band" (NSE's "No Band"), a known answer; None is unknown.
+    has_circuit_band: bool | None = None
     circuit_band_pct: Decimal | None = None
     upper_circuit: Price | None = None
     lower_circuit: Price | None = None
