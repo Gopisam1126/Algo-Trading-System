@@ -94,3 +94,11 @@ def test_the_security_master_refuses_it() -> None:
     oversized = gzip.compress(raw + OVERSIZED + b"\n", mtime=0)
     with pytest.raises(MasterError, match="not well-formed CSV"):
         parse_master(oversized, session=dt.date(2026, 11, 30))
+
+
+def test_the_price_band_list_refuses_it() -> None:
+    from algotrader.premarket.price_bands import BandListError, parse_band_list
+
+    raw = gzip.decompress((FIXTURES / "price_bands" / "sec_list_30112026.csv.gz").read_bytes())
+    with pytest.raises(BandListError, match="not well-formed CSV"):
+        parse_band_list(raw + OVERSIZED + b"\n", session=dt.date(2026, 11, 30))
