@@ -722,14 +722,15 @@ Today's key settings: paper mode; ₹5,00,000 capital; 5 slots; 1% risk per trad
 
 From the tracker on 1 Dec 2026 (after the 23 Nov story review, E03-S01 -
 which raised E04-S09 - E04-S01, which raised E04-S10, E04-S02, which raised
-E04-S11, E04-S03 and E04-S05), each open story classified by what it needs:
+E04-S11, E04-S03, E04-S05, and E04-S04, which raised E14-S14), each open story
+classified by what it needs:
 
 | | Stories | Est. days |
 |---|---|---|
-| Done (QA-Success or Closed) | 86 of 220 | - |
+| Done (QA-Success or Closed) | 87 of 221 | - |
 | Removed (E21-S01, cancelled - the broker applies the generic algo ID) | 1 | - |
-| Can be **completed now**, with nothing from the owner | 85 | ~114 |
-| Can be **built now**; one real-world check needs an owner item | 28 | ~42 |
+| Can be **completed now**, with nothing from the owner | 84 | ~113 |
+| Can be **built now**; one real-world check needs an owner item | 29 | ~43 |
 | **Needs an owner item to start** (12 of them wait only on decisions about news sources) | 20 | ~26 |
 
 The review also split E23-S03: its new first half, **E23-S08 (process
