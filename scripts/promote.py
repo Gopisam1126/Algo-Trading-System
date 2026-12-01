@@ -45,6 +45,7 @@ import argparse
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 #: Resolved once, absolutely. Same reasoning as `common/secrets.py`: letting
 #: subprocess search PATH at exec time means whatever `git` happens to resolve
@@ -53,6 +54,15 @@ import sys
 GIT = shutil.which("git")
 if GIT is None:  # pragma: no cover - git is a hard prerequisite
     raise SystemExit("git not found on PATH")
+
+#: Every git command runs here - the top of the repository this script lives
+#: in - whatever directory it was started from. Git reads a pathspec relative
+#: to the current directory, so until 1 Dec 2026 a promotion started from
+#: ``Code/`` stripped nothing: ``rm --cached --ignore-unmatch Documents``
+#: matched no ``Code/Documents``, and both "absent" checks looked there too
+#: and passed. A real run would have pushed Documents, scripts/tracker and
+#: .claude onto QA and reported success (QA-E04-17).
+ROOT = Path(__file__).resolve().parent.parent
 
 #: Paths stripped from the tree when promoting INTO a given branch.
 #: A path listed here must not be read by any test or workflow that runs on
@@ -146,6 +156,7 @@ def fetch_runs(remote: str, sha: str) -> list[dict[str, object]]:
 def git(*args: str, check: bool = True) -> str:
     result = subprocess.run(
         [GIT, *args],
+        cwd=ROOT,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -176,6 +187,7 @@ def filtered_tree(source_ref: str, excluded: tuple[str, ...]) -> str:
         def git_env(*args: str) -> str:
             result = subprocess.run(
                 [GIT, *args],
+                cwd=ROOT,
                 capture_output=True,
                 text=True,
                 encoding="utf-8",

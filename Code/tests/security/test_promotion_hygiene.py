@@ -378,3 +378,70 @@ class TestThePromotionBehaves:
         assert refspec == f"{FakeRepo.MADE}:refs/heads/QA"
         assert not refspec.startswith("+"), "a leading + is a force push"
         assert not any(a in ("--force", "-f", "--force-with-lease") for a in push), push
+
+
+class TestTheStripDoesNotDependOnWhereItIsStarted:
+    """QA-E04-17 (1 Dec 2026). Git reads a pathspec relative to the current
+    directory, so a promotion started from ``Code/`` stripped nothing - ``git rm
+    --cached --ignore-unmatch Documents`` matched no ``Code/Documents`` - and
+    both "absent" checks (``ls-tree <tree> Documents``) looked there too and
+    passed. A real run would have pushed Documents, scripts/tracker and .claude
+    onto QA and reported success. Every git command now runs at ``ROOT``.
+
+    These run the REAL git and the real ``filtered_tree`` on a throwaway
+    repository - the fakes above replace exactly the code that was wrong. No
+    commit is made: ``read-tree`` takes a tree, so no identity, signing or hook
+    of the host's is involved."""
+
+    FILES = (
+        "Documents/spec.md",
+        "scripts/tracker/build.py",
+        ".claude/skills/sdlc/SKILL.md",
+        "Code/src/app.py",
+        "scripts/promote.py",
+    )
+
+    def _tree(self, tmp_path: Path) -> tuple[Path, str]:
+        import subprocess
+
+        root = tmp_path / "repo"
+        for rel in self.FILES:
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"{rel}\n", encoding="utf-8")
+        git = ["git", "-C", str(root)]
+        subprocess.run([*git, "init", "-q"], check=True)
+        subprocess.run([*git, "add", "-A"], check=True)
+        tree = subprocess.run(
+            [*git, "write-tree"], check=True, capture_output=True, text=True
+        ).stdout.strip()
+        return root, tree
+
+    def test_from_a_subdirectory_it_strips_exactly_what_it_strips_from_the_top(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        module = _promote_module()
+        root, tree = self._tree(tmp_path)
+        monkeypatch.setattr(module, "ROOT", root)
+        excluded = module.EXCLUDED["QA"]
+
+        monkeypatch.chdir(root / "Code")
+        from_code = module.filtered_tree(tree, excluded)
+        monkeypatch.chdir(root)
+        from_top = module.filtered_tree(tree, excluded)
+
+        assert from_code == from_top
+        kept = module.git("ls-tree", "-r", "--name-only", from_code).splitlines()
+        assert sorted(kept) == ["Code/src/app.py", "scripts/promote.py"]
+
+    def test_the_absent_check_reads_the_top_of_the_tree(self, tmp_path, monkeypatch) -> None:
+        module = _promote_module()
+        root, tree = self._tree(tmp_path)
+        monkeypatch.setattr(module, "ROOT", root)
+        monkeypatch.chdir(root / "Code")
+        stripped = module.filtered_tree(tree, module.EXCLUDED["QA"])
+        for path in module.EXCLUDED["QA"]:
+            # The control: on the whole tree the check must SEE each path, or
+            # "absent" below proves nothing - which is how it passed before.
+            assert module.git("ls-tree", "--name-only", tree, path, check=False) == path
+            assert module.git("ls-tree", "--name-only", stripped, path, check=False) == ""

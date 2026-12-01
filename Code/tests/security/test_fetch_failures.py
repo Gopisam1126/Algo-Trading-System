@@ -19,7 +19,7 @@ from typing import Any, ClassVar
 
 import pytest
 
-from algotrader.premarket import bhavcopy, fno_ban, surveillance, universe
+from algotrader.premarket import bhavcopy, cas, fno_ban, surveillance, universe
 
 DAY = dt.date(2026, 11, 26)
 
@@ -32,6 +32,7 @@ FETCHERS: dict[str, tuple[Callable[[Any], object], type[ValueError]]] = {
         universe.UniverseSourceError,
     ),
     "ban list": (lambda op: fno_ban.fetch_ban_list(DAY, opener=op), fno_ban.BanListError),
+    "security master": (lambda op: cas.fetch_master(DAY, opener=op), cas.MasterError),
 }
 
 FAILURES = [
