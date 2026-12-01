@@ -297,7 +297,7 @@ Built and tested as components (counts: the latest CI run; it must say
 **Empty (`__init__.py` only):** `orchestrator/`, `api/`, `notifier/`, `ai/`,
 `macro/` - five of thirteen packages. `premarket/` holds the base universe
 loader (E07-S01), the bhavcopy (E03-S01), the surveillance roster (E04-S01, S02) and
-the F&O ban list (E04-S03), and no pipeline yet. `execution/` holds the
+the F&O ban list (E04-S03) and the CAS scope (E04-S05), and no pipeline yet. `execution/` holds the
 whole order path: risk engine, sizer, slots, halt and loss latches, gateway and
 state machine, protective stop, position book, reconciliation, square-off,
 autonomy gate, day ledger, end-of-day verdict and the service that drives them. **Nothing composes
@@ -717,6 +717,34 @@ Recorded because each was believed, written down, and wrong.
   `OSError` or `http.client.HTTPException`. All three premarket fetchers let it escape
   as a crash (QA-E04-12). They catch both now, and
   `tests/security/test_fetch_failures.py` holds every fetcher to it.
+
+- **E04-S05 CAS scope** — `premarket/cas.py`: `is_cas_stock` for trade date T from
+  NSE's own flag, `ElgbltyClsgAuctnSsn` ("Eligibility for Closing Auction Session",
+  0 or 1), in the capital-market security master `NSE_CM_security_<DDMMYYYY>.csv.gz`
+  (`nsearchives.nseindia.com/content/cm/`; NSE/CMTR/73845). Scope follows
+  derivatives on ANY exchange (NSE's CAS FAQ, Q8); the column says so per security
+  and nothing is derived. A master is named for the session whose end of day wrote
+  it and governs the next, Muhurat's too, so T reads E04-S02's way: the last master
+  NSE wrote before T opened. Read BY NAME, the gzip trailer checked, at least 150
+  flagged, `Last-Modified` after that session ended and before T opens. Each active
+  instrument the master lists is written from its own row; one it does not list
+  stays NULL - the earlier deadline, and refused at entry. Changes since the
+  previous trade date are logged. `scripts/sync_cas.py --date T` (or
+  `--start/--end`, `--offline`), as `algotrader_svc` only, from 3 Aug 2026.
+
+- **"A field number is a field."** NSE's field 24 was RETDEBT-market eligibility
+  until 3 Aug 2026 and the closing-auction flag after it (NSE/CMTR/73845). A reader
+  by position would have read the old meaning as CAS for every earlier day, with
+  no error. Read columns by NAME; a name that is missing is a refusal (E04-S05).
+- **"A stock that left a list left it."** ICICIPRULI "left" the closing auction
+  and ICICILIFE "entered" it between Aug and Nov 2026: one company, one ISIN
+  (INE726G01019), renamed. From names alone a rename looks like a change of scope;
+  the instrument under the old name has no row and stays unknown (E04-S05).
+- **"`promote.py` strips what QA does not need."** Only when started from the
+  repository's top. Git reads a pathspec relative to the current directory, so
+  from `Code/` it stripped nothing and its own "absent" checks looked in `Code/`
+  and passed. Every git command now runs at the repository root (QA-E04-17,
+  1 Dec 2026, found by a dry run).
 
 - **E07-S01 base universe** — `premarket/universe.py`. `universe.base` (now a
   Literal) is a Nifty 50/100/200/500 constituent file from niftyindices.com

@@ -344,7 +344,7 @@ column order changes without notice.
 | `E04-S02` | T2T segment list | pre-market | Often bundled with surveillance publications |
 | `E04-S03` | F&O ban list | daily pre-market | Published as a plain list; format stable but URL moves |
 | `E04-S04` | Price band file | daily | Per-symbol band percentages |
-| `E04-S05` | CAS-scope classification | on change | Derived from Category-I / F&O eligibility, not a single file |
+| `E04-S05` | CAS-scope classification | daily | One file after all: NSE's security master flags each security (NSE/CMTR/73845) - and its field 24 meant RETDEBT eligibility before 3 Aug 2026 |
 | `E04-S06` | Results calendar, corporate announcements | daily | Least structured of all |
 
 ### 5.1 The rule every fetcher must follow
@@ -500,6 +500,12 @@ Wires into `MarketCalendar.squareoff_deadline(is_cas_stock=...)`, which already
 exists and already implements 15:10 / 15:20 / 15:25. This story only has to
 supply the flag correctly. The acceptance criterion is per-position, so the test
 must open two positions — one CAS, one not — and assert different deadlines.
+
+**Built 1 Dec 2026** (`premarket/cas.py`): the flag is NSE's own -
+`ElgbltyClsgAuctnSsn` in its security master - read from the last master NSE
+wrote before T. The acceptance test reads a CAS and a non-CAS stock's flags
+through execution's own store and asserts 15:05 and 15:15 IST; that the flag
+becomes the position's stored deadline is E15-S13's wiring test.
 
 ### E03-S01 · Bhavcopy (1.5 d)
 The `bulk_upsert` path from `E01-S02` already handles idempotent re-runs and

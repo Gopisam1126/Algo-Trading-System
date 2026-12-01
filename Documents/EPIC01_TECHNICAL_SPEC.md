@@ -441,7 +441,7 @@ CREATE INDEX ix_instruments_sector ON instruments (sector) WHERE is_active;
 -- Every flag is NULL until ITS source has reported for that day (E04-S01,
 -- migration 9c2f4e6a1b70, 24 Nov 2026). The lists come from separate sources
 -- (the surveillance roster - ASM, GSM and T2T, E04-S01/S02 - NSE's F&O ban list,
--- E04-S03, then CAS scope and earnings); with NOT NULL
+-- E04-S03 - NSE's security master, CAS scope, E04-S05 - then earnings); with NOT NULL
 -- DEFAULT FALSE - this table's first design - the first source to write a
 -- day's row also wrote "checked and clean" for every flag nobody checked.
 -- Every reader treats NULL as restricted; each source writes only its columns.
@@ -455,7 +455,7 @@ CREATE TABLE instrument_daily_status (
     gsm_stage           SMALLINT,    -- 0 (shortlisted) .. ; NULL when not in GSM
     asm_category        VARCHAR,     -- LONG_TERM / SHORT_TERM
     is_fno_ban          BOOLEAN,
-    is_cas_stock        BOOLEAN,     -- drives deadline; NULL takes the earlier one
+    is_cas_stock        BOOLEAN,     -- E04-S05, NSE's security master; NULL: the earlier deadline
     circuit_band_pct    NUMERIC(5,2),
     upper_circuit       NUMERIC(14,4),
     lower_circuit       NUMERIC(14,4),

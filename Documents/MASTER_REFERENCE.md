@@ -147,7 +147,7 @@ refuses every entry at L0-L3 until the approval flow (E16-S03) and the envelope
 | `strategy/` | Components | the DSL, 27 primitives and their evaluators, the tri-state runtime, the approval-gated registry |
 | `signals/` | Components | the strategy loop and bar source (E13-S01); its LIVE/PAPER routes end at a port |
 | `execution/` | Components, composed in one service object | the 14-check risk engine, sizer, slots, halt latches and loss latch, order gateway and state machine, protective stops, position book, reconciliation, exit timer (time and target exits), autonomy gate, day ledger, end-of-day verdict and statistics, execution service |
-| `premarket/` | Components | the base universe (E07-S01): a Nifty 50/100/200/500 constituent file, the F&O stock universe or a custom list, resolved against the instrument master; the NSE bhavcopy as daily bars, archived and back-filled (E03-S01); the ASM, GSM and T2T flags per trade date from the last surveillance roster NSE wrote before that day (E04-S01, E04-S02); the F&O ban flag per trade date, for every active instrument, from NSE's ban list for that day (E04-S03); no pipeline yet |
+| `premarket/` | Components | the base universe (E07-S01): a Nifty 50/100/200/500 constituent file, the F&O stock universe or a custom list, resolved against the instrument master; the NSE bhavcopy as daily bars, archived and back-filled (E03-S01); the ASM, GSM and T2T flags per trade date from the last surveillance roster NSE wrote before that day (E04-S01, E04-S02); the F&O ban flag per trade date, for every active instrument, from NSE's ban list for that day (E04-S03); the CAS flag per trade date from the closing-auction column of the last security master NSE wrote before that day (E04-S05); no pipeline yet |
 | `ai/` `macro/` `orchestrator/` `api/` `notifier/` | **Empty** | `__init__.py` only |
 
 "Components" means built and tested on their own and against each other in
@@ -735,7 +735,7 @@ Algo-Trading-System/
 |---|---|---|
 | `ohlcv` | Bar history | Hypertable, compressed after 90d |
 | `instruments` | Symbol master | Broker tokens, lot size, tick size |
-| `instrument_daily_status` | **Daily hazard flags** | T2T, ASM, GSM, F&O ban, CAS, circuit bands - each NULL (unknown, refused) until its own source reports, and each source writes only its columns (E04-S01); ASM, GSM and T2T from NSE's surveillance roster (E04-S01, E04-S02); the F&O ban from NSE's ban list, for every active instrument (E04-S03) |
+| `instrument_daily_status` | **Daily hazard flags** | T2T, ASM, GSM, F&O ban, CAS, circuit bands - each NULL (unknown, refused) until its own source reports, and each source writes only its columns (E04-S01); ASM, GSM and T2T from NSE's surveillance roster (E04-S01, E04-S02); the F&O ban from NSE's ban list, for every active instrument (E04-S03); CAS from NSE's security master (`ElgbltyClsgAuctnSsn`), for each active instrument it lists - one it does not list stays unknown (E04-S05) |
 | `daily_plan` | Pre-market output | Market thesis, macro snapshot, token usage |
 | `plan_candidate` | Ranked candidates | Score breakdown, AI rationale, playbook, gap status |
 | `decision_log` | **Immutable audit** | Hypertable, hash-chained, INSERT-only role |
@@ -1385,6 +1385,23 @@ unknown, but a row missing from the ban list reads as clean. So a download cut
 off at a line boundary is a shorter, valid list, and the fetch now checks the
 body against `Content-Length`. The list is also the one deny list that is often
 truly empty, and NSE says so: `NIL`.
+
+E04-S05 (1 Dec 2026) found that NSE answers the closing-auction question itself.
+Since 3 Aug 2026 its public capital-market security master flags each security
+`ElgbltyClsgAuctnSsn` (NSE/CMTR/73845), so `is_cas_stock` is read, not derived.
+A master is named for the session whose end of day wrote it and governs the next,
+so trade date T reads the last one NSE wrote before T opened, as the roster is
+read. The column is read by name: the same field 24 was RETDEBT eligibility
+until 3 Aug. Its SIT synced all 82 sessions from 3 Aug to 1 Dec from an empty
+archive. Every day the flagged set held every stock underlying of NSE's F&O
+contract file for that session. On six days it held one or two more - stocks
+whose last NSE contract had expired, kept in the auction until BSE's monthly
+expiry two sessions later (NSE's FAQ: derivatives on any exchange). A scope
+derived from NSE's contracts would have given DALBHARAT, BAJAJHLDNG, IEX and
+IREDA the later deadline on two days each that NSE still auctioned them. A
+rename (ICICIPRULI to ICICILIFE, 23 Oct) reads as one stock leaving and another
+entering, so an instrument the master does not list stays unknown rather than
+being written non-CAS.
 
 ### 21.3 Build sequence
 

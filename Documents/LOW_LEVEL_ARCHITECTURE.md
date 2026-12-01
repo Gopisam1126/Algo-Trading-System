@@ -247,7 +247,7 @@ CREATE TABLE instrument_daily_status (
     is_asm              BOOLEAN,    -- E04-S01, the surveillance roster
     is_gsm              BOOLEAN,    -- E04-S01
     is_fno_ban          BOOLEAN,    -- E04-S03, NSE's F&O ban list
-    is_cas_stock        BOOLEAN,    -- drives square-off deadline; NULL takes the earlier
+    is_cas_stock        BOOLEAN,    -- E04-S05, NSE's security master; NULL: the earlier deadline
     circuit_band_pct    NUMERIC(5,2),
     upper_circuit       NUMERIC(14,4),
     lower_circuit       NUMERIC(14,4),

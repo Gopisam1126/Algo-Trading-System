@@ -894,6 +894,23 @@ class DailyStatusRepository:
             "prev_close": row.prev_close,
         }
 
+    async def cas_classification(self, trade_date: dt.date) -> dict[str, bool]:
+        """Each instrument's CAS flag for ``trade_date``, by tradingsymbol - the
+        ones a source wrote. A NULL is no classification, and is left out, so
+        an empty answer means the day was never classified (E04-S05 compares a
+        day's scope with the previous day's)."""
+        rows = (
+            await self._session.execute(
+                select(Instrument.tradingsymbol, InstrumentDailyStatus.is_cas_stock)
+                .join(Instrument, Instrument.id == InstrumentDailyStatus.symbol_id)
+                .where(
+                    InstrumentDailyStatus.trade_date == trade_date,
+                    InstrumentDailyStatus.is_cas_stock.is_not(None),
+                )
+            )
+        ).all()
+        return {str(name): bool(flag) for name, flag in rows}
+
 
 # ---------------------------------------------------------------------------
 # Orders
