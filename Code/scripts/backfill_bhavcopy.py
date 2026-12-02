@@ -18,9 +18,14 @@ entrypoint makes (audit SEC-002), because this command writes what it reads
 from the internet. The range may not reach a year ``config/nse_holidays.yaml``
 does not cover - the calendar refuses rather than guess its holidays.
 
-Exit 0 when every session in the range was stored; 1 when any was missing or
-refused (each is named); 2 on a usage error, a login that could rewrite the
-record, or a year the holiday list does not cover.
+After the sync the stored bars of the range are checked (E03-S04,
+``scripts/validate_bars.py`` alone): against the calendar, the archived
+bhavcopy and NSE's band, and the report printed.
+
+Exit 0 when every session in the range was stored and the check found no
+error; 1 when any was missing or refused (each is named), or the check found
+an error; 2 on a usage error, a login that could rewrite the record, or a year
+the holiday list does not cover.
 """
 
 from __future__ import annotations
@@ -52,6 +57,7 @@ async def _run(args: argparse.Namespace) -> int:
     )
     from algotrader.common.db import engine as db_engine
     from algotrader.common.db.privilege import LeastPrivilegeError, require_least_privilege
+    from algotrader.premarket.bar_quality import BarQualityValidator, RepositoryQualityStore
     from algotrader.premarket.bhavcopy import (
         BhavcopyArchive,
         BhavcopyLoader,
@@ -70,10 +76,11 @@ async def _run(args: argparse.Namespace) -> int:
         except LeastPrivilegeError as exc:
             print(f"refused: {exc}", file=sys.stderr)
             return 2
+        factory = db_engine.create_session_factory(engine)
         loader = BhavcopyLoader(
             calendar=calendar,
             archive=BhavcopyArchive(args.archive),
-            store=RepositoryBarStore(db_engine.create_session_factory(engine)),
+            store=RepositoryBarStore(factory),
             offline=args.offline,
         )
 
@@ -89,6 +96,13 @@ async def _run(args: argparse.Namespace) -> int:
         except HolidayDataError as exc:
             print(f"refused: {exc}", file=sys.stderr)
             return 2
+        # The report after every sync (E03-S04): what the store now holds for
+        # the range, against the calendar, the archive and NSE's band.
+        quality = await BarQualityValidator(
+            calendar=calendar,
+            store=RepositoryQualityStore(factory),
+            archive=BhavcopyArchive(args.archive),
+        ).validate(args.start, args.end)
     finally:
         await engine.dispose()
     stored = len(report.of(DayOutcome.STORED))
@@ -96,9 +110,10 @@ async def _run(args: argparse.Namespace) -> int:
     refused = len(report.of(DayOutcome.REFUSED))
     print(
         f"\n{len(report.results)} session(s): {stored} stored, {missing} missing, "
-        f"{refused} refused; {report.bars} bar(s) written"
+        f"{refused} refused; {report.bars} bar(s) written\n"
     )
-    return 0 if report.ok else 1
+    print(quality.render())
+    return 0 if report.ok and quality.ok else 1
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -179,6 +179,11 @@ class BhavcopyRow:
     turnover: Decimal
     #: ``None`` when the file leaves the trade count blank - unknown, not zero.
     trades: int | None
+    #: NSE's previous close for this session (``PrvsClsgPric``): the close of the
+    #: security's last session, RAW - not adjusted on an ex-date (MCX's 1:5
+    #: split on 2 Jan 2026 shows 10,989.00). Not stored; E03-S04 reads it to
+    #: see a session the store does not hold. ``None`` when the file leaves it blank.
+    previous_close: Decimal | None = None
 
     @property
     def tradingsymbol(self) -> str:
@@ -289,6 +294,13 @@ def parse_bhavcopy(raw: bytes, *, day: dt.date) -> tuple[BhavcopyRow, ...]:
             trades=(
                 _count(cell("TtlNbOfTxsExctd"), line, "TtlNbOfTxsExctd")
                 if cell("TtlNbOfTxsExctd")
+                else None
+            ),
+            # Blank is unknown, as for the trade count: the sync does not store
+            # it, so it must never be the reason a session's file is refused.
+            previous_close=(
+                _decimal(cell("PrvsClsgPric"), line, "PrvsClsgPric")
+                if cell("PrvsClsgPric")
                 else None
             ),
         )

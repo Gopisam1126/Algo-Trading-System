@@ -297,8 +297,8 @@ Built and tested as components (counts: the latest CI run; it must say
 **Empty (`__init__.py` only):** `orchestrator/`, `api/`, `notifier/`, `ai/`,
 `macro/` - five of thirteen packages. `premarket/` holds the base universe
 loader (E07-S01), the bhavcopy (E03-S01), the surveillance roster (E04-S01, S02) and
-the F&O ban list (E04-S03), the CAS scope (E04-S05) and the price bands
-(E04-S04), and no pipeline yet. `execution/` holds the
+the F&O ban list (E04-S03), the CAS scope (E04-S05), the price bands
+(E04-S04) and the stored-bar check (E03-S04), and no pipeline yet. `execution/` holds the
 whole order path: risk engine, sizer, slots, halt and loss latches, gateway and
 state machine, protective stop, position book, reconciliation, square-off,
 autonomy gate, day ledger, end-of-day verdict and the service that drives them. **Nothing composes
@@ -766,6 +766,38 @@ Recorded because each was believed, written down, and wrong.
 - **"The limit is the close plus or minus the band."** For 300 of 2,926 banded
   securities on 30 Nov it was not: NSE's base is not always the close, and SME
   ranges round to 0.05. Read the exchange's number; do not recompute it.
+
+- **E03-S04 stored-bar check** — `premarket/bar_quality.py`: after every sync
+  (`scripts/backfill_bhavcopy.py` runs it over the range it synced) and on
+  demand (`scripts/validate_bars.py --date D | --start/--end`, `algotrader_svc`
+  only), the stored `1d` bars of each session are checked against the calendar
+  (every session has bars, each at its 09:15 open), against the archived
+  bhavcopy they came from (what a re-sync would store now: MISMATCH, MISSING
+  for an active instrument, EXTRA), for the database's CHECK guarantees, zero
+  volume, and continuity of the ADJUSTED series: a close beyond the day's band
+  and one tick of NSE's previous close (25% either way in log terms for no
+  fixed band) is a level shift unless a recorded action explains it; a recorded
+  split the stored factors do not carry is FACTOR_MISMATCH. ERROR findings exit
+  1; level shifts and unverified sessions are warnings. Intraday bars are
+  E03-S03's.
+
+- **"NSE's previous close says what a corporate action did."** It is the RAW
+  close on an ex-date (MCX's 1:5 split on 2 Jan 2026: 10,989.00 beside a 2,216
+  close). It equals the stored close on every consecutive step of 2026 except
+  the ones after a session the store does not hold (1 Feb, 8 Nov) - which is
+  what it is good for: those steps span two sessions (E03-S04).
+- **"A band is the most a close can move in a session."** Not below a tick: at
+  Rs 0.45 one tick is more than a 2% band, and NSE always allows a tick - the
+  tick THEN, NSE's price schedule, not the master's tick today. Nor on an
+  ex-dividend day: BE stocks closed 5.1-7.2% down on a 5% band, NSE having
+  lowered the base. And ETF bands flexed until NSE gave ETFs none (E03-S04).
+- **"The bhavcopy lists every security."** It lists those that traded - not
+  one zero-volume row in 762,370 in 2026. An absent row is a security that did
+  not trade (or was suspended), never a zero bar.
+- **"A dropped constraint can be put back."** Not on `ohlcv`: TimescaleDB drops
+  a CHECK from a hypertable with compression enabled and refuses to add one.
+  The check verifies the guarantees are in force, and its test drops one only
+  inside a transaction it rolls back (E03-S04).
 
 - **E07-S01 base universe** — `premarket/universe.py`. `universe.base` (now a
   Literal) is a Nifty 50/100/200/500 constituent file from niftyindices.com

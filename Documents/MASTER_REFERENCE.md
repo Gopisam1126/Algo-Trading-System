@@ -147,7 +147,7 @@ refuses every entry at L0-L3 until the approval flow (E16-S03) and the envelope
 | `strategy/` | Components | the DSL, 27 primitives and their evaluators, the tri-state runtime, the approval-gated registry |
 | `signals/` | Components | the strategy loop and bar source (E13-S01); its LIVE/PAPER routes end at a port |
 | `execution/` | Components, composed in one service object | the 14-check risk engine, sizer, slots, halt latches and loss latch, order gateway and state machine, protective stops, position book, reconciliation, exit timer (time and target exits), autonomy gate, day ledger, end-of-day verdict and statistics, execution service |
-| `premarket/` | Components | the base universe (E07-S01): a Nifty 50/100/200/500 constituent file, the F&O stock universe or a custom list, resolved against the instrument master; the NSE bhavcopy as daily bars, archived and back-filled (E03-S01); the ASM, GSM and T2T flags per trade date from the last surveillance roster NSE wrote before that day (E04-S01, E04-S02); the F&O ban flag per trade date, for every active instrument, from NSE's ban list for that day (E04-S03); the CAS flag per trade date from the closing-auction column of the last security master NSE wrote before that day (E04-S05); the price band per trade date - a band, or NSE's "No Band" - from the last price-band list NSE wrote before that day (E04-S04); no pipeline yet |
+| `premarket/` | Components | the base universe (E07-S01): a Nifty 50/100/200/500 constituent file, the F&O stock universe or a custom list, resolved against the instrument master; the NSE bhavcopy as daily bars, archived and back-filled (E03-S01); the ASM, GSM and T2T flags per trade date from the last surveillance roster NSE wrote before that day (E04-S01, E04-S02); the F&O ban flag per trade date, for every active instrument, from NSE's ban list for that day (E04-S03); the CAS flag per trade date from the closing-auction column of the last security master NSE wrote before that day (E04-S05); the price band per trade date - a band, or NSE's "No Band" - from the last price-band list NSE wrote before that day (E04-S04); the stored daily bars checked after every sync against the calendar, the archived bhavcopy and NSE's band (E03-S04); no pipeline yet |
 | `ai/` `macro/` `orchestrator/` `api/` `notifier/` | **Empty** | `__init__.py` only |
 
 "Components" means built and tested on their own and against each other in
@@ -471,6 +471,7 @@ responses — still cannot place an order.
 ```
 05:30 ┤ DATA SYNC          bhavcopy, corporate actions, instrument master
       │                    ASM/GSM, T2T, F&O ban, circuit bands
+      │                    the stored daily bars checked (E03-S04)
 06:30 ┤ UNIVERSE BUILD     hard filters → eligible set (~200 → ~150)
 07:00 ┤ BROKER RE-AUTH     SEBI-mandated; Zerodha needs MANUAL login
 07:30 ┤ MULTI-TIMEFRAME    W/D/H indicators across the eligible universe
@@ -1417,6 +1418,30 @@ close plus or minus the band for 300 of 2,926 banded securities (its base is
 not always the close, and SME ranges round to 0.05). The limits are left to
 the live quote (E14-S14), which follows the widening NSE applies during the
 day.
+
+E03-S04 (2 Dec 2026) reads the stored daily bars back after every sync and
+checks them three ways: against the calendar (every session it lists has
+bars, each at its 09:15 open), against the archived bhavcopy they came from
+(the bars a re-sync would store now), and against NSE's band (no adjusted
+close moves further than the day's band and a tick allows, unless a recorded
+corporate action explains it). Over 2026 the store the sync writes agreed
+with its files exactly, and the band check reported 108 level shifts: every
+split and bonus nobody has recorded yet - MCX's and KOTAKBANK's 1:5 splits,
+LICI's and TRENT's bonuses; from August all 24 that NSE's own security master
+records and that exceed their band - and a few moves no action explains, for
+a person to look at: two silver ETFs on 30 Jan, when ETF bands still flexed,
+POLICYBZR's real 36% fall on 24 Sep, PASHUPATI's falls through a 5% band in
+November. Recording the splits and bonuses through the repository cleared
+them, and the factors it computed matched. Three findings shaped it. NSE's previous close in the bhavcopy is the
+raw close even on an ex-date, so it cannot say what an action did; but it
+differs from the stored close exactly after the sessions the store does not
+hold (1 Feb, 8 Nov), which tells the check that step spans two sessions. A
+band narrower than a tick still allows a tick (penny stocks), and the tick is
+the one NSE's schedule gave that price then, not the master's today. And a
+CHECK constraint dropped from `ohlcv` cannot be added back while compression
+is enabled, so the check verifies the database's guarantees rather than
+assuming them. Minute bars are left to the backfill that will write them
+(E03-S03).
 
 ### 21.3 Build sequence
 
