@@ -247,6 +247,9 @@ class TestTheCommand:
         assert done.returncode == 0, done.stderr[-2000:]
         assert _count(deployed_seeded["owner"]) == 3722
         assert "1 stored, 0 missing, 0 refused; 3722 bar(s) written" in done.stdout
+        # The check after every sync (E03-S04): the day just stored, read back.
+        assert "Daily bars 2026-11-20..2026-11-20: 1 session(s), 3722 bar(s)" in done.stdout
+        assert done.stdout.rstrip().endswith("OK: no errors")
 
     def test_a_login_that_could_rewrite_the_record_is_refused(
         self, deployed_seeded, tmp_path

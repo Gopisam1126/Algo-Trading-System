@@ -293,6 +293,28 @@ class TestWhatIsKeptAndWhatIsNot:
 # ---------------------------------------------------------------------------
 
 
+class TestThePreviousClose:
+    """``PrvsClsgPric``, which the stored-bar check reads (E03-S04) and the
+    sync does not store: so a blank one is unknown and refuses nothing."""
+
+    def test_it_is_read_as_published(self) -> None:
+        rows = {r.tradingsymbol: r for r in parse_bhavcopy(REAL_ZIP, day=REAL_DAY)}
+        assert all(r.previous_close is not None for r in rows.values())
+        day = dt.date(2026, 11, 20)
+        (row, *_) = parse_bhavcopy(_file(day, [_row(day, "AAA", PrvsClsgPric="98.75")]), day=day)
+        assert row.symbol == "AAA" and row.previous_close == Decimal("98.75")
+
+    def test_a_blank_one_is_unknown_and_refuses_nothing(self) -> None:
+        day = dt.date(2026, 11, 20)
+        (row, *_) = parse_bhavcopy(_file(day, [_row(day, "AAA", PrvsClsgPric="")]), day=day)
+        assert row.previous_close is None
+
+    def test_a_malformed_one_refuses_the_file(self) -> None:
+        day = dt.date(2026, 11, 20)
+        with pytest.raises(BhavcopyError, match="PrvsClsgPric"):
+            parse_bhavcopy(_file(day, [_row(day, "AAA", PrvsClsgPric="-1")]), day=day)
+
+
 class _Response(io.BytesIO):
     def __init__(self, body: bytes, status: int = 200) -> None:
         super().__init__(body)
