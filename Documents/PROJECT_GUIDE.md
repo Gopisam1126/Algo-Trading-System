@@ -727,9 +727,9 @@ classified by what it needs:
 
 | | Stories | Est. days |
 |---|---|---|
-| Done (QA-Success or Closed) | 87 of 221 | - |
+| Done (QA-Success or Closed) | 88 of 221 | - |
 | Removed (E21-S01, cancelled - the broker applies the generic algo ID) | 1 | - |
-| Can be **completed now**, with nothing from the owner | 84 | ~113 |
+| Can be **completed now**, with nothing from the owner | 83 | ~111 |
 | Can be **built now**; one real-world check needs an owner item | 29 | ~43 |
 | **Needs an owner item to start** (12 of them wait only on decisions about news sources) | 20 | ~26 |
 
