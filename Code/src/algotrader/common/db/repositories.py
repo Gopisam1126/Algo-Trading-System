@@ -27,12 +27,23 @@ import logging
 import re
 import uuid
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any, Protocol, cast, runtime_checkable
+from typing import Any, Final, Protocol, cast, runtime_checkable
 
-from sqlalchemy import CursorResult, and_, func, or_, select
+from sqlalchemy import (
+    CursorResult,
+    String,
+    Table,
+    and_,
+    column,
+    func,
+    or_,
+    select,
+    update,
+    values,
+)
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -52,7 +63,15 @@ from algotrader.common.db.models import (
     StrategyApproval,
     StrategyTrial,
 )
-from algotrader.common.enums import PositionStatus, StrategyOrigin, Timeframe, TrialOutcome
+from algotrader.common.enums import (
+    Exchange,
+    PositionStatus,
+    StrategyOrigin,
+    Timeframe,
+    TrialOutcome,
+)
+from algotrader.common.sectors import NSE_SECTORS
+from algotrader.common.text import one_safe_line
 
 log = logging.getLogger(__name__)
 
@@ -68,6 +87,17 @@ _SAFE_IDENTIFIER = re.compile(r"[a-z_][a-z0-9_]{0,62}")
 #: this rather than against a row count, because the safe row count depends on
 #: how many columns each row carries.
 _PG_MAX_BIND_PARAMS = 65535
+
+#: What an instrument upsert may write beside its key (E07-S07). Not
+#: ``sector``: its one writer is ``InstrumentRepository.set_sectors``. Not
+#: ``id``, ``first_seen`` or ``last_seen``: the table keeps those.
+INSTRUMENT_MASTER_COLUMNS: Final = frozenset(
+    {"broker_token", "tick_size", "lot_size", "name", "isin", "is_active"}
+)
+_INSTRUMENT_KEY: Final = frozenset({"tradingsymbol", "exchange"})
+#: Descriptive columns a dump may leave blank. Blank is "not stated", so a
+#: NULL in a row never replaces a value already stored.
+_KEPT_WHEN_UNSTATED: Final = frozenset({"name", "isin"})
 
 #: Batches at or above this size go through COPY into a temp table instead of a
 #: multi-row INSERT. Below it, COPY's setup cost exceeds what it saves.
@@ -264,26 +294,156 @@ class InstrumentRepository:
     async def upsert(self, instruments: Sequence[dict[str, Any]]) -> int:
         """Insert or update instruments from the daily broker sync.
 
+        **Writes the columns its rows carry, and only those** (E07-S07). Until
+        then it set ``name`` and ``sector`` from ``EXCLUDED`` while the sync's
+        rows carried neither, so every morning it nulled both - and with them
+        the sector check's only input. Every row carries the same columns (one
+        call cannot write a column for some rows and leave it for others); a
+        row carrying ``sector`` is refused, because the sector has one writer,
+        :meth:`set_sectors`, and the broker's dump has no sector to state. A
+        blank ``name`` or ``isin`` - "not stated" in a dump - does not erase one
+        already stored.
+
         ``last_seen`` is bumped on conflict, which is how a symbol that stops
         appearing in the broker's dump can later be detected and deactivated.
+
+        Chunked under PostgreSQL's bound-parameter limit, like ``bulk_upsert``:
+        the real NSE dump (10,338 rows on 22 Nov 2026) at the sync's seven
+        columns is 72,366 parameters, which one statement cannot carry
+        (SIT-012). Returns the rows inserted or updated, counted from
+        ``RETURNING``: the driver's ``rowcount`` for this statement is -1 under
+        async psycopg, which is how the sync came to report ``upserted=-1``.
         """
         if not instruments:
             return 0
-        stmt = pg_insert(Instrument).values(list(instruments))
-        stmt = stmt.on_conflict_do_update(
-            constraint="uq_instrument",
-            set_={
-                "broker_token": stmt.excluded.broker_token,
-                "lot_size": stmt.excluded.lot_size,
-                "tick_size": stmt.excluded.tick_size,
-                "name": stmt.excluded.name,
-                "sector": stmt.excluded.sector,
-                "is_active": stmt.excluded.is_active,
-                "last_seen": func.current_date(),
-            },
-        )
-        result = await self._session.execute(stmt)
-        return int(cast("CursorResult[Any]", result).rowcount or 0)
+        keys = frozenset(instruments[0])
+        if any(frozenset(row) != keys for row in instruments):
+            raise ValueError(
+                "every row in one instrument upsert must carry the same columns, so a "
+                "column is never written for some rows and left as it was for others"
+            )
+        if not _INSTRUMENT_KEY <= keys:
+            raise ValueError("an instrument row needs tradingsymbol and exchange")
+        columns = sorted(keys - _INSTRUMENT_KEY)
+        if "sector" in columns:
+            raise ValueError(
+                "the sector is written by set_sectors (E07-S07), never by the upsert: "
+                "the broker's dump states no sector, and a second writer is how the "
+                "sync came to erase it every morning"
+            )
+        unknown = set(columns) - INSTRUMENT_MASTER_COLUMNS
+        if unknown:
+            raise ValueError(
+                f"an instrument upsert writes {sorted(INSTRUMENT_MASTER_COLUMNS)} beside "
+                f"the key; got {sorted(unknown)}"
+            )
+        seen: set[tuple[str, str]] = set()
+        for row in instruments:
+            key = (str(row["exchange"]), str(row["tradingsymbol"]))
+            if key in seen:
+                # ON CONFLICT cannot affect a row twice in one statement, and
+                # across two chunks the later row would silently win: two
+                # tokens for one symbol is not a choice to make here.
+                raise ValueError(
+                    f"{key[1][:64]!r} on {key[0][:8]} appears twice in one instrument "
+                    f"upsert; refusing to choose which row is right"
+                )
+            seen.add(key)
+        stored = Instrument.__table__.c
+        per_statement = max(1, _PG_MAX_BIND_PARAMS // len(keys))
+        written = 0
+        for start in range(0, len(instruments), per_statement):
+            insert = pg_insert(Instrument).values(list(instruments[start : start + per_statement]))
+            set_: dict[str, Any] = {
+                column: (
+                    func.coalesce(getattr(insert.excluded, column), stored[column])
+                    if column in _KEPT_WHEN_UNSTATED
+                    else getattr(insert.excluded, column)
+                )
+                for column in columns
+            }
+            set_["last_seen"] = func.current_date()
+            upsert = insert.on_conflict_do_update(constraint="uq_instrument", set_=set_).returning(
+                Instrument.id
+            )
+            written += len((await self._session.execute(upsert)).all())
+        return written
+
+    async def sectors_of(self, symbols: Iterable[str]) -> dict[str, str | None]:
+        """The stored sector of each named NSE instrument (``None``: it has
+        none). A symbol the master does not list is absent from the answer."""
+        stored = Instrument.__table__.c
+        names = sorted(set(symbols))
+        found: dict[str, str | None] = {}
+        per_select = _PG_MAX_BIND_PARAMS - 1  # the IN list, and the exchange
+        for start in range(0, len(names), per_select):
+            rows = (
+                await self._session.execute(
+                    select(stored.tradingsymbol, stored.sector).where(
+                        stored.exchange == Exchange.NSE,
+                        stored.tradingsymbol.in_(names[start : start + per_select]),
+                    )
+                )
+            ).all()
+            found.update(
+                {str(name): None if sector is None else str(sector) for name, sector in rows}
+            )
+        return found
+
+    async def set_sectors(self, sectors: Mapping[str, str]) -> dict[str, str | None]:
+        """Write each NSE instrument's sector: the one writer of ``instruments.sector``.
+
+        ``sectors`` maps Kite trading symbols to NSE sector names. Every name
+        must be one of NSE's 22 sectors as ``common.sectors.NSE_SECTORS`` spells
+        them, and every symbol an NSE instrument in the master; either refusal
+        comes before anything is written. Nothing here can store a NULL or blank
+        sector, so no write turns a classified instrument back into an unknown
+        one - which the sector check would refuse, and for an instrument already
+        held, would refuse every new entry for.
+
+        Returns ``{symbol: previous}`` for each instrument whose sector changed
+        (``None``: it had none); one already carrying its sector is not written.
+        """
+        if not sectors:
+            return {}
+        for symbol, sector in sectors.items():
+            if not isinstance(symbol, str) or not symbol:
+                raise ValueError("a sector is written for a named trading symbol")
+            if sector not in NSE_SECTORS:
+                shown = one_safe_line(str(sector))[:80]
+                raise ValueError(
+                    f"{shown!r} (for {symbol[:32]!r}) is not one of NSE's sectors; a "
+                    f"second spelling of a sector would split the sector cap in two"
+                )
+        stored = Instrument.__table__.c
+        symbols = sorted(sectors)
+        previous = await self.sectors_of(symbols)
+        missing = [s for s in symbols if s not in previous]
+        if missing:
+            raise UnknownSymbolError(
+                f"{len(missing)} symbol(s) to classify are not NSE instruments in the "
+                f"master (first: {missing[0][:32]!r}); classify only what the master lists"
+            )
+        changed = {s: previous[s] for s in symbols if previous[s] != sectors[s]}
+        names = sorted(changed)
+        per_update = max(1, (_PG_MAX_BIND_PARAMS - 1) // 2)  # two per row, and the exchange
+        for start in range(0, len(names), per_update):
+            chunk = names[start : start + per_update]
+            given = values(column("symbol", String), column("sector", String), name="given").data(
+                [(name, sectors[name]) for name in chunk]
+            )
+            result = await self._session.execute(
+                update(cast("Table", Instrument.__table__))
+                .where(stored.exchange == Exchange.NSE, stored.tradingsymbol == given.c.symbol)
+                .values(sector=given.c.sector)
+                .returning(stored.tradingsymbol)
+            )
+            if len(result.all()) != len(chunk):
+                raise RuntimeError(
+                    "the instrument master changed while sectors were being written; "
+                    "nothing in this transaction should be kept"
+                )
+        return changed
 
     async def active_symbols(self) -> frozenset[str]:
         """Every symbol the master marks active - what a base universe resolves

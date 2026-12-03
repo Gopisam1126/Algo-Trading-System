@@ -298,7 +298,8 @@ Built and tested as components (counts: the latest CI run; it must say
 `macro/` - five of thirteen packages. `premarket/` holds the base universe
 loader (E07-S01), the bhavcopy (E03-S01), the surveillance roster (E04-S01, S02) and
 the F&O ban list (E04-S03), the CAS scope (E04-S05), the price bands
-(E04-S04) and the stored-bar check (E03-S04), and no pipeline yet. `execution/` holds the
+(E04-S04), the stored-bar check (E03-S04) and the sector sync (E07-S07), and no
+pipeline yet. `execution/` holds the
 whole order path: risk engine, sizer, slots, halt and loss latches, gateway and
 state machine, protective stop, position book, reconciliation, square-off,
 autonomy gate, day ledger, end-of-day verdict and the service that drives them. **Nothing composes
@@ -627,7 +628,8 @@ Recorded because each was believed, written down, and wrong.
   10,338-row dump, all of which landed: the driver's rowcount was unknown. And
   the upsert is ONE statement - 51,690 bound parameters today against
   PostgreSQL's 65,535, so the two columns E07-S07 plans to add would fail every
-  morning's sync. Chunk it as `bulk_upsert` does (SIT-012, in E07-S07).
+  morning's sync. Chunk it as `bulk_upsert` does (SIT-012, in E07-S07). Fixed
+  by E07-S07: chunked at 65,535 // width rows, counted from `RETURNING`.
 
 - **E04-S01 surveillance** — `premarket/surveillance.py`: trade date T's ASM
   and GSM flags from the last surveillance roster NSE wrote before T opened
@@ -816,7 +818,35 @@ Recorded because each was believed, written down, and wrong.
 - **"The sync leaves the columns it does not send alone."** It writes `sector`
   and `name` from `EXCLUDED` while its rows carry neither, so every morning it
   nulls both. Latent - nothing else writes them yet - and the first sector
-  producer would be erased daily (E07-S07).
+  producer would be erased daily (E07-S07). Fixed by E07-S07: the upsert
+  writes exactly the columns its rows carry and refuses a sector.
+
+- **E07-S07 sectors** — `premarket/sectors.py` and `scripts/sync_sectors.py`
+  (`--file`, `--accept-reclassifications`; `algotrader_svc` only) write each
+  Nifty 500 constituent's sector, whatever `universe.base` is, read by the base
+  universe's own path (`universe.fetch_constituents`). The sector is NSE's
+  SECTOR level (one of 22, `common/sectors.NSE_SECTORS`, the files' spelling);
+  `InstrumentRepository.set_sectors` is its one writer and refuses any other
+  name, a NULL or a blank; `upsert` writes only the columns its rows carry,
+  refuses a sector, keeps a stored name the dump leaves blank, and is chunked
+  and counted from `RETURNING`. A file naming another sector, spanning fewer
+  than 15, or moving more than 25 classified names at once is refused and
+  writes nothing. Kite's index rows (segment INDICES) are counted, not warned.
+
+- **"A sector is a label."** It is the sector cap's unit: two spellings of one
+  sector split the cap in two, and a cap that binds later looks like one that
+  works. The tests wrote "IT" and "BANKS" - not NSE's names, so a strategy
+  restricted to them would never apply. The vocabulary is pinned, and the
+  names a file moves between real sectors are bounded (QA-SEC-46).
+- **"The dump is a list of instruments."** Kite's NSE dump lists NSE's 140
+  indices too, with tick 0 and lot 0. Each failed validation and was logged as
+  a multi-line warning every morning - noise that would bury the warning that
+  the dump's shape had moved (SIT-012).
+- **"A deadlock in a test is the test's."** The E01 end-to-end test, run first
+  after the migration, deadlocked once with a TimescaleDB background job on
+  the chunk it was purging (2 Dec 2026; not reproduced). The production twin
+  is real - the archive purge and the compression policy act on the same old
+  chunks - and is E01-S10.
 
 - **E15-S15 end of day** — `execution/end_of_day.py` and `execution/day_stats.py`.
   After `books_close(day)` (the close, or the CAS auction's end - 15:40 from

@@ -8,7 +8,9 @@ real component proves capabilities the system does not have (QA-E15-24).
 from __future__ import annotations
 
 import datetime as dt
+import gzip
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -59,6 +61,28 @@ def nse_equity_tick(reference_close: Decimal) -> Decimal:
         if reference_close <= upper:
             return tick
     return NSE_TOP_TICK
+
+
+#: Kite's NSE instrument dump as downloaded on 22 Nov 2026 (public: Kite serves
+#: it without a session) - 10,478 rows, 140 of them NSE's indices.
+KITE_NSE_DUMP = (
+    Path(__file__).resolve().parent
+    / "fixtures"
+    / "universe"
+    / "kite_nse_instruments_20261122.csv.gz"
+)
+
+
+def kite_nse_dump() -> list[dict[str, Any]]:
+    """The real dump as the SDK hands it over: parsed by kiteconnect's own
+    ``_parse_instruments``, so the types (int tokens, float ticks, str names)
+    are the SDK's and not a test's idea of them (E07-S07)."""
+    from kiteconnect import KiteConnect
+
+    rows: list[dict[str, Any]] = KiteConnect(api_key="fixture")._parse_instruments(
+        gzip.decompress(KITE_NSE_DUMP.read_bytes())
+    )
+    return rows
 
 
 class Unreachable:

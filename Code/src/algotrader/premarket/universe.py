@@ -51,8 +51,8 @@ Hard filters (T2T, surveillance, bans, circuit bands) are E07-S02 - a BE-series
 constituent is resolved here and excluded there. Persisting the day's list for
 tomorrow's reconstitution check is the pipeline checkpoint (E11-S01): this
 module compares two lists it is given. The index file's ``Industry`` column is
-returned per symbol (``industries``) because nothing yet fills
-``instruments.sector`` (E07-S07).
+returned per symbol (``industries``); ``instruments.sector`` is written from the
+Nifty 500 file's, whatever the base, by ``premarket/sectors.py`` (E07-S07).
 """
 
 from __future__ import annotations
@@ -78,6 +78,7 @@ __all__ = [
     "Reconstitution",
     "UniverseSourceError",
     "build_base_universe",
+    "fetch_constituents",
     "fetch_index_file",
     "fno_underlyings",
     "kite_tradingsymbol",
@@ -471,6 +472,17 @@ def load_base_universe(
         return build_base_universe(
             base=base, as_of=as_of, master=master, custom=config.custom_symbols
         )
+    constituents, url = fetch_constituents(base, fetch=fetch)
+    universe = build_base_universe(base=base, as_of=as_of, master=master, constituents=constituents)
+    return dataclasses.replace(universe, source=url)
+
+
+def fetch_constituents(
+    base: IndexBase, *, fetch: Callable[[IndexBase, str], bytes] = fetch_index_file
+) -> tuple[tuple[Constituent, ...], str]:
+    """One index's constituents from the first of ``SOURCES`` that serves the
+    file, and the URL that served it. Shared by the base universe and the sector
+    sync (E07-S07), so the two cannot read one file two ways."""
     refusals: list[str] = []
     for source in SOURCES:
         try:
@@ -481,8 +493,5 @@ def load_base_universe(
             # never be a looser path than the publisher.
             refusals.append(f"{source.split('/')[2]}: {exc}")
             continue
-        universe = build_base_universe(
-            base=base, as_of=as_of, master=master, constituents=constituents
-        )
-        return dataclasses.replace(universe, source=source.format(base=base))
+        return constituents, source.format(base=base)
     raise _refuse(f"no source served the {base} file - " + "; ".join(refusals))

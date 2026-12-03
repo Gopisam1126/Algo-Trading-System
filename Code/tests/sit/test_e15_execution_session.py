@@ -95,7 +95,14 @@ from tests.kite_account import StrictKiteAccount
 pytestmark = [pytest.mark.integration]
 
 DAY = dt.date(2026, 8, 25)  # an ordinary Tuesday
-SECTORS = {"INFY": "IT", "TCS": "IT", "SBIN": "BANKS", "HDFCBANK": "BANKS", "WIPRO": "IT"}
+#: NSE's sectors, as ``common.sectors`` spells them (E07-S07).
+SECTORS = {
+    "INFY": "Information Technology",
+    "TCS": "Information Technology",
+    "SBIN": "Financial Services",
+    "HDFCBANK": "Financial Services",
+    "WIPRO": "Information Technology",
+}
 NO_ROW_TODAY = {"SBIN"}
 CAS = {"TCS"}
 
@@ -154,11 +161,12 @@ async def instruments(session: AsyncSession) -> InstrumentRepository:
                 # flat 0.05 (0.10 for a Rs 1,200 stock since 15 Apr 2025).
                 "tick_size": nse_equity_tick(FIXTURE_CLOSE),
                 "lot_size": 1,
-                "sector": sector,
             }
-            for i, (symbol, sector) in enumerate(SECTORS.items())
+            for i, symbol in enumerate(SECTORS)
         ]
     )
+    # The sector has one writer (E07-S07); an upsert carrying one is refused.
+    await repo.set_sectors(SECTORS)
     await session.flush()
     await repo.refresh_cache()
     await DailyStatusRepository(session, repo).upsert(

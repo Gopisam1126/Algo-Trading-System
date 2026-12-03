@@ -14,6 +14,13 @@ lose the ability to explain a trade taken last month.
 **Tick size is not decoration.** An order at a non-tick price is rejected by the
 exchange. The dump is the only authority for it, and it is per-instrument — a
 hardcoded 0.05 is wrong for a large slice of the market.
+
+**The sync writes the columns its source states, and only those** (E07-S07).
+Its rows carry the token, tick, lot, name and active flag; the repository
+updates exactly the columns a row carries, so the sector - which the broker's
+dump does not have, and E07-S07's sector sync writes - survives every morning.
+Until then the upsert set ``name`` and ``sector`` from rows that carried
+neither, and nulled both daily.
 """
 
 from __future__ import annotations
@@ -82,7 +89,7 @@ class InstrumentSync:
 
         result = SyncResult(
             fetched=fetched,
-            upserted=int(upserted or 0),
+            upserted=int(upserted),
             new_symbols=new_symbols,
             missing_symbols=missing_symbols,
         )
@@ -98,12 +105,21 @@ class InstrumentSync:
 
     @staticmethod
     def _to_row(instrument: Instrument) -> dict[str, Any]:
+        """Seven columns: what the dump states. Never the sector - it has none.
+
+        ``is_active`` is stated, not left to the column default: a symbol in
+        today's dump is listed today, and a row that once went inactive comes
+        back when the dump names it again. A blank name is ``None``, which the
+        repository does not let erase a name already stored.
+        """
         return {
             "tradingsymbol": instrument.symbol,
             "exchange": instrument.exchange.value,
             "broker_token": instrument.broker_token,
             "tick_size": instrument.tick_size,
             "lot_size": instrument.lot_size,
+            "name": instrument.name,
+            "is_active": True,
         }
 
     @staticmethod

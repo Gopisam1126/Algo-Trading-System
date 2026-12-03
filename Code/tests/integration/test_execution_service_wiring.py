@@ -102,7 +102,13 @@ pytestmark = [pytest.mark.integration]
 
 TRADE_DATE = dt.date(2026, 8, 25)
 NOW = dt.datetime(2026, 8, 25, 5, 0, tzinfo=dt.UTC)  # 10:30 IST
-INSTRUMENTS = {"INFY": "IT", "TCS": "IT", "SBIN": "BANKS"}
+#: NSE's sectors, as ``common.sectors`` spells them: the repository refuses any
+#: other name (E07-S07).
+INSTRUMENTS = {
+    "INFY": "Information Technology",
+    "TCS": "Information Technology",
+    "SBIN": "Financial Services",
+}
 
 
 #: Where every fixture instrument closed last month - the price level its
@@ -152,11 +158,12 @@ async def instruments(session: AsyncSession) -> InstrumentRepository:
                 # flat 0.05 (0.10 for a Rs 1,200 stock since 15 Apr 2025).
                 "tick_size": nse_equity_tick(FIXTURE_CLOSE),
                 "lot_size": 1,
-                "sector": sector,
             }
-            for i, (symbol, sector) in enumerate(INSTRUMENTS.items())
+            for i, symbol in enumerate(INSTRUMENTS)
         ]
     )
+    # The sector has one writer (E07-S07); an upsert carrying one is refused.
+    await repo.set_sectors(INSTRUMENTS)
     await session.flush()
     await repo.refresh_cache()
     daily = DailyStatusRepository(session, repo)
@@ -662,7 +669,7 @@ class TestAc3RestartRestoresBeforeTheFirstCycle:
 
 class TestTheNewRepositoryReads:
     async def test_profile_reads_sector_and_lot_size(self, instruments) -> None:
-        assert await instruments.profile("SBIN") == {"sector": "BANKS", "lot_size": 1}
+        assert await instruments.profile("SBIN") == {"sector": "Financial Services", "lot_size": 1}
         assert await instruments.profile("NOSUCH") is None
 
     async def test_closed_since_returns_todays_closes_oldest_first(
