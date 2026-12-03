@@ -846,7 +846,7 @@ Recorded because each was believed, written down, and wrong.
   after the migration, deadlocked once with a TimescaleDB background job on
   the chunk it was purging (2 Dec 2026; not reproduced). The production twin
   is real - the archive purge and the compression policy act on the same old
-  chunks - and is E01-S10.
+  chunks - and is E01-S11.
 
 - **E15-S15 end of day** — `execution/end_of_day.py` and `execution/day_stats.py`.
   After `books_close(day)` (the close, or the CAS auction's end - 15:40 from
