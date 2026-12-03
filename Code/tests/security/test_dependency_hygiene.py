@@ -580,3 +580,65 @@ class TestTheAcceptedTwistedAdvisories:
         assert _twisted_imports_in("from twisted.mail import imap4\n") == ["twisted.mail"]
         assert _twisted_imports_in("import autobahn.twisted\n") == ["autobahn.twisted"]
         assert _twisted_imports_in("import twistedish\n") == []
+
+
+# -- the tests need only the dev extra --------------------------------------------
+
+_TESTS = Path(__file__).resolve().parents[1]
+_PYPROJECT = Path(__file__).resolve().parents[2] / "pyproject.toml"
+
+#: The research extra's distributions and the names they import as. CI installs
+#: ``.[dev]`` only, so a test importing one of these passes on a machine that
+#: once installed ``research`` and fails CI at collection: CI Run 222 (3 Dec
+#: 2026), pandas in tests/unit/test_weekly.py.
+RESEARCH_IMPORTS = {
+    "pandas": "pandas",
+    "pandas-ta": "pandas_ta",
+    "scipy": "scipy",
+    "scikit-learn": "sklearn",
+    "lightgbm": "lightgbm",
+    "matplotlib": "matplotlib",
+}
+
+
+def _research_imports_in(source: str) -> list[str]:
+    names = set(RESEARCH_IMPORTS.values())
+    found: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found += [a.name for a in node.names if a.name.split(".")[0] in names]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            if node.module.split(".")[0] in names:
+                found.append(node.module)
+    return found
+
+
+class TestTheTestsNeedOnlyTheDevExtra:
+    def test_no_test_imports_a_research_package(self) -> None:
+        offenders = [
+            f"{path.relative_to(_TESTS)}: {name}"
+            for path in sorted(_TESTS.rglob("*.py"))
+            for name in _research_imports_in(path.read_text("utf-8"))
+        ]
+        assert offenders == [], (
+            f"tests import research-extra packages CI does not install: {offenders}. "
+            f"Use the dev extra's tools, or move the check to a SIT harness."
+        )
+
+    def test_the_list_is_the_research_extra(self) -> None:
+        """So the guard cannot fall behind the extra it guards."""
+        block = re.search(r"^research = \[(.*?)^\]", _PYPROJECT.read_text("utf-8"), re.S | re.M)
+        assert block is not None, "pyproject.toml has no research extra"
+        declared = {
+            re.split(r"[<>=!~\[ ]", item.strip().strip('",'), maxsplit=1)[0].lower()
+            for item in re.findall(r'"[^"]+"', block.group(1))
+        }
+        assert declared == set(RESEARCH_IMPORTS)
+
+    def test_the_scan_finds_an_import_when_there_is_one(self) -> None:
+        """Control for the scan above."""
+        assert _research_imports_in("import pandas as pd\n") == ["pandas"]
+        assert _research_imports_in("from sklearn.linear_model import X\n") == [
+            "sklearn.linear_model"
+        ]
+        assert _research_imports_in("import pandasx\nfrom . import pandas\n") == []
