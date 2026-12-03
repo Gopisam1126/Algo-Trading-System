@@ -143,7 +143,7 @@ refuses every entry at L0-L3 until the approval flow (E16-S03) and the envelope
 | `common/` | Components | config with hard bounds, `SecretString`, redacting logs, NSE calendar, models, TimescaleDB schema + repositories, hash-chained audit, Redis primitives and streams, retention, health heartbeats, NSE's sector vocabulary (E07-S07), weekly bars derived on read from the adjusted daily store - sealed weeks only, never stored (E03-S05) |
 | `broker/` | Components | Kite auth and daily re-auth, read-only/trading split, error taxonomy, instrument sync, margins, rate limiter (required, capped at 5 OPS), paper broker |
 | `ingest/` | Components | Kite WebSocket client on the binary protocol, cleaning (validation, dedup, outliers), session-aligned bars, quote state |
-| `indicators/` | Components | incremental EMA/SMA/RSI/ATR/MACD/Bollinger/VWAP/VolumeRatio, warm-up, multi-timeframe snapshot, levels, state publishing |
+| `indicators/` | Components | incremental EMA/SMA/RSI/ATR/MACD/Bollinger/VWAP/VolumeRatio and ADX with +DI/-DI (E06-S02), each matched to TA-Lib, warm-up, multi-timeframe snapshot, levels, state publishing |
 | `strategy/` | Components | the DSL, 27 primitives and their evaluators, the tri-state runtime, the approval-gated registry |
 | `signals/` | Components | the strategy loop and bar source (E13-S01); its LIVE/PAPER routes end at a port |
 | `execution/` | Components, composed in one service object | the 14-check risk engine, sizer, slots, halt latches and loss latch, order gateway and state machine, protective stops, position book, reconciliation, exit timer (time and target exits), autonomy gate, day ledger, end-of-day verdict and statistics, execution service |

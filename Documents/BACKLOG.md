@@ -785,7 +785,7 @@ the same credential dependency as the rest of E03.
 - [ ] Bollinger Bands
 - [ ] VWAP (session-anchored)
 - [ ] Volume ratio vs 20-period average
-- [ ] ADX
+- [x] ADX (E06-S02, 3 Dec 2026: with +DI and -DI, matched to TA-Lib)
 
 **Acceptance**
 - Every indicator verified against a reference implementation on the same data

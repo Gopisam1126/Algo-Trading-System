@@ -419,6 +419,169 @@ class ATR(Indicator):
         )
 
 
+#: TA-Lib's ``TA_IS_ZERO`` (its ``TA_EPSILON``): a smoothed true range or a DI
+#: sum inside this band is zero, and contributes no directional index.
+#: MEASURED, not remembered (3 Dec 2026, TA-Lib C 0.7.1): on a true range
+#: decaying through a flat market, PLUS_DI drops to 0 at a smoothed TR of
+#: 9.95e-15 and not at 1.07e-14. The 1e-8 first written here was an older
+#: version's constant; the long-flat test caught it.
+_ADX_ZERO = 1e-14
+
+
+def _is_zero(value: float) -> bool:
+    return -_ADX_ZERO < value < _ADX_ZERO
+
+
+class ADX(Indicator):
+    """Average directional index - trend STRENGTH, not direction - with the
+    +DI and -DI it is built from (E06-S02).
+
+    TA-Lib's construction (``ta_ADX.c``, ``ta_PLUS_DI.c``), followed step by
+    step, because the textbook's does not match it: the textbook seeds the
+    directional movement with a Wilder MEAN, as RSI and ATR are seeded here,
+    and TA-Lib does not.
+
+    * A bar's up move is ``high - previous high``, its down move ``previous
+      low - low``. The larger, when positive, is its +DM or -DM; a tie is
+      neither, and the other is zero.
+    * +DM, -DM and the true range are SUMMED over the first ``period - 1``
+      bars after the first, then smoothed by ``prev - prev / period + new``.
+      +DI and -DI are 100 x the smoothed DM over the smoothed true range, from
+      bar ``period`` (TA-Lib's PLUS_DI and MINUS_DI start there too).
+    * DX is ``100 x |+DI - -DI| / (+DI + -DI)``. The first ADX is the MEAN of
+      the first ``period`` DX values - bar ``2 x period - 1``, 27 for the
+      conventional 14 - then ``(prev x (period - 1) + DX) / period``.
+    * A smoothed true range inside TA_IS_ZERO makes both DIs 0 and adds no
+      DX; a DI sum inside it adds no DX, and the ADX stays as it was.
+    """
+
+    def __init__(self, period: int = 14, name: str | None = None) -> None:
+        if period < 2:
+            raise IndicatorError(f"ADX period must be >= 2, got {period}")
+        self.period = period
+        self.name = name or f"adx_{period}"
+        self._previous: tuple[float, float, float] | None = None
+        self._count = 0
+        self._plus_dm = 0.0
+        self._minus_dm = 0.0
+        self._tr = 0.0
+        self._plus_di: float | None = None
+        self._minus_di: float | None = None
+        self._dx_sum = 0.0
+        self._dx_count = 0
+        self._adx: float | None = None
+
+    @property
+    def is_ready(self) -> bool:
+        return self._adx is not None
+
+    @property
+    def value(self) -> float | None:
+        return self._adx
+
+    @property
+    def plus_di(self) -> float | None:
+        return self._plus_di
+
+    @property
+    def minus_di(self) -> float | None:
+        return self._minus_di
+
+    def update(self, bar: Bar) -> float | None:
+        high, low, close = float(bar.high), float(bar.low), float(bar.close)
+        if self._previous is None:
+            self._previous = (high, low, close)
+            return None
+        previous_high, previous_low, previous_close = self._previous
+        self._previous = (high, low, close)
+        up = high - previous_high
+        down = previous_low - low
+        minus = down if down > 0 and up < down else 0.0
+        plus = up if up > 0 and up > down else 0.0
+        true_range = max(high - low, abs(high - previous_close), abs(low - previous_close))
+        self._count += 1
+        n = self.period
+        if self._count < n:
+            self._plus_dm += plus
+            self._minus_dm += minus
+            self._tr += true_range
+            return None
+        # TA-Lib's order of operations, so the floats agree, not just the maths.
+        self._minus_dm -= self._minus_dm / n
+        self._plus_dm -= self._plus_dm / n
+        self._minus_dm += minus
+        self._plus_dm += plus
+        self._tr = self._tr - self._tr / n + true_range
+        dx: float | None = None
+        if _is_zero(self._tr):
+            self._plus_di = self._minus_di = 0.0
+        else:
+            self._minus_di = 100.0 * (self._minus_dm / self._tr)
+            self._plus_di = 100.0 * (self._plus_dm / self._tr)
+            total = self._minus_di + self._plus_di
+            if not _is_zero(total):
+                dx = 100.0 * (abs(self._minus_di - self._plus_di) / total)
+        if self._adx is None:
+            if dx is not None:
+                self._dx_sum += dx
+            self._dx_count += 1
+            if self._dx_count == n:
+                self._adx = self._dx_sum / n
+            return self._adx
+        if dx is not None:
+            self._adx = ((self._adx * (n - 1)) + dx) / n
+        return self._adx
+
+    def snapshot(self) -> dict[str, Any]:
+        return {
+            "period": self.period,
+            "previous": None if self._previous is None else list(self._previous),
+            "count": self._count,
+            "plus_dm": self._plus_dm,
+            "minus_dm": self._minus_dm,
+            "tr": self._tr,
+            "plus_di": self._plus_di,
+            "minus_di": self._minus_di,
+            "dx_sum": self._dx_sum,
+            "dx_count": self._dx_count,
+            "adx": self._adx,
+        }
+
+    def restore(self, state: dict[str, Any]) -> None:
+        def optional(key: str) -> float | None:
+            return None if state.get(key) is None else float(state[key])
+
+        self.period = _checked_period(state["period"], minimum=2, what="ADX")
+        previous = state.get("previous")
+        if previous is not None and len(previous) != 3:
+            raise IndicatorError("an ADX snapshot's previous bar is high, low and close")
+        self._previous = (
+            None
+            if previous is None
+            else (float(previous[0]), float(previous[1]), float(previous[2]))
+        )
+        sums = {k: float(state[k]) for k in ("plus_dm", "minus_dm", "tr", "dx_sum")}
+        indices = {k: optional(k) for k in ("plus_di", "minus_di", "adx")}
+        count, dx_count = int(state["count"]), int(state["dx_count"])
+        # As VWAP's: a snapshot has round-tripped through Redis, and a negative
+        # true range or a NaN restores an ADX that emits plausible numbers and
+        # is wrong for the rest of the session.
+        if not all(math.isfinite(v) and v >= 0 for v in sums.values()):
+            raise IndicatorError("ADX snapshot has a non-finite or negative sum")
+        if not all(v is None or (math.isfinite(v) and 0 <= v <= 100) for v in indices.values()):
+            raise IndicatorError("ADX snapshot has a DI or ADX outside 0 to 100")
+        if count < 0 or not 0 <= dx_count <= self.period:
+            raise IndicatorError("ADX snapshot has an impossible bar count")
+        self._count, self._dx_count = count, dx_count
+        self._plus_dm, self._minus_dm = sums["plus_dm"], sums["minus_dm"]
+        self._tr, self._dx_sum = sums["tr"], sums["dx_sum"]
+        self._plus_di, self._minus_di, self._adx = (
+            indices["plus_di"],
+            indices["minus_di"],
+            indices["adx"],
+        )
+
+
 class MACD(Indicator):
     """MACD line, signal, and histogram.
 
