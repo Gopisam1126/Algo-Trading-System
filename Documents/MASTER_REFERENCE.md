@@ -147,7 +147,7 @@ refuses every entry at L0-L3 until the approval flow (E16-S03) and the envelope
 | `strategy/` | Components | the DSL, 27 primitives and their evaluators, the tri-state runtime, the approval-gated registry |
 | `signals/` | Components | the strategy loop and bar source (E13-S01); its LIVE/PAPER routes end at a port |
 | `execution/` | Components, composed in one service object | the 14-check risk engine, sizer, slots, halt latches and loss latch, order gateway and state machine, protective stops, position book, reconciliation, exit timer (time and target exits), autonomy gate, day ledger, end-of-day verdict and statistics, execution service |
-| `premarket/` | Components | the base universe (E07-S01): a Nifty 50/100/200/500 constituent file, the F&O stock universe or a custom list, resolved against the instrument master; the NSE bhavcopy as daily bars, archived and back-filled (E03-S01); the ASM, GSM and T2T flags per trade date from the last surveillance roster NSE wrote before that day (E04-S01, E04-S02); the F&O ban flag per trade date, for every active instrument, from NSE's ban list for that day (E04-S03); the CAS flag per trade date from the closing-auction column of the last security master NSE wrote before that day (E04-S05); the price band per trade date - a band, or NSE's "No Band" - from the last price-band list NSE wrote before that day (E04-S04); the stored daily bars checked after every sync against the calendar, the archived bhavcopy and NSE's band (E03-S04); no pipeline yet |
+| `premarket/` | Components | the base universe (E07-S01): a Nifty 50/100/200/500 constituent file, the F&O stock universe or a custom list, resolved against the instrument master; the NSE bhavcopy as daily bars, archived and back-filled (E03-S01); the ASM, GSM and T2T flags per trade date from the last surveillance roster NSE wrote before that day (E04-S01, E04-S02); the F&O ban flag per trade date, for every active instrument, from NSE's ban list for that day (E04-S03); the CAS flag per trade date from the closing-auction column of the last security master NSE wrote before that day (E04-S05); the price band per trade date - a band, or NSE's "No Band" - from the last price-band list NSE wrote before that day (E04-S04); the stored daily bars checked after every sync against the calendar, the archived bhavcopy and NSE's band (E03-S04); each Nifty 500 constituent's sector - NSE's own, one of 22 - written into the instrument master, whose morning sync no longer erases it (E07-S07); no pipeline yet |
 | `ai/` `macro/` `orchestrator/` `api/` `notifier/` | **Empty** | `__init__.py` only |
 
 "Components" means built and tested on their own and against each other in
@@ -472,7 +472,8 @@ responses — still cannot place an order.
 05:30 ┤ DATA SYNC          bhavcopy, corporate actions, instrument master
       │                    ASM/GSM, T2T, F&O ban, circuit bands
       │                    the stored daily bars checked (E03-S04)
-06:30 ┤ UNIVERSE BUILD     hard filters → eligible set (~200 → ~150)
+06:30 ┤ UNIVERSE BUILD     sectors from the Nifty 500 file (E07-S07)
+      │                    hard filters → eligible set (~200 → ~150)
 07:00 ┤ BROKER RE-AUTH     SEBI-mandated; Zerodha needs MANUAL login
 07:30 ┤ MULTI-TIMEFRAME    W/D/H indicators across the eligible universe
       │                    heaviest compute of the day (ProcessPool)
@@ -1442,6 +1443,29 @@ CHECK constraint dropped from `ohlcv` cannot be added back while compression
 is enabled, so the check verifies the database's guarantees rather than
 assuming them. Minute bars are left to the backfill that will write them
 (E03-S03).
+
+E07-S07 (2 Dec 2026) gives the sector cap real sectors. Until then nothing
+wrote `instruments.sector` - Kite's dump has no such field - so the risk
+engine's sector check refused every signal as "sector unknown", and the
+morning instrument sync nulled the column (and the name) besides, because its
+upsert set both from rows that carried neither. The sync now writes exactly
+the columns its rows carry, in chunks under PostgreSQL's parameter limit (the
+real dump at seven columns is 72,366 parameters, more than one statement
+takes - SIT-012), and the sector has one writer: `scripts/sync_sectors.py`
+(`premarket/sectors.py`), which reads the Nifty 500 constituent file whatever
+the configured base and stores each constituent's sector. The file's
+"Industry" column is NSE's SECTOR, the second of NSE Indices' four levels (12
+macro-economic sectors, 22 sectors, 59 industries, 197 basic industries); the
+finer levels are in no constituent file and would loosen a cap, not tighten
+it. Because the cap sums notional by this label, the label's vocabulary is
+part of the cap: `common/sectors.py` pins NSE's 22 names, and nothing can
+store another, a NULL or a blank. A file naming another, spanning fewer than
+15 sectors, or moving more than 25 classified names at once is refused
+(the last only until the operator, having checked NSE's classification,
+passes `--accept-reclassifications`), and a refusal writes nothing. On 22 Nov
+2026 the Nifty 500 classified 500 instruments in 20 sectors, covering every
+Nifty index base and 217 of the 218 F&O stocks; UJJIVANSFB, the one outside
+it, stays unclassified and is refused by the check rather than guessed.
 
 ### 21.3 Build sequence
 

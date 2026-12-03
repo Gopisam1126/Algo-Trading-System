@@ -47,6 +47,9 @@ class Instrument(_Frozen):
     exchange: Exchange
     broker_token: str
     isin: str | None = None
+    #: The issuer as the broker's dump names it ("RELIANCE INDUSTRIES"); None
+    #: when the dump leaves it blank, as it does for most bonds (E07-S07).
+    name: str | None = Field(default=None, max_length=128)
     lot_size: int = Field(default=1, ge=1)
     #: REQUIRED (audit NR-006): there is no market-wide default. NSE sets the
     #: tick by price band (NSE/CMTR/67133, from 15 Apr 2025), so the broker's

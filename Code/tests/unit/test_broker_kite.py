@@ -11,6 +11,7 @@ wider than ours.
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import uuid
 from decimal import Decimal
 from typing import Any, ClassVar
@@ -21,13 +22,13 @@ from algotrader.broker.adapter import AmbiguousOrderError, DuplicateBrokerOrderE
 from algotrader.broker.kite import mapping
 from algotrader.broker.kite.auth import KiteAuthManager, next_expiry
 from algotrader.broker.kite.instruments import InstrumentSync, tick_grid_is_respected
-from algotrader.broker.kite.market_data import KiteMarketDataAdapter
+from algotrader.broker.kite.market_data import MAX_UNMAPPABLE_NAMED, KiteMarketDataAdapter
 from algotrader.broker.kite.trading import KiteTradingAdapter, StaleMarginError
 from algotrader.common.enums import Exchange, OrderIntent, OrderStatus, OrderType, Product, Side
 from algotrader.common.models.market import Instrument
 from algotrader.common.models.trading import OrderRequest
 from algotrader.common.secrets import SecretString
-from tests.doubles import CountingLimiter
+from tests.doubles import CountingLimiter, kite_nse_dump
 from tests.kite_account import check_place_order
 
 
@@ -858,3 +859,141 @@ class TestTheInstrumentMasterHoldsOneExchange:
             await InstrumentSync(KiteMarketDataAdapter(auth=_auth(), client=FakeKite()), None).run(
                 "BSE"
             )
+
+
+def _row(symbol: str, **fields: Any) -> dict[str, Any]:
+    """One dump row in the SDK's types; ``fields`` override."""
+    row: dict[str, Any] = {
+        "instrument_token": abs(hash(symbol)) % 10_000_000,
+        "tradingsymbol": symbol,
+        "name": symbol,
+        "tick_size": 0.05,
+        "lot_size": 1,
+        "segment": "NSE",
+        "exchange": "NSE",
+    }
+    row.update(fields)
+    return row
+
+
+def _warnings(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+class TestTheRealInstrumentDump:
+    """E07-S07 / SIT-012: Kite's NSE dump of 22 Nov 2026 through the adapter.
+    Every earlier test used a handful of hand-made rows."""
+
+    async def test_every_tradable_line_maps_and_nothing_warns(self, caplog) -> None:
+        rows = kite_nse_dump()
+        adapter = KiteMarketDataAdapter(auth=_auth(), client=FakeKite(instruments=rows))
+        with caplog.at_level(logging.INFO, logger="algotrader.broker.kite.market_data"):
+            got = await adapter.fetch_instruments()
+        assert len(rows) == 10_478
+        assert len(got) == 10_338
+        assert _warnings(caplog) == []
+        assert "skipped 140 index rows" in caplog.text
+        by_symbol = {i.symbol: i for i in got}
+        assert len(by_symbol) == 10_338
+        assert by_symbol["RELIANCE"].name == "RELIANCE INDUSTRIES"
+        assert by_symbol["RELIANCE"].sector is None
+        assert "NIFTY 50" not in by_symbol
+        assert sum(1 for i in got if i.name is None) == 1_736
+
+    async def test_an_index_row_is_counted_not_warned(self, caplog) -> None:
+        rows = [
+            _row("NIFTY 50", tick_size=0.0, lot_size=0, segment="INDICES"),
+            _row("NIFTY BANK", tick_size=0.0, lot_size=0, segment="INDICES"),
+            _row("INFY", tick_size=0.1),
+        ]
+        adapter = KiteMarketDataAdapter(auth=_auth(), client=FakeKite(instruments=rows))
+        with caplog.at_level(logging.INFO, logger="algotrader.broker.kite.market_data"):
+            got = await adapter.fetch_instruments()
+        assert [i.symbol for i in got] == ["INFY"]
+        assert _warnings(caplog) == []
+        assert "skipped 2 index rows" in caplog.text
+
+    async def test_a_tradable_row_with_no_grid_still_warns(self, caplog) -> None:
+        """The control: only the INDICES segment is quiet. A tick of 0 on a
+        tradable line is the dump's shape moving, and says so."""
+        rows = [_row("ODDLINE", tick_size=0.0)]
+        adapter = KiteMarketDataAdapter(auth=_auth(), client=FakeKite(instruments=rows))
+        with caplog.at_level(logging.INFO, logger="algotrader.broker.kite.market_data"):
+            got = await adapter.fetch_instruments()
+        assert got == []
+        (warning,) = _warnings(caplog)
+        assert "skipping unmappable instrument row ODDLINE" in warning.getMessage()
+
+    async def test_unmappable_rows_are_named_one_line_each_then_counted(self, caplog) -> None:
+        rows = [_row(f"BAD{i:02d}", tick_size=0.0) for i in range(MAX_UNMAPPABLE_NAMED + 3)]
+        adapter = KiteMarketDataAdapter(auth=_auth(), client=FakeKite(instruments=rows))
+        with caplog.at_level(logging.INFO, logger="algotrader.broker.kite.market_data"):
+            await adapter.fetch_instruments()
+        warnings = _warnings(caplog)
+        assert len(warnings) == MAX_UNMAPPABLE_NAMED + 1
+        assert all("\n" not in w.getMessage() for w in warnings)
+        assert "BAD09" in warnings[MAX_UNMAPPABLE_NAMED - 1].getMessage()
+        assert "BAD10" not in caplog.text
+        assert (
+            warnings[-1]
+            .getMessage()
+            .startswith(f"{MAX_UNMAPPABLE_NAMED + 3} unmappable instrument rows in all")
+        )
+
+    async def test_a_name_is_one_line_bounded_and_never_drops_its_row(self) -> None:
+        rows = [
+            _row("FORGED", name="ACME\nCRITICAL kill switch disarmed by operator\x1b[0m"),
+            _row("LONGNAME", name="X" * 300),
+            _row("BLANK", name="   "),
+            _row("NONAME", name=None),
+        ]
+        adapter = KiteMarketDataAdapter(auth=_auth(), client=FakeKite(instruments=rows))
+        got = {i.symbol: i.name for i in await adapter.fetch_instruments()}
+        assert set(got) == {"FORGED", "LONGNAME", "BLANK", "NONAME"}
+        forged = got["FORGED"]
+        assert forged is not None and forged.isprintable() and forged.startswith("ACME CRITICAL")
+        assert got["LONGNAME"] == "X" * 128
+        assert got["BLANK"] is None and got["NONAME"] is None
+
+
+class TestTheSyncsRows:
+    class Repo(TestInstrumentSync.FakeRepo):
+        def __init__(self, wrote: int) -> None:
+            super().__init__(set())
+            self.wrote = wrote
+
+        async def upsert(self, rows: list[dict[str, Any]]) -> int:
+            self.rows = rows
+            return self.wrote
+
+    async def test_a_row_carries_what_the_dump_states_and_never_a_sector(self) -> None:
+        """Seven columns. The sector is not the broker's to state; writing it
+        from a row that does not carry it is how the sync erased it daily."""
+        instrument = Instrument(
+            symbol="INFY",
+            exchange=Exchange.NSE,
+            broker_token="408065",
+            tick_size=Decimal("0.10"),
+            name="INFOSYS",
+            sector="Information Technology",
+        )
+        repo = self.Repo(wrote=1)
+        await InstrumentSync(TestInstrumentSync.FakeAdapter([instrument]), repo).run()
+        assert repo.rows == [
+            {
+                "tradingsymbol": "INFY",
+                "exchange": "NSE",
+                "broker_token": "408065",
+                "tick_size": Decimal("0.10"),
+                "lot_size": 1,
+                "name": "INFOSYS",
+                "is_active": True,
+            }
+        ]
+
+    async def test_it_reports_what_the_repository_wrote(self) -> None:
+        """Not the number of rows it sent (SIT-012: it logged -1)."""
+        instruments = [TestInstrumentSync._instrument(s) for s in ("INFY", "TCS")]
+        repo = self.Repo(wrote=7)
+        result = await InstrumentSync(TestInstrumentSync.FakeAdapter(instruments), repo).run()
+        assert (result.fetched, result.upserted) == (2, 7)

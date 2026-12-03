@@ -100,10 +100,11 @@ class TestE01FullTradeLifecycle:
                     "broker_token": "408065",
                     "tick_size": Decimal("0.05"),
                     "lot_size": 1,
-                    "sector": "IT",
                 }
             ]
         )
+        # The sector has one writer (E07-S07): NSE's name for it.
+        await instruments.set_sectors({symbol: "Information Technology"})
         await db.flush()
         await instruments.refresh_cache()
         symbol_id = await instruments.symbol_id(symbol)

@@ -44,6 +44,7 @@ from algotrader.broker.kite.errors import classify
 from algotrader.broker.ratelimit import BrokerRateLimiter, RateLimitExceededError
 from algotrader.common.enums import Exchange, Timeframe
 from algotrader.common.models.market import Bar, Instrument, Tick
+from algotrader.common.text import one_safe_line
 
 log = logging.getLogger(__name__)
 
@@ -55,6 +56,24 @@ _INTERVAL: dict[Timeframe, str] = {
     Timeframe.H1: "60minute",
     Timeframe.D1: "day",
 }
+
+#: Unmappable dump rows named one by one before the rest are only counted. A
+#: shape change makes every row unmappable, and ten thousand warnings would
+#: bury the one line that says so.
+MAX_UNMAPPABLE_NAMED = 10
+
+#: ``instruments.name`` is VARCHAR(128); the longest name in the 22 Nov 2026
+#: NSE dump is 58 characters.
+_MAX_NAME = 128
+
+
+def _issuer_name(value: object) -> str | None:
+    """The dump's ``name``, one line and at most the column's width; ``None``
+    when blank (1,736 NSE rows on 22 Nov 2026, nearly all bonds). Cut rather
+    than refused: a long name must not drop a tradable instrument."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return one_safe_line(" ".join(value.split()))[:_MAX_NAME]
 
 
 class KiteReads:
@@ -140,19 +159,35 @@ class KiteReads:
         """The daily instrument dump.
 
         Note what this does NOT contain: any surveillance flag. Kite's dump
-        carries token, symbol, tick size, lot size and segment — there is no
-        series, ASM, GSM, T2T or ban field. Those come from E04's NSE fetchers,
-        which is why E04 cannot be satisfied from the broker.
+        carries token, symbol, name, tick size, lot size and segment — there is
+        no series, ASM, GSM, T2T, ban or sector field. Those come from E04's NSE
+        fetchers and E07-S07's sector sync, which is why they cannot be
+        satisfied from the broker.
+
+        **NSE's indices are in the dump and are not instruments** (SIT-012).
+        Kite lists each index on the exchange - segment ``INDICES``, 140 rows on
+        22 Nov 2026 - with tick 0 and lot 0: nothing can be ordered on one, and
+        no tick grid can be read from it. They are counted and the count logged
+        once. Until E07-S07 each failed validation and was logged as a
+        multi-line warning every morning, which buried the warning that matters:
+        any OTHER row that cannot be mapped means the dump's shape has moved.
+        Those are still named, one line each, the first few, then counted.
         """
         raw = await self._call(self._client.instruments, exchange)
         out: list[Instrument] = []
+        indices = 0
+        unmappable = 0
         for row in raw:
+            if row.get("segment") == "INDICES":
+                indices += 1
+                continue
             try:
                 out.append(
                     Instrument(
                         symbol=str(row["tradingsymbol"]),
                         exchange=mapping.exchange_in(row.get("exchange", exchange)),
                         broker_token=str(row["instrument_token"]),
+                        name=_issuer_name(row.get("name")),
                         # Both REQUIRED. `or "0.05"` was the hardcoded fallback
                         # the trading adapter refuses by design ("right for
                         # most of the market and silently wrong for the rest")
@@ -171,12 +206,27 @@ class KiteReads:
             except (KeyError, ValueError, mapping.MappingError) as exc:
                 # One malformed row must not lose the other few thousand, but
                 # it must not vanish either — a rising count here means the
-                # dump's shape has moved.
-                log.warning(
-                    "skipping unmappable instrument row %s: %s",
-                    row.get("tradingsymbol"),
-                    exc,
-                )
+                # dump's shape has moved. One line each: a validation error's
+                # text is several, and the dump is not ours.
+                unmappable += 1
+                if unmappable <= MAX_UNMAPPABLE_NAMED:
+                    log.warning(
+                        "skipping unmappable instrument row %s: %s",
+                        one_safe_line(str(row.get("tradingsymbol")))[:64],
+                        one_safe_line(" ".join(str(exc).split()))[:240],
+                    )
+        if unmappable > MAX_UNMAPPABLE_NAMED:
+            log.warning(
+                "%d unmappable instrument rows in all (the first %d are named above)",
+                unmappable,
+                MAX_UNMAPPABLE_NAMED,
+            )
+        if indices:
+            log.info(
+                "skipped %d index rows (segment INDICES: an index has no tick and "
+                "cannot be ordered)",
+                indices,
+            )
         log.info("fetched %d instruments from %s", len(out), exchange)
         return out
 
