@@ -720,14 +720,14 @@ Today's key settings: paper mode; ₹5,00,000 capital; 5 slots; 1% risk per trad
 
 ## 14. What is left, in numbers
 
-From the tracker on 1 Dec 2026 (after the 23 Nov story review, E03-S01 -
+From the tracker on 3 Dec 2026 (after the 23 Nov story review, E03-S01 -
 which raised E04-S09 - E04-S01, which raised E04-S10, E04-S02, which raised
-E04-S11, E04-S03, E04-S05, and E04-S04, which raised E14-S14), each open story
-classified by what it needs:
+E04-S11, E04-S03, E04-S05, E04-S04, which raised E14-S14, E03-S04, and E07-S07,
+which raised E01-S11), each open story classified by what it needs:
 
 | | Stories | Est. days |
 |---|---|---|
-| Done (QA-Success or Closed) | 88 of 221 | - |
+| Done (QA-Success or Closed) | 89 of 222 | - |
 | Removed (E21-S01, cancelled - the broker applies the generic algo ID) | 1 | - |
 | Can be **completed now**, with nothing from the owner | 83 | ~111 |
 | Can be **built now**; one real-world check needs an owner item | 29 | ~43 |
