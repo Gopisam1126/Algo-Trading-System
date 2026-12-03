@@ -30,6 +30,7 @@ from algotrader.common.calendar import bar_close_time
 from algotrader.common.enums import Timeframe
 from algotrader.common.models.market import Bar, IndicatorSnapshot
 from algotrader.indicators.framework import (
+    ADX,
     ATR,
     EMA,
     MACD,
@@ -62,6 +63,9 @@ def default_indicators() -> dict[str, Indicator]:
         "bb_20": BollingerBands(20, 2.0),
         "vwap": VWAP(),
         "volume_ratio_20": VolumeRatio(20),
+        # Trend STRENGTH, for the documented ``adx_above`` primitive
+        # (STRATEGY_ENGINE.md 3.2), which is not built yet (E06-S02).
+        "adx_14": ADX(14),
     }
 
 
@@ -75,7 +79,7 @@ def default_indicators() -> dict[str, Indicator]:
 #: of once at its start — and the second cannot be expressed.
 #:
 #: Kept only for the moving averages, because they are the only inputs those
-#: two primitives take. Storing history for all nine indicators would triple
+#: two primitives take. Storing history for all ten indicators would triple
 #: the cost for values nothing reads.
 HISTORICAL_INDICATORS: frozenset[str] = frozenset({"ema_20", "ema_50", "ema_200"})
 
@@ -185,6 +189,10 @@ class IndicatorSet:
             out["bb_upper"] = bb.upper
             out["bb_lower"] = bb.lower
             out["bb_width_pct"] = bb.width_pct
+        adx = self.indicators.get("adx_14")
+        if isinstance(adx, ADX):
+            out["plus_di_14"] = adx.plus_di
+            out["minus_di_14"] = adx.minus_di
         return out
 
     def atr_percent(self, price: float) -> float | None:

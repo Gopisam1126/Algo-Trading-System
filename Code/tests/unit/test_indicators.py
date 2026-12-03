@@ -27,12 +27,15 @@ from decimal import Decimal
 
 import numpy as np
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 talib = pytest.importorskip("talib", reason="TA-Lib is the reference implementation")
 
 from algotrader.common.enums import Timeframe  # noqa: E402
 from algotrader.common.models.market import Bar  # noqa: E402
 from algotrader.indicators.framework import (  # noqa: E402
+    ADX,
     ATR,
     EMA,
     MACD,
@@ -301,8 +304,9 @@ class TestStateSurvivesARestart:
             lambda: BollingerBands(20),
             lambda: VolumeRatio(20),
             lambda: VWAP(),
+            lambda: ADX(14),
         ],
-        ids=["sma", "ema", "rsi", "atr", "macd", "bb", "volume_ratio", "vwap"],
+        ids=["sma", "ema", "rsi", "atr", "macd", "bb", "volume_ratio", "vwap", "adx"],
     )
     def test_restore_reproduces_the_live_instance_exactly(self, factory) -> None:
         bars = _series(n=100)
@@ -607,3 +611,184 @@ class TestTheMoneyBoundaryIsExplicit:
 
         assert to_decimal(None) is None
         assert ATR(14).as_decimal() is None
+
+
+# -- ADX (E06-S02) ------------------------------------------------------------------
+
+
+def _from_hlc(rows: list[tuple[float, float, float]]) -> list[Bar]:
+    """Bars from (high, low, close); open is the close."""
+    return [
+        Bar(
+            symbol="INFY",
+            timeframe=Timeframe.M5,
+            open_ts=BASE + dt.timedelta(minutes=5 * i),
+            open=Decimal(f"{c:.4f}"),
+            high=Decimal(f"{h:.4f}"),
+            low=Decimal(f"{lo:.4f}"),
+            close=Decimal(f"{c:.4f}"),
+            volume=1000,
+        )
+        for i, (h, lo, c) in enumerate(rows)
+    ]
+
+
+def _adx_series(period: int, bars: list[Bar]) -> tuple[list, list, list]:
+    adx = ADX(period)
+    values, plus, minus = [], [], []
+    for bar in bars:
+        values.append(adx.update(bar))
+        plus.append(adx.plus_di)
+        minus.append(adx.minus_di)
+    return values, plus, minus
+
+
+def _compare_adx(period: int, bars: list[Bar], label: str) -> None:
+    high, low, close = _hlc(bars)
+    values, plus, minus = _adx_series(period, bars)
+    _compare(values, talib.ADX(high, low, close, period), f"ADX({period}) {label}")
+    _compare(plus, talib.PLUS_DI(high, low, close, period), f"+DI({period}) {label}")
+    _compare(minus, talib.MINUS_DI(high, low, close, period), f"-DI({period}) {label}")
+
+
+class TestAdxAgainstTaLib:
+    """E06-S02's last indicator. TA-Lib's ADX, PLUS_DI and MINUS_DI, every
+    index - where TA-Lib has no value, neither may ours."""
+
+    @pytest.mark.parametrize("period", [2, 7, 14, 21])
+    def test_adx_and_both_dis_match_every_index(self, period: int) -> None:
+        _compare_adx(period, _series(n=250), "random walk")
+
+    def test_the_first_adx_is_bar_2n_minus_1_and_the_first_di_bar_n(self) -> None:
+        values, plus, _minus = _adx_series(14, _series(n=40))
+        assert next(i for i, v in enumerate(values) if v is not None) == 27
+        assert next(i for i, v in enumerate(plus) if v is not None) == 14
+
+    def test_a_steady_rise_is_a_strong_trend_up(self) -> None:
+        rows = [(100 + i + 0.5, 100 + i - 0.5, 100 + i + 0.2) for i in range(60)]
+        _compare_adx(14, _from_hlc(rows), "steady rise")
+        adx = ADX(14)
+        adx.warm_up(_from_hlc(rows))
+        assert adx.value is not None and adx.value > 90
+        assert adx.plus_di is not None and adx.minus_di is not None
+        assert adx.plus_di > adx.minus_di
+
+    def test_a_steady_fall_is_a_strong_trend_down(self) -> None:
+        rows = [(200 - i + 0.5, 200 - i - 0.5, 200 - i - 0.2) for i in range(60)]
+        _compare_adx(14, _from_hlc(rows), "steady fall")
+        adx = ADX(14)
+        adx.warm_up(_from_hlc(rows))
+        assert adx.minus_di is not None and adx.plus_di is not None
+        assert adx.minus_di > adx.plus_di
+
+    def test_a_flat_market_has_no_direction(self) -> None:
+        """No range, no true range: both DIs 0, no DX - TA-Lib's TA_IS_ZERO."""
+        rows = [(100.0, 100.0, 100.0)] * 60
+        _compare_adx(14, _from_hlc(rows), "flat")
+        values, plus, minus = _adx_series(14, _from_hlc(rows))
+        assert values[-1] == 0.0 and plus[-1] == 0.0 and minus[-1] == 0.0
+
+    def test_a_flat_stretch_inside_a_trend(self) -> None:
+        """The ADX holds while the DI sum is zero and resumes after."""
+        rising = [(100 + i + 0.5, 100 + i - 0.5, 100 + i) for i in range(40)]
+        flat = [(139.0, 139.0, 139.0)] * 30
+        _compare_adx(14, _from_hlc([*rising, *flat, *rising]), "flat stretch")
+
+    def test_a_long_flat_stretch_decays_to_no_direction(self) -> None:
+        """After a move, ~475 flat bars decay the smoothed true range inside
+        TA_IS_ZERO (1e-14, measured): both DIs 0 and the ADX held, as TA-Lib
+        does - not the last ratio carried on (it would be: DM and TR decay
+        alike). At 300 bars the first version, with 1e-8, zeroed the DIs about
+        200 bars before TA-Lib does."""
+        moves = [(100 + i + 0.5, 100 + i - 0.5, 100 + i) for i in range(40)]
+        flat = [(139.0, 139.0, 139.0)] * 600
+        _compare_adx(14, _from_hlc([*moves, *flat]), "long flat")
+        _values, plus, minus = _adx_series(14, _from_hlc([*moves, *flat]))
+        assert plus[-1] == 0.0 and minus[-1] == 0.0
+
+    def test_an_outside_bar_moving_equally_both_ways_is_neither(self) -> None:
+        """Up move equal to down move: TA-Lib counts neither."""
+        rows: list[tuple[float, float, float]] = []
+        for i in range(60):
+            width = 1.0 + (i % 5)
+            rows.append((100 + width, 100 - width, 100.0))  # each bar grows or shrinks both ends
+        _compare_adx(14, _from_hlc(rows), "ties")
+
+    @settings(max_examples=60, deadline=None)
+    @given(
+        steps=st.lists(
+            st.tuples(
+                st.integers(-300, 300),  # close change, in paise
+                st.integers(0, 200),  # range above the close
+                st.integers(0, 200),  # range below the close
+            ),
+            # ADX(14) emits from bar 27, and the comparison wants more than ten
+            # points: 30 bars compared three and failed the test's own rule.
+            min_size=40,
+            max_size=120,
+        )
+    )
+    def test_any_series_matches(self, steps) -> None:
+        """Flat runs, ties and gaps included: whatever the market does."""
+        price = 1000.0
+        rows = []
+        for change, above, below in steps:
+            price = max(1.0, price + change / 100)
+            rows.append((price + above / 100, max(0.01, price - below / 100), price))
+        _compare_adx(14, _from_hlc(rows), "generated")
+
+
+class TestAdxIsChecked:
+    def test_a_period_below_two_is_refused(self) -> None:
+        with pytest.raises(IndicatorError, match=">= 2"):
+            ADX(1)
+
+    def test_a_snapshot_with_a_period_below_two_is_refused(self) -> None:
+        state = ADX(14).snapshot()
+        state["period"] = 1
+        with pytest.raises(IndicatorError):
+            ADX(14).restore(state)
+
+    def test_a_snapshot_whose_previous_bar_is_not_high_low_close_is_refused(self) -> None:
+        adx = ADX(14)
+        adx.warm_up(_series(n=5))
+        state = adx.snapshot()
+        state["previous"] = [1.0, 2.0]
+        with pytest.raises(IndicatorError, match="high, low and close"):
+            ADX(14).restore(state)
+
+    @pytest.mark.parametrize(
+        ("field", "bad"),
+        [
+            ("tr", -5.0),
+            ("plus_dm", float("nan")),
+            ("dx_sum", float("inf")),
+            ("adx", 120.0),
+            ("plus_di", -1.0),
+            ("dx_count", 15),
+            ("count", -1),
+        ],
+    )
+    def test_a_tampered_snapshot_is_refused(self, field: str, bad: float) -> None:
+        """It round-trips through Redis: a negative true range or a NaN would
+        restore an ADX that emits plausible numbers and is wrong all session.
+        The control: the untouched snapshot restores."""
+        adx = ADX(14)
+        adx.warm_up(_series(n=40))
+        ADX(14).restore(adx.snapshot())
+        state = {**adx.snapshot(), field: bad}
+        with pytest.raises(IndicatorError, match="ADX snapshot"):
+            ADX(14).restore(state)
+
+    @pytest.mark.parametrize("warmed", [0, 1, 10, 14, 20, 27, 60])
+    def test_a_restore_at_any_stage_continues_exactly(self, warmed: int) -> None:
+        """Before the first bar, during the sums, while DX accumulates, and
+        after the ADX is ready: the rest of the session is identical."""
+        bars = _series(n=100)
+        live = ADX(14)
+        live.warm_up(bars[:warmed])
+        restored = ADX(14)
+        restored.restore(json.loads(json.dumps(live.snapshot())))
+        for bar in bars[warmed:]:
+            assert live.update(bar) == restored.update(bar)
+            assert (live.plus_di, live.minus_di) == (restored.plus_di, restored.minus_di)

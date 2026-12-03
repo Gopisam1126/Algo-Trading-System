@@ -199,8 +199,10 @@ Built and tested as components (counts: the latest CI run; it must say
   documented binary protocol, reconnection with an explicit `FeedGap`, tick
   validation, dedup, outlier filter, session-aligned bars, quote state.
 - **E06 indicators** — incremental EMA/SMA/RSI/ATR/MACD/Bollinger/VWAP/
-  VolumeRatio verified against TA-Lib, warm-up orchestration, multi-timeframe
-  snapshot, pivots and opening range.
+  VolumeRatio and ADX (with +DI/-DI, E06-S02) verified against TA-Lib, warm-up
+  orchestration, multi-timeframe snapshot, pivots and opening range. ADX is in
+  the standard set; the `adx_above` primitive that would read it
+  (STRATEGY_ENGINE.md 3.2) is not built.
 - **Strategy runtime** — the 27 primitives now execute.
 - **E14 risk engine, partial** — the ordered fail-fast check pipeline
   (E14-S01), pre-conditions 1–4 (E14-S02: kill switch, health gate, trading
@@ -874,6 +876,14 @@ Recorded because each was believed, written down, and wrong.
   `test_dependency_hygiene.py::TestTheTestsNeedOnlyTheDevExtra` now refuses a
   research import anywhere under `tests/`; a research-library oracle belongs in
   a SIT harness.
+- **"I know the reference's constants."** ADX's zero band was written as
+  TA-Lib's `TA_IS_ZERO` = 1e-8, from memory; TA-Lib C 0.7.1 uses 1e-14
+  (measured: PLUS_DI drops to 0 at a smoothed true range of 9.95e-15, not at
+  1.07e-14). The random-walk, trend, flat and property tests all agreed with
+  TA-Lib either way - only a market flat for ~475 bars reaches the difference,
+  and that test was written because the mutation of the constant had nothing
+  to kill it (E06-S02). Measure a reference's constant against the installed
+  library; then make a test reach the region where it matters.
 
 - **E15-S15 end of day** — `execution/end_of_day.py` and `execution/day_stats.py`.
   After `books_close(day)` (the close, or the CAS auction's end - 15:40 from

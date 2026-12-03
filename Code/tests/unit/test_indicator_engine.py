@@ -173,6 +173,36 @@ class TestRestoreEqualsRewarm:
         assert json.loads(json.dumps(live.snapshot()))["bars_seen"] == 260
 
 
+class TestTheSetCarriesAdx:
+    """E06-S02: ADX is in the standard set, so the documented ``adx_above``
+    primitive (STRATEGY_ENGINE.md 3.2) will need no engine change."""
+
+    def test_its_values_are_published_with_the_rest(self) -> None:
+        live = IndicatorSet(symbol="INFY", timeframe=Timeframe.M5)
+        live.warm_up(_bars(260))
+        values = live.values()
+        assert {"adx_14", "plus_di_14", "minus_di_14"} <= set(values)
+        assert all(values[k] is not None for k in ("adx_14", "plus_di_14", "minus_di_14"))
+        assert live.is_ready
+
+    def test_it_is_not_what_holds_the_set_back(self) -> None:
+        """27 bars warm it; the 200-EMA needs 200. Readiness is unchanged."""
+        live = IndicatorSet(symbol="INFY", timeframe=Timeframe.M5)
+        live.warm_up(_bars(199))
+        assert "adx_14" not in live.not_ready()
+        assert live.not_ready() == ["ema_200"]
+
+    def test_a_snapshot_from_before_adx_is_refused_not_half_restored(self) -> None:
+        """Every snapshot written before E06-S02 lacks adx_14: refused, and
+        the documented response is a re-warm from history."""
+        live = IndicatorSet(symbol="INFY", timeframe=Timeframe.M5)
+        live.warm_up(_bars(260))
+        state = live.snapshot()
+        del state["indicators"]["adx_14"]
+        with pytest.raises(ValueError, match=r"missing \['adx_14'\]"):
+            IndicatorSet(symbol="INFY", timeframe=Timeframe.M5).restore(state)
+
+
 class TestTheMultiTimeframeSnapshot:
     def _warm_engine(self, symbol: str = "INFY", bars: int = 260) -> IndicatorEngine:
         engine = IndicatorEngine()
