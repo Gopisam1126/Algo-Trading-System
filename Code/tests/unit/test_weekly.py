@@ -1,7 +1,8 @@
 """E03-S05: weekly bars from the daily ones - the week's sessions, its edges, the arithmetic.
 
 Against the real 2026 holiday list (``config/nse_holidays.yaml``), and against
-an independent implementation: a pandas resample of the same daily bars.
+an independent implementation: the ISO calendar's week numbers over the same
+daily bars (the SIT adds a pandas resample of every symbol and week of 2026).
 """
 
 from __future__ import annotations
@@ -11,7 +12,6 @@ from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
 
-import pandas as pd
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -338,52 +338,49 @@ def _series(draw: Any) -> tuple[list[Week], list[dict[str, Any]]]:
     return weeks, days
 
 
-class TestAgainstAPandasResample:
-    """Task 3: an independent implementation over the same daily bars. pandas
-    groups the IST dates into weeks ending Sunday (``W-SUN``: Monday to
-    Sunday, ISO's week) and aggregates them its own way."""
+def _by_iso_week(days: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The oracle, written out here: group by the ISO calendar's (year, week)
+    of each IST date - not the Monday arithmetic and calendar sessions the code
+    uses - and aggregate each group plainly."""
+    groups: dict[tuple[int, int], list[dict[str, Any]]] = {}
+    for d in days:
+        iso = d["open_ts"].astimezone(IST).date().isocalendar()
+        groups.setdefault((iso.year, iso.week), []).append(d)
+    out = []
+    for key in sorted(groups):
+        g = groups[key]
+        volume = sum(x["volume"] for x in g)
+        weighted = sum(x["vwap"] * x["volume"] for x in g)
+        out.append(
+            {
+                "iso": key,
+                "open": g[0]["open"],
+                "high": max(x["high"] for x in g),
+                "low": min(x["low"] for x in g),
+                "close": g[-1]["close"],
+                "volume": volume,
+                "vwap": (weighted / volume).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP),
+            }
+        )
+    return out
+
+
+class TestAgainstAnIndependentGrouping:
+    """Task 3: an independent implementation over the same daily bars - the ISO
+    calendar's week numbers and a plain aggregation. (The SIT compares every
+    symbol and week of 2026 with a pandas resample; pandas is the research
+    extra's, which CI's test environment does not install - a test importing it
+    failed CI Run 222 at collection.)"""
 
     @settings(max_examples=150, deadline=None)
     @given(_series())
     def test_every_week_agrees(self, generated) -> None:
         weeks, days = generated
         ours = weekly_bars(days, weeks)
-        if not days:
-            assert ours == []
-            return
-        frame = pd.DataFrame(
-            {
-                "open": [float(d["open"]) for d in days],
-                "high": [float(d["high"]) for d in days],
-                "low": [float(d["low"]) for d in days],
-                "close": [float(d["close"]) for d in days],
-                "volume": [d["volume"] for d in days],
-                "pv": [float(d["vwap"]) * d["volume"] for d in days],
-            },
-            index=pd.DatetimeIndex([d["open_ts"].astimezone(IST).date() for d in days]),
-        )
-        theirs = (
-            frame.resample("W-SUN")
-            .agg(
-                {
-                    "open": "first",
-                    "high": "max",
-                    "low": "min",
-                    "close": "last",
-                    "volume": "sum",
-                    "pv": "sum",
-                }
-            )
-            .query("volume > 0")
-        )
+        theirs = _by_iso_week(days)
         assert len(ours) == len(theirs)
-        for bar, (sunday, row) in zip(ours, theirs.iterrows(), strict=True):
-            week = next(w for w in weeks if w.open_ts == bar["open_ts"])
-            assert week.sunday == sunday.date()
-            for field in ("open", "high", "low", "close"):
-                assert bar[field] == Decimal(str(row[field])).quantize(Decimal("0.01"))
-            assert bar["volume"] == int(row["volume"])
-            vwap = Decimal(str(row["pv"] / row["volume"])).quantize(
-                Decimal("0.0001"), rounding=ROUND_HALF_UP
-            )
-            assert abs(bar["vwap"] - vwap) <= Decimal("0.0001")
+        for bar, want in zip(ours, theirs, strict=True):
+            iso = bar["open_ts"].astimezone(IST).date().isocalendar()
+            assert (iso.year, iso.week) == want["iso"]
+            for field in ("open", "high", "low", "close", "volume", "vwap"):
+                assert bar[field] == want[field], field

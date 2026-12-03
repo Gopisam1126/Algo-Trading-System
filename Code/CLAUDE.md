@@ -867,6 +867,13 @@ Recorded because each was believed, written down, and wrong.
   warms, and a symbol excluded for "insufficient history" with nothing to say
   the history was never there. A read that can only answer nothing is refused
   (E03-S05).
+- **"The local gate runs what CI runs."** It runs what the local venv HAS. A
+  unit test imported pandas - the research extra's, installed here once - and
+  CI, which installs `.[dev]`, failed at collection (Run 222), after a fully
+  green local gate. The same trap as 18 Nov's pyasn1, in the adding direction.
+  `test_dependency_hygiene.py::TestTheTestsNeedOnlyTheDevExtra` now refuses a
+  research import anywhere under `tests/`; a research-library oracle belongs in
+  a SIT harness.
 
 - **E15-S15 end of day** — `execution/end_of_day.py` and `execution/day_stats.py`.
   After `books_close(day)` (the close, or the CAS auction's end - 15:40 from
