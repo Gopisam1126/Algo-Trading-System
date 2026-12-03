@@ -618,6 +618,8 @@ class PremarketPipeline:
 
 **`MultiTimeframeStage` parallelism:** ~200 symbols × 3 timeframes × ~250 bars is the heaviest compute of the day. It fans out across a `ProcessPoolExecutor` sized to `cpu_count() - 1`, with each worker handling a symbol slice and returning serialized snapshots.
 
+**Its weekly timeframe (E03-S05):** `BarRepository.weekly_batch(symbols, weeks, calendar=..., through=<the last session>)` - three queries for the whole universe. Weekly bars are derived on read from the adjusted daily store and never stored (`common/weekly.py`); only sealed weeks come back, so the stage reads last week's bar, not this week's forming one. A session the store lacks entirely raises `StoreGapError`; the stage should treat that as a failed data sync, not as a smaller history.
+
 ### 5.6 `signal-engine`
 
 **Responsibility:** Evaluate strategies against the current indicator state, and — only for candidates that fire — obtain AI confirmation before emitting a `Recommendation`.

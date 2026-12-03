@@ -848,6 +848,26 @@ Recorded because each was believed, written down, and wrong.
   is real - the archive purge and the compression policy act on the same old
   chunks - and is E01-S11.
 
+- **E03-S05 weekly bars** — `common/weekly.py` and
+  `BarRepository.weekly_batch(symbols, weeks, calendar=..., through=...)`:
+  the ISO week (Monday to Sunday, IST) of the ADJUSTED daily bars, stamped at
+  09:15 IST of the week's first calendar session, sealed weeks only (not the
+  week in progress, not the half week the store's history begins in), three
+  queries for any number of symbols. A stock that did not trade in a week has
+  no bar; a session the store holds no daily bar for at all raises
+  `StoreGapError`. The store refuses `1w` on write and on `latest_n`,
+  `warm_up_batch` and `range`. Monthly is not built: no `Timeframe`, no reader.
+
+- **"A weekly bar can be stored like a daily one."** The store keeps raw
+  prices and a factor per bar (BR-15), and a week with an ex-date in it has no
+  raw OHLC - MCX's 1:5 split took effect on a Friday. Weekly bars are derived
+  on read and never stored.
+- **"An empty answer from the store is an answer."** Asking `warm_up_batch`
+  for `1w` returned an empty list for every symbol - an indicator that never
+  warms, and a symbol excluded for "insufficient history" with nothing to say
+  the history was never there. A read that can only answer nothing is refused
+  (E03-S05).
+
 - **E15-S15 end of day** — `execution/end_of_day.py` and `execution/day_stats.py`.
   After `books_close(day)` (the close, or the CAS auction's end - 15:40 from
   7 Dec 2026) the service runs one final cycle under its lock, reads again

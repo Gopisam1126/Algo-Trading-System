@@ -140,7 +140,7 @@ refuses every entry at L0-L3 until the approval flow (E16-S03) and the envelope
 
 | Package | State | What is there |
 |---|---|---|
-| `common/` | Components | config with hard bounds, `SecretString`, redacting logs, NSE calendar, models, TimescaleDB schema + repositories, hash-chained audit, Redis primitives and streams, retention, health heartbeats |
+| `common/` | Components | config with hard bounds, `SecretString`, redacting logs, NSE calendar, models, TimescaleDB schema + repositories, hash-chained audit, Redis primitives and streams, retention, health heartbeats, NSE's sector vocabulary (E07-S07), weekly bars derived on read from the adjusted daily store - sealed weeks only, never stored (E03-S05) |
 | `broker/` | Components | Kite auth and daily re-auth, read-only/trading split, error taxonomy, instrument sync, margins, rate limiter (required, capped at 5 OPS), paper broker |
 | `ingest/` | Components | Kite WebSocket client on the binary protocol, cleaning (validation, dedup, outliers), session-aligned bars, quote state |
 | `indicators/` | Components | incremental EMA/SMA/RSI/ATR/MACD/Bollinger/VWAP/VolumeRatio, warm-up, multi-timeframe snapshot, levels, state publishing |
@@ -476,6 +476,7 @@ responses — still cannot place an order.
       │                    hard filters → eligible set (~200 → ~150)
 07:00 ┤ BROKER RE-AUTH     SEBI-mandated; Zerodha needs MANUAL login
 07:30 ┤ MULTI-TIMEFRAME    W/D/H indicators across the eligible universe
+      │                    weekly bars derived from the daily store (E03-S05)
       │                    heaviest compute of the day (ProcessPool)
 08:00 ┤ SCORING            Tradeability Score → ranked shortlist (top 15)
 08:15 ┤ NEWS + MACRO       overnight news, global cues, calendar, sectors
@@ -1466,6 +1467,24 @@ passes `--accept-reclassifications`), and a refusal writes nothing. On 22 Nov
 2026 the Nifty 500 classified 500 instruments in 20 sectors, covering every
 Nifty index base and 217 of the 218 F&O stocks; UJJIVANSFB, the one outside
 it, stays unclassified and is refused by the check rather than guessed.
+
+E03-S05 (3 Dec 2026) gives the 07:30 stage its weekly timeframe. Kite has no
+weekly candles and the tick path cannot build a week (a week is not a fixed
+span once holidays exist), so weekly bars are derived from the stored daily
+ones by `BarRepository.weekly_batch` - and never stored, because the store
+keeps raw prices with a factor per bar and a week with an ex-date in it has no
+raw OHLC (MCX's 1:5 split took effect on a Friday). A week is the ISO week
+(Monday to Sunday, IST) of the ADJUSTED daily bars, stamped at 09:15 IST of its
+first calendar session so that every symbol's bar for a week carries the same
+stamp (Republic Day's week opened on Tuesday 27 Jan). Only sealed weeks are
+emitted: not the week in progress, which changes daily and would freeze at its
+first version in an indicator that folds a bar once, and not the week the
+store's history begins in mid-week (1 Jan 2026 was a Thursday). A stock that
+did not trade in a week has no bar for it; a session for which the store holds
+no daily bar at all is a gap in the store and is refused by date. The store's
+own `1w` reads and writes are refused, since they could only ever answer
+nothing. The aggregation agrees with an independent pandas resample of the same
+daily bars.
 
 ### 21.3 Build sequence
 

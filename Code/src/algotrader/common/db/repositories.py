@@ -41,6 +41,7 @@ from sqlalchemy import (
     func,
     or_,
     select,
+    text,
     update,
     values,
 )
@@ -48,6 +49,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from algotrader.common.calendar import IST as _IST
+from algotrader.common.calendar import MARKET_OPEN
 from algotrader.common.db.models import (
     REJECTION_OUTCOMES,
     DailyPlan,
@@ -72,6 +74,7 @@ from algotrader.common.enums import (
 )
 from algotrader.common.sectors import NSE_SECTORS
 from algotrader.common.text import one_safe_line
+from algotrader.common.weekly import StoreGapError, WeekCalendar, sealed_weeks, weekly_bars
 
 log = logging.getLogger(__name__)
 
@@ -520,6 +523,8 @@ class BarRepository:
         """
         if not bars:
             return 0
+        if any(str(b["timeframe"]) == Timeframe.W1.value for b in bars):
+            _refuse_derived(Timeframe.W1)
 
         # Above this size, COPY into a temp table beats a multi-row INSERT by
         # roughly an order of magnitude. Measured: 100k bars take ~24 s as
@@ -695,6 +700,7 @@ class BarRepository:
         chronological order; sorting at each call site would be the same work
         repeated and occasionally forgotten.
         """
+        _refuse_derived(timeframe)
         sid = await self._instruments.symbol_id(symbol)
         rows = (
             (
@@ -722,6 +728,7 @@ class BarRepository:
         not. The performance test asserts this, so a well-meaning refactor back
         into a loop fails rather than silently costing the deadline.
         """
+        _refuse_derived(timeframe)
         if not symbols:
             return {}
 
@@ -769,6 +776,7 @@ class BarRepository:
         end: dt.datetime,
     ) -> list[dict[str, Any]]:
         """Bars within a half-open time range, oldest first."""
+        _refuse_derived(timeframe)
         sid = await self._instruments.symbol_id(symbol)
         rows = (
             (
@@ -787,6 +795,92 @@ class BarRepository:
             .all()
         )
         return [_bar_to_dict(b, symbol) for b in rows]
+
+    async def weekly_batch(
+        self,
+        symbols: Sequence[str],
+        weeks_each: int,
+        *,
+        calendar: WeekCalendar,
+        through: dt.date,
+    ) -> dict[str, list[dict[str, Any]]]:
+        """The last ``weeks_each`` SEALED weekly bars per symbol, derived from
+        the adjusted daily bars (E03-S05) - never stored, never read stored.
+
+        A week is sealed when its last session is on or before ``through`` and
+        none of its sessions precedes the store's first one (``common/weekly.py``
+        has the rules and why). A symbol that did not trade in a week has no bar
+        for it; fewer weeks than asked is the history there is.
+
+        Raises :class:`~algotrader.common.weekly.StoreGapError` when the store
+        holds no daily bar at all for a session the calendar trades in one of
+        those weeks - a gap in the store, not a stock that did not trade - and
+        ``HolidayDataError`` for a ``through`` the calendar does not cover.
+
+        Three queries however many symbols (the store's first session, which of
+        the weeks' sessions it holds, the daily bars), as ``warm_up_batch`` is
+        one: the 07:30 stage reads the whole eligible universe (E11-S04).
+        """
+        if weeks_each < 1:
+            raise ValueError(f"weeks_each must be at least 1, not {weeks_each}")
+        if not symbols:
+            return {}
+        empty: dict[str, list[dict[str, Any]]] = {s: [] for s in symbols}
+        first = await self.first_daily_session()
+        if first is None:
+            calendar.is_trading_day(through)  # an uncovered year is refused either way
+            return empty
+        weeks = sealed_weeks(calendar, through=through, store_first=first, count=weeks_each)
+        if not weeks:
+            return empty
+        sessions = [d for week in weeks for d in week.sessions]
+        held = await self._daily_sessions_held(sessions)
+        missing = [d for d in sessions if d not in held]
+        if missing:
+            raise StoreGapError(
+                f"the store holds no daily bars for {len(missing)} session(s) the calendar "
+                f"trades (first: {missing[0].isoformat()}); every week across them would be "
+                f"wrong - sync those sessions first"
+            )
+        ids: dict[int, str] = {}
+        for symbol in symbols:
+            ids[await self._instruments.symbol_id(symbol)] = symbol
+        rows = (
+            await self._session.execute(
+                select(Ohlcv)
+                .where(
+                    Ohlcv.symbol_id.in_(list(ids)),
+                    Ohlcv.timeframe == Timeframe.D1.value,
+                    Ohlcv.ts >= weeks[0].open_ts,
+                    Ohlcv.ts < weeks[-1].end_ts,
+                )
+                .order_by(Ohlcv.symbol_id, Ohlcv.ts)
+            )
+        ).scalars()
+        daily: dict[str, list[dict[str, Any]]] = {s: [] for s in symbols}
+        for row in rows:
+            symbol = ids[row.symbol_id]
+            daily[symbol].append(_bar_to_dict(row, symbol))
+        return {symbol: weekly_bars(daily[symbol], weeks) for symbol in symbols}
+
+    async def first_daily_session(self) -> dt.date | None:
+        """The IST date of the earliest daily bar the store holds - where its
+        history begins - or ``None`` for an empty store."""
+        first = (
+            await self._session.execute(
+                select(func.min(Ohlcv.ts)).where(Ohlcv.timeframe == Timeframe.D1.value)
+            )
+        ).scalar_one_or_none()
+        return None if first is None else first.astimezone(_IST).date()
+
+    async def _daily_sessions_held(self, sessions: Sequence[dt.date]) -> set[dt.date]:
+        """Which of ``sessions`` the store holds at least one daily bar for, at
+        that session's 09:15 IST open - one probe each, in one statement."""
+        opens = [dt.datetime.combine(d, MARKET_OPEN, tzinfo=_IST) for d in sessions]
+        rows = await self._session.execute(
+            text(_HELD_SESSIONS), {"opens": [o.astimezone(dt.UTC) for o in opens]}
+        )
+        return {r[0].astimezone(_IST).date() for r in rows.all()}
 
     async def raw_bars_for_audit(
         self, symbol: str, timeframe: Timeframe, n: int
@@ -882,6 +976,26 @@ def _adjust_volume(volume: int, factor: Decimal) -> int:
     direction.
     """
     return int(volume * factor)
+
+
+#: Which session opens hold a daily bar. An index probe per session (ts is the
+#: hypertable's time index), not a scan of every daily bar in the window.
+_HELD_SESSIONS = (
+    "SELECT o FROM unnest(CAST(:opens AS timestamptz[])) AS o "
+    "WHERE EXISTS (SELECT 1 FROM ohlcv b WHERE b.timeframe = '1d' AND b.ts = o)"
+)
+
+
+def _refuse_derived(timeframe: Timeframe) -> None:
+    """Weekly bars are derived from the daily ones and never stored (E03-S05):
+    a week across an ex-date has no raw OHLC for the store to keep. Asking the
+    store for them would quietly answer nothing - an indicator that never warms
+    - so it is refused."""
+    if timeframe is Timeframe.W1 or str(timeframe) == Timeframe.W1.value:
+        raise ValueError(
+            "weekly bars are derived from the daily ones and never stored: read them "
+            "with BarRepository.weekly_batch (E03-S05)"
+        )
 
 
 def _bar_to_dict(bar: Ohlcv, symbol: str) -> dict[str, Any]:
