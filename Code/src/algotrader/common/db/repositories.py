@@ -834,7 +834,7 @@ class BarRepository:
         if not weeks:
             return empty
         sessions = [d for week in weeks for d in week.sessions]
-        held = await self._daily_sessions_held(sessions)
+        held = await self.daily_sessions_held(sessions)
         missing = [d for d in sessions if d not in held]
         if missing:
             raise StoreGapError(
@@ -863,6 +863,36 @@ class BarRepository:
             daily[symbol].append(_bar_to_dict(row, symbol))
         return {symbol: weekly_bars(daily[symbol], weeks) for symbol in symbols}
 
+    async def daily_closes(
+        self, symbols: Sequence[str], sessions: Sequence[dt.date]
+    ) -> dict[str, dict[dt.date, Decimal]]:
+        """Each symbol's ADJUSTED daily close on each named session it traded,
+        in one query (E06-S07: relative strength reads the ends of a window).
+        A session the symbol did not trade is absent - never a zero."""
+        out: dict[str, dict[dt.date, Decimal]] = {s: {} for s in symbols}
+        if not symbols or not sessions:
+            return out
+        ids: dict[int, str] = {}
+        for symbol in symbols:
+            ids[await self._instruments.symbol_id(symbol)] = symbol
+        opens = [
+            dt.datetime.combine(d, MARKET_OPEN, tzinfo=_IST).astimezone(dt.UTC) for d in sessions
+        ]
+        rows = (
+            await self._session.execute(
+                select(Ohlcv).where(
+                    Ohlcv.symbol_id.in_(list(ids)),
+                    Ohlcv.timeframe == Timeframe.D1.value,
+                    Ohlcv.ts.in_(opens),
+                )
+            )
+        ).scalars()
+        for row in rows:
+            close = _adjust(row.close, row.price_adj_factor)
+            if close is not None:
+                out[ids[row.symbol_id]][row.ts.astimezone(_IST).date()] = close
+        return out
+
     async def first_daily_session(self) -> dt.date | None:
         """The IST date of the earliest daily bar the store holds - where its
         history begins - or ``None`` for an empty store."""
@@ -873,7 +903,7 @@ class BarRepository:
         ).scalar_one_or_none()
         return None if first is None else first.astimezone(_IST).date()
 
-    async def _daily_sessions_held(self, sessions: Sequence[dt.date]) -> set[dt.date]:
+    async def daily_sessions_held(self, sessions: Sequence[dt.date]) -> set[dt.date]:
         """Which of ``sessions`` the store holds at least one daily bar for, at
         that session's 09:15 IST open - one probe each, in one statement."""
         opens = [dt.datetime.combine(d, MARKET_OPEN, tzinfo=_IST) for d in sessions]

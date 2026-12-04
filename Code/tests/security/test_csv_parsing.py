@@ -102,3 +102,11 @@ def test_the_price_band_list_refuses_it() -> None:
     raw = gzip.decompress((FIXTURES / "price_bands" / "sec_list_30112026.csv.gz").read_bytes())
     with pytest.raises(BandListError, match="not well-formed CSV"):
         parse_band_list(raw + OVERSIZED + b"\n", session=dt.date(2026, 11, 30))
+
+
+def test_the_index_file_refuses_it() -> None:
+    from algotrader.premarket.index_closes import IndexCloseError, parse_index_closes
+
+    raw = (FIXTURES / "indices" / "ind_close_all_02122026.csv").read_bytes()
+    with pytest.raises(IndexCloseError, match="not well-formed CSV"):
+        parse_index_closes(raw + OVERSIZED + b"\n", day=dt.date(2026, 12, 2))
