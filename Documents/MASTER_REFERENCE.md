@@ -1494,7 +1494,9 @@ history. NSE writes every index's values for a session to one file
 (`content/indices/ind_close_all_<DDMMYYYY>.csv` on its archive: 144 indices on
 1 Jan 2026, 169 on 2 Dec), read like the bhavcopy - the calendar decides which
 days are sessions, a 404 is MISSING, one bad row refuses the file, which is
-archived only once it parses - into `index_close` by
+archived only once it parses (a zero close is a value, not a bad row: the
+Nifty50 Dividend Points restarts from 0.0 each 1 April - SIT-013, found by
+loading the whole year) - into `index_close` by
 `scripts/sync_index_closes.py` (`algotrader_svc` only). India VIX is in the
 same file, for E09-S02. Each of NSE's 22 sectors maps to its own NSE index
 where NSE publishes one (`common/sectors.SECTOR_INDEX`; Textiles, Forest
@@ -1503,8 +1505,8 @@ adjusted close ratio is compared with its sector index's, and the index's with
 the Nifty 50's. Each comparison becomes a 0-1 rank among what was scored that
 day, so an unrecorded split moves a stock one place rather than swamping a
 z-score; the score is the mean of the two ranks. What cannot be measured - no
-sector, a sector with no index, an index younger than the window (six were
-launched in November 2026), a stock that did not trade on an end of the window
+sector, a sector with no index, an index younger than the window (six began
+on 15 Jun 2026), a stock that did not trade on an end of the window
 - is `None` with its reason, never a middle score. A window end the STORE has
 nothing for raises `StoreGapError`, because read per stock it would look like a
 market in which nothing traded.

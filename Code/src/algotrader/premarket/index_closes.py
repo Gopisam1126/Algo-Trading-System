@@ -26,14 +26,23 @@ do not, and an equal-weighted mean is not the market's free-float measure.
 file, a stale day's file served for today's, or an HTML page: each would rank
 sectors on numbers that were not the session's.
 
+**A zero is a value (SIT-013).** "Every index value is positive" was written
+here first, and NSE's own files refuted it: the Nifty50 Dividend Points
+restarts from 0.0 on 1 April each year, so ``close > 0`` - in the parser and
+in the table - refused all 15 sessions from 1 to 23 Apr 2026 whole. A zero
+close is now stored for a points index (one NSE computes from closes alone:
+open, high and low ``-``); beside a traded range, for a required index, or on
+more than ``MAX_ZERO_CLOSES`` indices of one file it still refuses the file.
+
 **What it does not do.** Budget and Muhurat Sundays (1 Feb and 8 Nov 2026):
 NSE publishes a file for each, and the calendar stands the system down on
 both, so they are not sessions here - as the bhavcopy skips them. NSE adds
 indices over time (144 on 1 Jan 2026, 169 on 1 Dec; the sector indices for
 Capital Goods, Construction, Consumer Services, Power, Telecommunications and
-Commercial & Transport Services first appear between 9 and 13 Nov): an index
-has history from its first file, and the reader decides what a short history
-means.
+Commercial & Transport Services first appear on 15 Jun 2026): an index has
+history from its first file, and the reader decides what a short history
+means. The Muhurat session's file lists fewer indices than a regular
+session's, so it dates nothing (it once dated those six to November).
 """
 
 from __future__ import annotations
@@ -107,6 +116,12 @@ MIN_INDICES: Final = 100
 #: ranks sectors against, the broad market, and the volatility index.
 REQUIRED: Final = frozenset({"Nifty 50", "Nifty 500", "India VIX"})
 
+#: Indices that may stand at zero in one file. NSE has one today: the Nifty50
+#: Dividend Points, which accumulates the Nifty 50's dividends over the
+#: financial year and restarts from 0.0 on 1 April (0.0 on every session from
+#: 1 to 23 Apr 2026, 5.53 on the 24th). More zeros than this is not NSE's file.
+MAX_ZERO_CLOSES: Final = 3
+
 #: An index name as NSE writes it; ``index_close.index_name`` is VARCHAR(80)
 #: and the longest in 2026 is 54 characters.
 _MAX_NAME: Final = 80
@@ -136,17 +151,16 @@ class IndexRow:
 
 
 def _value(text: str, *, line: int, column: str, optional: bool) -> Decimal | None:
+    """A value as NSE writes one: digits, at most four places, never signed;
+    ``-`` only where ``optional``. Zero passes here; the row decides (below)."""
     if optional and text == "-":
         return None
     if not _VALUE.fullmatch(text):
-        raise _refuse(f"line {line}: {column} {text[:16]!r} is not a positive value")
+        raise _refuse(f"line {line}: {column} {text[:16]!r} is not a number of at most 4 places")
     try:
-        value = Decimal(text)
+        return Decimal(text)
     except InvalidOperation:  # pragma: no cover - the pattern admits only decimals
         raise _refuse(f"line {line}: {column} {text[:16]!r} is not a number") from None
-    if value <= 0:
-        raise _refuse(f"line {line}: {column} {text} is not positive")
-    return value
 
 
 def parse_index_closes(raw: bytes, *, day: dt.date) -> tuple[IndexRow, ...]:
@@ -167,6 +181,7 @@ def parse_index_closes(raw: bytes, *, day: dt.date) -> tuple[IndexRow, ...]:
     stamp = day.strftime("%d-%m-%Y")
     found: list[IndexRow] = []
     seen: set[str] = set()
+    zeros: list[str] = []
     for line, row in enumerate(rows[1:], start=2):
         if not any(cell.strip() for cell in row):
             continue
@@ -185,9 +200,24 @@ def parse_index_closes(raw: bytes, *, day: dt.date) -> tuple[IndexRow, ...]:
         )
         close = _value(row[5].strip(), line=line, column=HEADER[5], optional=False)
         assert close is not None  # not optional
+        for column, value in zip(HEADER[2:5], (open_, high, low), strict=True):
+            if value == 0:
+                raise _refuse(f"line {line}: {name}'s {column} is 0")
+        if close == 0:
+            # A points index NSE computes from closes alone may stand at zero
+            # (Nifty50 Dividend Points from 1 April). A traded level - one
+            # with an open, high and low - or a required index may not.
+            if name in REQUIRED or not (open_ is None and high is None and low is None):
+                raise _refuse(f"line {line}: {name}'s close is 0, and it is not a points index")
+            zeros.append(name)
         if high is not None and low is not None and high < low:
             raise _refuse(f"line {line}: {name}'s high {high} is below its low {low}")
         found.append(IndexRow(name=name, day=day, open=open_, high=high, low=low, close=close))
+    if len(zeros) > MAX_ZERO_CLOSES:
+        raise _refuse(
+            f"the file for {day} has {len(zeros)} indices at zero; NSE's has at most "
+            f"{MAX_ZERO_CLOSES} (a points index restarting from zero)"
+        )
     if len(found) < MIN_INDICES:
         raise _refuse(
             f"the file for {day} lists {len(found)} indices; NSE's lists over {MIN_INDICES}, "

@@ -18,6 +18,7 @@ import pytest
 from algotrader.common.calendar import HolidayDataError, MarketCalendar, load_holidays_with_status
 from algotrader.premarket.bhavcopy import DayOutcome
 from algotrader.premarket.index_closes import (
+    MAX_ZERO_CLOSES,
     MIN_INDICES,
     REQUIRED,
     SOURCE,
@@ -35,6 +36,7 @@ FIXTURES = CODE / "tests" / "fixtures" / "indices"
 _STATUS = load_holidays_with_status(str(CODE / "config" / "nse_holidays.yaml"))
 CAL = MarketCalendar(_STATUS.dates, covers_years=_STATUS.covers_years)
 DEC2, NOV13, JAN1 = dt.date(2026, 12, 2), dt.date(2026, 11, 13), dt.date(2026, 1, 1)
+APR1 = dt.date(2026, 4, 1)
 
 
 def _raw(day: dt.date) -> bytes:
@@ -50,12 +52,24 @@ def _edited(change, day: dt.date = DEC2) -> bytes:
     return ("\n".join(change(lines)) + "\n").encode("utf-8")
 
 
+def _close_only(lines: list[str]) -> list[int]:
+    """Rows of indices NSE computes from closes alone (open, high, low '-'),
+    none of them required."""
+    return [
+        i
+        for i, line in enumerate(lines[1:], start=1)
+        if line.split(",")[2:5] == ["-", "-", "-"] and line.split(",")[0] not in REQUIRED
+    ]
+
+
 def _row(lines: list[str], name: str) -> int:
     return next(i for i, line in enumerate(lines) if line.startswith(name + ","))
 
 
 class TestTheRealFiles:
-    @pytest.mark.parametrize(("day", "count"), [(JAN1, 144), (NOV13, 167), (DEC2, 169)])
+    @pytest.mark.parametrize(
+        ("day", "count"), [(JAN1, 144), (APR1, 147), (NOV13, 167), (DEC2, 169)]
+    )
     def test_each_session_parses_whole(self, day: dt.date, count: int) -> None:
         rows = parse_index_closes(_raw(day), day=day)
         assert len(rows) == count
@@ -82,11 +96,24 @@ class TestTheRealFiles:
         assert (row.open, row.high, row.low) == (None, None, None)
         assert row.close > 0
 
-    def test_the_november_sector_indices_first_appear_by_13_nov(self) -> None:
+    def test_a_points_index_at_zero_is_a_value(self) -> None:
+        """SIT-013: the Nifty50 Dividend Points restarts from 0.0 each 1 April;
+        NSE's file for every session to 23 Apr 2026 carries the zero, and
+        'close > 0' refused all fifteen whole."""
+        rows = {r.name: r for r in parse_index_closes(_raw(APR1), day=APR1)}
+        points = rows["Nifty50 Dividend Points"]
+        assert (points.open, points.high, points.low, points.close) == (None, None, None, 0)
+        assert rows["Nifty 50"].close == Decimal("22679.4")
+        assert [r.name for r in rows.values() if r.close == 0] == ["Nifty50 Dividend Points"]
+
+    def test_the_sector_indices_nse_added_on_15_june(self) -> None:
+        """Absent in January and April, present by November: a window that
+        reaches back before 15 Jun 2026 cannot score these sectors."""
         jan = {r.name for r in parse_index_closes(_raw(JAN1), day=JAN1)}
+        apr = {r.name for r in parse_index_closes(_raw(APR1), day=APR1)}
         nov = {r.name for r in parse_index_closes(_raw(NOV13), day=NOV13)}
         new = {"Nifty Capital Goods", "Nifty Power", "Nifty Telecommunications"}
-        assert new.isdisjoint(jan) and new <= nov
+        assert new.isdisjoint(jan) and new.isdisjoint(apr) and new <= nov
 
 
 class TestRefusals:
@@ -130,8 +157,10 @@ class TestRefusals:
         ("cell", "value", "message"),
         [
             (5, "-", "Closing Index Value"),
-            (5, "0", "not positive"),
-            (5, "0.00001", "not a positive value"),
+            (5, "0", "Nifty IT's close is 0, and it is not a points index"),
+            (5, "0.00001", "at most 4 places"),
+            (2, "0", "Nifty IT's Open Index Value is 0"),
+            (4, "0", "Nifty IT's Low Index Value is 0"),
             (2, "abc", "Open Index Value"),
             (3, "-5", "High Index Value"),
         ],
@@ -146,6 +175,47 @@ class TestRefusals:
 
         with pytest.raises(IndexCloseError, match=message):
             parse_index_closes(_edited(change), day=DEC2)
+
+    def test_a_required_index_at_zero(self) -> None:
+        """A required index may not stand at zero even alone - the benchmark
+        of every sector's strength."""
+
+        def change(lines):
+            i = _row(lines, "Nifty 50")
+            parts = lines[i].split(",")
+            parts[2:6] = ["-", "-", "-", "0.0"]
+            lines[i] = ",".join(parts)
+            return lines
+
+        with pytest.raises(IndexCloseError, match="Nifty 50's close is 0"):
+            parse_index_closes(_edited(change), day=DEC2)
+
+    def test_more_indices_at_zero_than_nse_has(self) -> None:
+        """Four: NSE has one points index; the bound (3) is written here as a
+        number, so moving it is a change this test sees."""
+
+        def change(lines):
+            close_only = _close_only(lines)[:4]
+            assert len(close_only) == 4
+            for i in close_only:
+                parts = lines[i].split(",")
+                parts[5] = "0.0"
+                lines[i] = ",".join(parts)
+            return lines
+
+        with pytest.raises(IndexCloseError, match="4 indices at zero"):
+            parse_index_closes(_edited(change), day=DEC2)
+
+    def test_control_as_many_at_zero_as_nse_may_have(self) -> None:
+        def change(lines):
+            for i in _close_only(lines)[:3]:
+                parts = lines[i].split(",")
+                parts[5] = "0.0"
+                lines[i] = ",".join(parts)
+            return lines
+
+        rows = parse_index_closes(_edited(change), day=DEC2)
+        assert sum(1 for r in rows if r.close == 0) == 3 == MAX_ZERO_CLOSES
 
     def test_a_high_below_the_low(self) -> None:
         def change(lines):

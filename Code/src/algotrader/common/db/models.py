@@ -181,7 +181,9 @@ class IndexClose(Base):
     Keyed by NSE's own index NAME - an index has no instrument token here (the
     instrument master holds what can be traded, and an index cannot). ``close``
     is required; open, high and low are NULL where NSE publishes "-" (some
-    indices are computed from closes only).
+    indices are computed from closes only). A close of zero is a points index's
+    (Nifty50 Dividend Points restarts from 0.0 each 1 April) and so only ever
+    stands alone - beside an open, high or low it cannot be stored (SIT-013).
     """
 
     __tablename__ = "index_close"
@@ -195,7 +197,11 @@ class IndexClose(Base):
     fetched_at: Mapped[dt.datetime] = mapped_column(Ts, nullable=False, server_default=func.now())
 
     __table_args__ = (
-        CheckConstraint("close > 0", name="close_positive"),
+        CheckConstraint("close >= 0", name="close_non_negative"),
+        CheckConstraint(
+            "close > 0 OR (open IS NULL AND high IS NULL AND low IS NULL)",
+            name="zero_close_is_close_only",
+        ),
         CheckConstraint(
             "(open IS NULL OR open > 0) AND (high IS NULL OR high > 0) "
             "AND (low IS NULL OR low > 0)",

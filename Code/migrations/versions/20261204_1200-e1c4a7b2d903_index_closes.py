@@ -10,7 +10,11 @@ every index's values for a session to one file
 (``content/indices/ind_close_all_DDMMYYYY.csv``) - 144 indices on 1 Jan 2026,
 169 on 1 Dec - and this table holds them, keyed by NSE's index name and the
 session. Open, high and low are NULL where NSE publishes "-"; the close is
-always there. A plain table: ~170 rows a session.
+always there, and is zero only for a points index that stands alone (the
+Nifty50 Dividend Points restarts from 0.0 each 1 April - SIT-013, found by the
+SIT dry run before this revision left DEV, which is why it was amended in
+place: no database outside a test had applied it). A plain table: ~170 rows a
+session.
 
 The services' role reads, writes and corrects it (the sync command runs as
 ``algotrader_svc``) - a MUTABLE table (``models.MUTABLE_TABLES``), as ``ohlcv``
@@ -47,7 +51,11 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.CheckConstraint("close > 0", name=op.f("ck_index_close_close_positive")),
+        sa.CheckConstraint("close >= 0", name=op.f("ck_index_close_close_non_negative")),
+        sa.CheckConstraint(
+            "close > 0 OR (open IS NULL AND high IS NULL AND low IS NULL)",
+            name=op.f("ck_index_close_zero_close_is_close_only"),
+        ),
         sa.CheckConstraint(
             "(open IS NULL OR open > 0) AND (high IS NULL OR high > 0) AND (low IS NULL OR low > 0)",
             name=op.f("ck_index_close_values_positive"),

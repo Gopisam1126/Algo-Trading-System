@@ -61,7 +61,8 @@ D = Decimal
 DEC2 = dt.date(2026, 12, 2)
 START, END = window_bounds(CAL, DEC2)  # 2 Nov and 2 Dec 2026
 JUN1, JUN2 = dt.date(2026, 6, 1), dt.date(2026, 6, 2)
-DAYS = [START, END, JUN1, JUN2]
+APR1 = dt.date(2026, 4, 1)
+DAYS = [START, END, JUN1, JUN2, APR1]
 
 
 def _raw(day: dt.date) -> bytes:
@@ -153,6 +154,15 @@ class TestTheTable:
             ).fetchone()
         assert after > before
 
+    async def test_a_points_index_at_zero_is_stored(self, factory, clean, tmp_path) -> None:
+        """SIT-013: NSE's 1 April 2026 file, its Nifty50 Dividend Points at 0.0."""
+        IndexCloseArchive(tmp_path).write(APR1, _raw(APR1))
+        result = await _loader(factory, tmp_path).sync_day(APR1)
+        assert (result.outcome, result.stored) == (DayOutcome.STORED, 147), result.detail
+        stored = _stored(clean, APR1)
+        assert stored == _published(APR1)
+        assert stored["Nifty50 Dividend Points"] == (None, None, None, D(0))
+
     async def test_a_refused_file_writes_nothing(self, factory, clean, tmp_path) -> None:
         IndexCloseArchive(tmp_path).write(DEC2, _raw(DEC2)[:4000])
         result = await _loader(factory, tmp_path).sync_day(DEC2)
@@ -234,8 +244,9 @@ class TestTheDatabaseRefusesWhatTheParserRefuses:
     @pytest.mark.parametrize(
         ("values", "constraint"),
         [
-            ((None, None, None, 0), "close_positive"),
-            ((None, None, None, -5), "close_positive"),
+            ((10, 11, 9, 0), "zero_close_is_close_only"),
+            ((None, 11, None, 0), "zero_close_is_close_only"),
+            ((None, None, None, -5), "close_non_negative"),
             ((0, None, None, 10), "values_positive"),
             ((None, None, -1, 10), "values_positive"),
             ((10, 9, 11, 10), "range_coherent"),
@@ -261,7 +272,13 @@ class TestTheDatabaseRefusesWhatTheParserRefuses:
                 "INSERT INTO index_close (index_name, trade_date, open, high, low, close) "
                 "VALUES ('Nifty Probe', DATE '2026-06-01', 10, 11, 9, 10.5)"
             )
-        assert _stored(clean, JUN1)["Nifty Probe"] == (D(10), D(11), D(9), D("10.5"))
+            conn.execute(
+                "INSERT INTO index_close (index_name, trade_date, close) "
+                "VALUES ('Nifty Points Probe', DATE '2026-06-01', 0)"
+            )
+        stored = _stored(clean, JUN1)
+        assert stored["Nifty Probe"] == (D(10), D(11), D(9), D("10.5"))
+        assert stored["Nifty Points Probe"] == (None, None, None, D(0))  # SIT-013
 
 
 # ---------------------------------------------------------------------------

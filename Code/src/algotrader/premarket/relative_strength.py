@@ -28,7 +28,7 @@ day; a rank moves one place. *Raw returns* - not relative to anything.
 **The failure it prevents.** A plausible middle score for what is unknown: a
 stock with no sector, a sector with no NSE index (Textiles, Forest Materials,
 Utilities, Diversified), an index whose history does not reach the window's
-start (six were launched in November 2026), a stock that did not trade on an
+start (six began on 15 Jun 2026), a stock that did not trade on an
 end of the window. Each is ``None`` with its reason - never 0.5, never 0 -
 and the scorer decides what a missing component means. A gap in the STORE is
 not one of these: a window end with no bars or no index file at all raises

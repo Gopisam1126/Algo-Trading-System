@@ -121,7 +121,7 @@ class TestTheUnknownsAreNamedNeverGuessed:
         assert out["X"].reason == f"NSE publishes no index for {sector}"
 
     def test_an_index_whose_history_does_not_reach_the_window(self) -> None:
-        """Nifty Power was first published in November 2026."""
+        """Nifty Power was first published on 15 Jun 2026."""
         out = _score(
             sectors={"INFY": IT, "TCS": IT, "MARUTI": AUTO, "NTPC": "Power"},
             index_closes=_indices(**{"Nifty Power": {END: D("40000")}}),

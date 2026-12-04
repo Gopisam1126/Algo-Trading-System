@@ -83,10 +83,10 @@ NSE_SECTORS: Final[frozenset[str]] = frozenset(
 #: not the Nifty Energy (which holds power too). Construction Materials is
 #: NSE's cement index (cement dominates the sector); Services is Commercial &
 #: Transport Services, not the older, broad "Nifty Services Sector" (which
-#: holds IT and banks). Six of these indices first
-#: appear in the file between 9 and 13 Nov 2026 and so have a short history:
-#: Capital Goods, Construction, Consumer Services, Power, Telecommunications,
-#: Commercial & Transport Services.
+#: holds IT and banks). Six of these indices first appear in NSE's file on
+#: 15 Jun 2026 (the Nifty Cement on 17 Feb), so a window reaching back before
+#: then cannot score their sectors: Capital Goods, Construction, Consumer
+#: Services, Power, Telecommunications, Commercial & Transport Services.
 SECTOR_INDEX: Final[Mapping[str, str | None]] = MappingProxyType(
     {
         "Automobile and Auto Components": "Nifty Auto",

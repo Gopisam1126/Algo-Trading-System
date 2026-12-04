@@ -905,6 +905,18 @@ Recorded because each was believed, written down, and wrong.
   trade" and every index "has no close" - a store's gap passed off as the
   market's. The reader now refuses it (E06-S07). Before deleting an unused
   check, ask what it was written to catch.
+- **"An index value is positive."** Not the Nifty50 Dividend Points: it
+  accumulates the Nifty 50's dividends over the financial year and restarts
+  from 0.0 on 1 April, so NSE's file for every session from 1 to 23 Apr 2026
+  carried a zero close - and `close > 0`, in the parser and in the table,
+  refused all fifteen sessions whole (SIT-013). Every unit and integration
+  test passed: the fixtures were Jan, Nov and Dec. The SIT dry run found it by
+  loading the whole year. A zero now stands only for a close-only index, never
+  a required one, at most three a file. The same load corrected a date: six
+  sector indices began on 15 Jun 2026, not in November - the research had
+  compared 13 Nov's file with the Muhurat session's, which lists fewer
+  indices. *A fixture from three days is three days; load the year before
+  believing the rule.*
 - **"A reason is diagnostics."** `Strength.reason` interpolates a symbol and
   will reach a log and the decision log - the fifth constructor of such a
   string (QA-SEC-47). It is built through `one_safe_line` like the others;
