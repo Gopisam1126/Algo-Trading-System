@@ -620,6 +620,8 @@ class PremarketPipeline:
 
 **Its weekly timeframe (E03-S05):** `BarRepository.weekly_batch(symbols, weeks, calendar=..., through=<the last session>)` - three queries for the whole universe. Weekly bars are derived on read from the adjusted daily store and never stored (`common/weekly.py`); only sealed weeks come back, so the stage reads last week's bar, not this week's forming one. A session the store lacks entirely raises `StoreGapError`; the stage should treat that as a failed data sync, not as a smaller history.
 
+**Its relative strength (E06-S07):** `RelativeStrengthReader(factory, calendar).read(symbols, through=<the last session>)` - a fixed number of queries for the whole universe: sectors from the instrument master, the window's two ADJUSTED daily closes per symbol (`BarRepository.daily_closes`, daily bars only - the first hourly bar of a session opens at 09:15 too), and NSE's index closes (`index_close`, loaded by `scripts/sync_index_closes.py` in the 05:30 sync). It returns a `Strength` per symbol: the two relative figures, their ranks and the 0-1 score, or `None` with a reason (no sector; no NSE index for the sector; an index with no close on an end of the window; a stock that did not trade then; not in the master). A window end for which the store holds no daily bar or no index value at all raises `StoreGapError` - a failed sync, as for the weekly bars.
+
 ### 5.6 `signal-engine`
 
 **Responsibility:** Evaluate strategies against the current indicator state, and — only for candidates that fire — obtain AI confirmation before emitting a `Recommendation`.

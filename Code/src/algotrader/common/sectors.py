@@ -40,6 +40,8 @@ classification page - a code change, as every hard bound here is.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Final
 
 #: NSE's 22 sectors, spelled as NSE Indices' constituent files spell them.
@@ -69,6 +71,54 @@ NSE_SECTORS: Final[frozenset[str]] = frozenset(
         "Utilities",
     }
 )
+
+#: Each sector's own NSE index, by the name NSE's daily all-indices file uses
+#: (E06-S07), or ``None`` where NSE publishes none. Every sector is listed - an
+#: unlisted one would be a silent "no index" - and the keys are held to
+#: NSE_SECTORS below. Read from the file of 2 Dec 2026. JUDGMENT, recorded -
+#: where NSE publishes several indices for a sector, the broad one: Financial
+#: Services is the Nifty Financial Services (banks, NBFCs, insurers), not the
+#: Nifty Bank or PSU/Private Bank; Healthcare is the Nifty Healthcare Index, not
+#: the narrower Nifty Pharma; Oil Gas & Consumable Fuels is the Nifty Oil & Gas,
+#: not the Nifty Energy (which holds power too). Construction Materials is
+#: NSE's cement index (cement dominates the sector); Services is Commercial &
+#: Transport Services, not the older, broad "Nifty Services Sector" (which
+#: holds IT and banks). Six of these indices first
+#: appear in the file between 9 and 13 Nov 2026 and so have a short history:
+#: Capital Goods, Construction, Consumer Services, Power, Telecommunications,
+#: Commercial & Transport Services.
+SECTOR_INDEX: Final[Mapping[str, str | None]] = MappingProxyType(
+    {
+        "Automobile and Auto Components": "Nifty Auto",
+        "Capital Goods": "Nifty Capital Goods",
+        "Chemicals": "Nifty Chemicals",
+        "Construction": "Nifty Construction",
+        "Construction Materials": "Nifty Cement",
+        "Consumer Durables": "Nifty Consumer Durables",
+        "Consumer Services": "Nifty Consumer Services",
+        "Diversified": None,
+        "Fast Moving Consumer Goods": "Nifty FMCG",
+        "Financial Services": "Nifty Financial Services",
+        "Forest Materials": None,
+        "Healthcare": "Nifty Healthcare Index",
+        "Information Technology": "Nifty IT",
+        "Media Entertainment & Publication": "Nifty Media",
+        "Metals & Mining": "Nifty Metal",
+        "Oil Gas & Consumable Fuels": "Nifty Oil & Gas",
+        "Power": "Nifty Power",
+        "Realty": "Nifty Realty",
+        "Services": "Nifty Commercial & Transport Services",
+        "Telecommunication": "Nifty Telecommunications",
+        "Textiles": None,
+        "Utilities": None,
+    }
+)
+#: What a sector's strength is measured against: "sector vs. Nifty"
+#: (INDIA_FEATURES_AND_CONFIG.md 5.3).
+BENCHMARK_INDEX: Final = "Nifty 50"
+
+if set(SECTOR_INDEX) != NSE_SECTORS:  # pragma: no cover - an edit that breaks the map
+    raise RuntimeError("SECTOR_INDEX must list every one of NSE's sectors, and only those")
 
 _NOISE = re.compile(r"[\s,]+")
 

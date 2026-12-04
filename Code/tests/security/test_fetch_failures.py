@@ -12,31 +12,44 @@ but it was one defect in every fetcher, so this test holds all of them, the way
 
 from __future__ import annotations
 
+import ast
 import datetime as dt
 import http.client
 from collections.abc import Callable
-from typing import Any, ClassVar
+from pathlib import Path
+from typing import ClassVar, Final
 
 import pytest
 
-from algotrader.premarket import bhavcopy, cas, fno_ban, price_bands, surveillance, universe
+from algotrader.premarket import (
+    bhavcopy,
+    cas,
+    fno_ban,
+    index_closes,
+    price_bands,
+    surveillance,
+    universe,
+)
 
 DAY = dt.date(2026, 11, 26)
+PREMARKET = Path(__file__).resolve().parents[2] / "src" / "algotrader" / "premarket"
 
-#: Each fetcher, called with a given opener, and the refusal type it owns.
-FETCHERS: dict[str, tuple[Callable[[Any], object], type[ValueError]]] = {
-    "bhavcopy": (lambda op: bhavcopy.fetch_bhavcopy(DAY, opener=op), bhavcopy.BhavcopyError),
-    "roster": (lambda op: surveillance.fetch_roster(DAY, opener=op), surveillance.RosterError),
-    "index": (
-        lambda op: universe.fetch_index_file("nifty50", opener=op),
-        universe.UniverseSourceError,
-    ),
-    "ban list": (lambda op: fno_ban.fetch_ban_list(DAY, opener=op), fno_ban.BanListError),
-    "security master": (lambda op: cas.fetch_master(DAY, opener=op), cas.MasterError),
-    "price-band list": (
-        lambda op: price_bands.fetch_band_list(DAY, opener=op),
-        price_bands.BandListError,
-    ),
+#: Each fetcher, the arguments it is called with (beside ``opener``), and the
+#: refusal type it owns.
+FETCHERS: dict[str, tuple[Callable[..., object], tuple[object, ...], type[ValueError]]] = {
+    "bhavcopy": (bhavcopy.fetch_bhavcopy, (DAY,), bhavcopy.BhavcopyError),
+    "roster": (surveillance.fetch_roster, (DAY,), surveillance.RosterError),
+    "index": (universe.fetch_index_file, ("nifty50",), universe.UniverseSourceError),
+    "ban list": (fno_ban.fetch_ban_list, (DAY,), fno_ban.BanListError),
+    "security master": (cas.fetch_master, (DAY,), cas.MasterError),
+    "price-band list": (price_bands.fetch_band_list, (DAY,), price_bands.BandListError),
+    "index closes": (index_closes.fetch_index_closes, (DAY,), index_closes.IndexCloseError),
+}
+
+#: A ``fetch_*`` that opens nothing itself: it reaches the network only through
+#: the fetcher named, which is held above.
+DELEGATES: Final = {
+    "universe.fetch_constituents": "universe.fetch_index_file",
 }
 
 FAILURES = [
@@ -72,9 +85,9 @@ class _FailingRead:
 def test_a_failure_while_reading_is_the_fetchers_own_refusal(
     name: str, failure: BaseException
 ) -> None:
-    call, refusal = FETCHERS[name]
+    fetch, args, refusal = FETCHERS[name]
     with pytest.raises(refusal, match="could not be fetched") as caught:
-        call(lambda request, timeout: _FailingRead(failure))
+        fetch(*args, opener=lambda request, timeout: _FailingRead(failure))
     # Named, so an operator can tell a timeout from a reset; the cause kept.
     assert type(failure).__name__ in str(caught.value)
     assert caught.value.__cause__ is failure
@@ -90,8 +103,44 @@ def test_control_a_body_that_reads_is_not_refused_as_unfetchable(name: str) -> N
         def read(self, limit: int = -1) -> bytes:
             return b"x" * 100
 
-    call, refusal = FETCHERS[name]
+    fetch, args, refusal = FETCHERS[name]
     try:
-        call(lambda request, timeout: _Reads(TimeoutError()))
+        fetch(*args, opener=lambda request, timeout: _Reads(TimeoutError()))
     except refusal as exc:
         assert "could not be fetched" not in str(exc)
+
+
+def _defined_fetchers() -> set[str]:
+    found: set[str] = set()
+    for path in sorted(PREMARKET.glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        found |= {
+            f"{path.stem}.{node.name}"
+            for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name.startswith("fetch_")
+        }
+    return found
+
+
+def test_every_premarket_fetcher_is_held_here() -> None:
+    """A new fetcher is in FETCHERS or this fails. The list was kept by hand
+    and checked in one direction only - the shape of KEYS-001, where two key
+    builders slipped past the test meant to enumerate them (E06-S07)."""
+    held = {f"{fn.__module__.rsplit('.', 1)[-1]}.{fn.__name__}" for fn, _a, _r in FETCHERS.values()}
+    defined = _defined_fetchers()
+    assert held <= defined, f"FETCHERS names what premarket does not define: {held - defined}"
+    unheld = defined - held - set(DELEGATES)
+    assert not unheld, f"hold each fetcher to the refusal rule in FETCHERS: {sorted(unheld)}"
+    assert set(DELEGATES.values()) <= held
+
+
+def test_a_delegate_opens_nothing_itself() -> None:
+    """The exemption is earned: a delegate's body names no opener and no
+    urlopen - it is handed a fetcher, which is held."""
+    for delegate in DELEGATES:
+        module, name = delegate.split(".")
+        tree = ast.parse((PREMARKET / f"{module}.py").read_text(encoding="utf-8"))
+        node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
+        names = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+        attrs = {n.attr for n in ast.walk(node) if isinstance(n, ast.Attribute)}
+        assert not ({"opener", "_open", "urlopen"} & (names | attrs)), delegate

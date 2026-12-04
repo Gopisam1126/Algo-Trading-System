@@ -300,8 +300,8 @@ Built and tested as components (counts: the latest CI run; it must say
 `macro/` - five of thirteen packages. `premarket/` holds the base universe
 loader (E07-S01), the bhavcopy (E03-S01), the surveillance roster (E04-S01, S02) and
 the F&O ban list (E04-S03), the CAS scope (E04-S05), the price bands
-(E04-S04), the stored-bar check (E03-S04) and the sector sync (E07-S07), and no
-pipeline yet. `execution/` holds the
+(E04-S04), the stored-bar check (E03-S04), the sector sync (E07-S07) and the
+index closes with relative strength (E06-S07), and no pipeline yet. `execution/` holds the
 whole order path: risk engine, sizer, slots, halt and loss latches, gateway and
 state machine, protective stop, position book, reconciliation, square-off,
 autonomy gate, day ledger, end-of-day verdict and the service that drives them. **Nothing composes
@@ -884,6 +884,31 @@ Recorded because each was believed, written down, and wrong.
   and that test was written because the mutation of the constant had nothing
   to kill it (E06-S02). Measure a reference's constant against the installed
   library; then make a test reach the region where it matters.
+
+- **E06-S07 relative strength** — `premarket/index_closes.py` and
+  `scripts/sync_index_closes.py` (`--date | --start/--end`, `--offline`;
+  `algotrader_svc` only) store NSE's index values per session from its
+  all-indices file (`content/indices/ind_close_all_<DDMMYYYY>.csv`) in
+  `index_close`, read like the bhavcopy: exact header, every row dated the
+  session, at least 100 indices including the Nifty 50, Nifty 500 and India
+  VIX, archived once parsed, a 404 MISSING. `premarket/relative_strength.py`:
+  over 20 sessions, a stock's adjusted ratio against its sector's NSE index
+  (`common/sectors.SECTOR_INDEX`), and that index against the Nifty 50, each
+  a 0-1 rank, the score their mean; what cannot be measured is `None` with its
+  reason. `RelativeStrengthReader` raises `StoreGapError` for a window end the
+  store holds nothing for. `tests/security/test_fetch_failures.py` now finds
+  every premarket `fetch_*` itself, so a new fetcher cannot be left out.
+
+- **"An unused method is dead code."** `IndexCloseRepository.sessions_held`
+  had no caller, and asking what it was for found the gap it should guard:
+  read per stock, a session the store never loaded makes every stock "did not
+  trade" and every index "has no close" - a store's gap passed off as the
+  market's. The reader now refuses it (E06-S07). Before deleting an unused
+  check, ask what it was written to catch.
+- **"A reason is diagnostics."** `Strength.reason` interpolates a symbol and
+  will reach a log and the decision log - the fifth constructor of such a
+  string (QA-SEC-47). It is built through `one_safe_line` like the others;
+  the STRIDE pass found it, not a test.
 
 - **E15-S15 end of day** — `execution/end_of_day.py` and `execution/day_stats.py`.
   After `books_close(day)` (the close, or the CAS auction's end - 15:40 from

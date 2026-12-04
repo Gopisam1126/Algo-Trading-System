@@ -173,6 +173,38 @@ Index(
 )
 
 
+class IndexClose(Base):
+    """One NSE index's values for one session, from NSE's daily all-indices file
+    (E06-S07): the sectoral indices relative strength is measured against, the
+    Nifty 50 they are ranked against, India VIX (E09-S02's).
+
+    Keyed by NSE's own index NAME - an index has no instrument token here (the
+    instrument master holds what can be traded, and an index cannot). ``close``
+    is required; open, high and low are NULL where NSE publishes "-" (some
+    indices are computed from closes only).
+    """
+
+    __tablename__ = "index_close"
+
+    index_name: Mapped[str] = mapped_column(String(80), primary_key=True)
+    trade_date: Mapped[dt.date] = mapped_column(Date, primary_key=True)
+    open: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    high: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    low: Mapped[Decimal | None] = mapped_column(Numeric(18, 4))
+    close: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    fetched_at: Mapped[dt.datetime] = mapped_column(Ts, nullable=False, server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint("close > 0", name="close_positive"),
+        CheckConstraint(
+            "(open IS NULL OR open > 0) AND (high IS NULL OR high > 0) "
+            "AND (low IS NULL OR low > 0)",
+            name="values_positive",
+        ),
+        CheckConstraint("high IS NULL OR low IS NULL OR high >= low", name="range_coherent"),
+    )
+
+
 class InstrumentDailyStatus(Base):
     """India hazard flags, per symbol **per day** (BR-8).
 
@@ -940,6 +972,7 @@ MUTABLE_TABLES: tuple[str, ...] = (
     "instrument_daily_status",
     "corporate_action",
     "ohlcv",
+    "index_close",
     "daily_plan",
     "plan_candidate",
     "orders",

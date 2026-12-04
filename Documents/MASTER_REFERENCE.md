@@ -140,14 +140,14 @@ refuses every entry at L0-L3 until the approval flow (E16-S03) and the envelope
 
 | Package | State | What is there |
 |---|---|---|
-| `common/` | Components | config with hard bounds, `SecretString`, redacting logs, NSE calendar, models, TimescaleDB schema + repositories, hash-chained audit, Redis primitives and streams, retention, health heartbeats, NSE's sector vocabulary (E07-S07), weekly bars derived on read from the adjusted daily store - sealed weeks only, never stored (E03-S05) |
+| `common/` | Components | config with hard bounds, `SecretString`, redacting logs, NSE calendar, models, TimescaleDB schema + repositories, hash-chained audit, Redis primitives and streams, retention, health heartbeats, NSE's sector vocabulary and each sector's NSE index (E07-S07, E06-S07), weekly bars derived on read from the adjusted daily store - sealed weeks only, never stored (E03-S05) |
 | `broker/` | Components | Kite auth and daily re-auth, read-only/trading split, error taxonomy, instrument sync, margins, rate limiter (required, capped at 5 OPS), paper broker |
 | `ingest/` | Components | Kite WebSocket client on the binary protocol, cleaning (validation, dedup, outliers), session-aligned bars, quote state |
 | `indicators/` | Components | incremental EMA/SMA/RSI/ATR/MACD/Bollinger/VWAP/VolumeRatio and ADX with +DI/-DI (E06-S02), each matched to TA-Lib, warm-up, multi-timeframe snapshot, levels, state publishing |
 | `strategy/` | Components | the DSL, 27 primitives and their evaluators, the tri-state runtime, the approval-gated registry |
 | `signals/` | Components | the strategy loop and bar source (E13-S01); its LIVE/PAPER routes end at a port |
 | `execution/` | Components, composed in one service object | the 14-check risk engine, sizer, slots, halt latches and loss latch, order gateway and state machine, protective stops, position book, reconciliation, exit timer (time and target exits), autonomy gate, day ledger, end-of-day verdict and statistics, execution service |
-| `premarket/` | Components | the base universe (E07-S01): a Nifty 50/100/200/500 constituent file, the F&O stock universe or a custom list, resolved against the instrument master; the NSE bhavcopy as daily bars, archived and back-filled (E03-S01); the ASM, GSM and T2T flags per trade date from the last surveillance roster NSE wrote before that day (E04-S01, E04-S02); the F&O ban flag per trade date, for every active instrument, from NSE's ban list for that day (E04-S03); the CAS flag per trade date from the closing-auction column of the last security master NSE wrote before that day (E04-S05); the price band per trade date - a band, or NSE's "No Band" - from the last price-band list NSE wrote before that day (E04-S04); the stored daily bars checked after every sync against the calendar, the archived bhavcopy and NSE's band (E03-S04); each Nifty 500 constituent's sector - NSE's own, one of 22 - written into the instrument master, whose morning sync no longer erases it (E07-S07); no pipeline yet |
+| `premarket/` | Components | the base universe (E07-S01): a Nifty 50/100/200/500 constituent file, the F&O stock universe or a custom list, resolved against the instrument master; the NSE bhavcopy as daily bars, archived and back-filled (E03-S01); the ASM, GSM and T2T flags per trade date from the last surveillance roster NSE wrote before that day (E04-S01, E04-S02); the F&O ban flag per trade date, for every active instrument, from NSE's ban list for that day (E04-S03); the CAS flag per trade date from the closing-auction column of the last security master NSE wrote before that day (E04-S05); the price band per trade date - a band, or NSE's "No Band" - from the last price-band list NSE wrote before that day (E04-S04); the stored daily bars checked after every sync against the calendar, the archived bhavcopy and NSE's band (E03-S04); each Nifty 500 constituent's sector - NSE's own, one of 22 - written into the instrument master, whose morning sync no longer erases it (E07-S07); NSE's index values per session from its all-indices file, and relative strength - a stock against its sector's NSE index and the sector against the Nifty 50 over 20 sessions, each ranked, scored 0-1, unknown named rather than guessed (E06-S07); no pipeline yet |
 | `ai/` `macro/` `orchestrator/` `api/` `notifier/` | **Empty** | `__init__.py` only |
 
 "Components" means built and tested on their own and against each other in
@@ -472,11 +472,13 @@ responses — still cannot place an order.
 05:30 ┤ DATA SYNC          bhavcopy, corporate actions, instrument master
       │                    ASM/GSM, T2T, F&O ban, circuit bands
       │                    the stored daily bars checked (E03-S04)
+      │                    NSE's index values, India VIX among them (E06-S07)
 06:30 ┤ UNIVERSE BUILD     sectors from the Nifty 500 file (E07-S07)
       │                    hard filters → eligible set (~200 → ~150)
 07:00 ┤ BROKER RE-AUTH     SEBI-mandated; Zerodha needs MANUAL login
 07:30 ┤ MULTI-TIMEFRAME    W/D/H indicators across the eligible universe
       │                    weekly bars derived from the daily store (E03-S05)
+      │                    relative strength vs sector index and Nifty (E06-S07)
       │                    heaviest compute of the day (ProcessPool)
 08:00 ┤ SCORING            Tradeability Score → ranked shortlist (top 15)
 08:15 ┤ NEWS + MACRO       overnight news, global cues, calendar, sectors
@@ -1485,6 +1487,27 @@ no daily bar at all is a gap in the store and is refused by date. The store's
 own `1w` reads and writes are refused, since they could only ever answer
 nothing. The aggregation agrees with an independent pandas resample of the same
 daily bars.
+
+E06-S07 (4 Dec 2026) gives the scoring stage its relative-strength component
+(20%, INDIA_FEATURES_AND_CONFIG.md 5.3) - and the store its first index
+history. NSE writes every index's values for a session to one file
+(`content/indices/ind_close_all_<DDMMYYYY>.csv` on its archive: 144 indices on
+1 Jan 2026, 169 on 2 Dec), read like the bhavcopy - the calendar decides which
+days are sessions, a 404 is MISSING, one bad row refuses the file, which is
+archived only once it parses - into `index_close` by
+`scripts/sync_index_closes.py` (`algotrader_svc` only). India VIX is in the
+same file, for E09-S02. Each of NSE's 22 sectors maps to its own NSE index
+where NSE publishes one (`common/sectors.SECTOR_INDEX`; Textiles, Forest
+Materials, Utilities and Diversified have none), and over 20 sessions a stock's
+adjusted close ratio is compared with its sector index's, and the index's with
+the Nifty 50's. Each comparison becomes a 0-1 rank among what was scored that
+day, so an unrecorded split moves a stock one place rather than swamping a
+z-score; the score is the mean of the two ranks. What cannot be measured - no
+sector, a sector with no index, an index younger than the window (six were
+launched in November 2026), a stock that did not trade on an end of the window
+- is `None` with its reason, never a middle score. A window end the STORE has
+nothing for raises `StoreGapError`, because read per stock it would look like a
+market in which nothing traded.
 
 ### 21.3 Build sequence
 
