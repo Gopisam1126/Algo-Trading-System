@@ -337,11 +337,15 @@ class LevelSet:
         return min(candidates, key=lambda lv: price - lv.price) if candidates else None
 
     def proximity_pct(self, price: Decimal) -> Decimal | None:
-        """Distance to the nearest level either way, as a percentage.
+        """Distance to the nearest level either way, as a percentage, for a
+        price that has moved during the session.
 
-        Feeds the tradeability score: a setup right on top of resistance has a
-        worse expectancy than the same setup with room to run, and this is how
-        that becomes a number.
+        NOT the tradeability score's measure (E07-S03), which this docstring
+        once claimed it fed - and with the opposite sense: the score rewards a
+        stock AT a level, where a stop is defined (INDIA_FEATURES_AND_CONFIG.md
+        5.3). Before the open the price IS the prior close, which this counts
+        as a level, so every stock would read as on one; the score measures
+        from the close to the other levels, in ATRs (``premarket/scoring.py``).
         """
         levels = self.all_levels()
         if not levels or price <= 0:

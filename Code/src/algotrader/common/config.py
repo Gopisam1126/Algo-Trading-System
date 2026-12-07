@@ -388,12 +388,17 @@ class HardFilters(_Model):
 
 
 class ScoringWeights(_Model):
-    trend_alignment: Decimal = Decimal("0.25")
-    relative_strength: Decimal = Decimal("0.20")
-    volatility_fitness: Decimal = Decimal("0.15")
-    volume_expansion: Decimal = Decimal("0.15")
-    level_proximity: Decimal = Decimal("0.15")
-    catalyst_news: Decimal = Decimal("0.10")
+    """The Tradeability Score's weights (INDIA_FEATURES_AND_CONFIG.md 5.3),
+    read by ``premarket/scoring.py`` (E07-S03). Each is 0 to 1 - a negative
+    weight would turn a component's reward into a penalty, and the sum check
+    alone admitted one (1.25 and -0.25 sum to 1) - and together they are 1."""
+
+    trend_alignment: Decimal = Field(default=Decimal("0.25"), ge=0, le=1)
+    relative_strength: Decimal = Field(default=Decimal("0.20"), ge=0, le=1)
+    volatility_fitness: Decimal = Field(default=Decimal("0.15"), ge=0, le=1)
+    volume_expansion: Decimal = Field(default=Decimal("0.15"), ge=0, le=1)
+    level_proximity: Decimal = Field(default=Decimal("0.15"), ge=0, le=1)
+    catalyst_news: Decimal = Field(default=Decimal("0.10"), ge=0, le=1)
 
     @model_validator(mode="after")
     def _sums_to_one(self) -> Self:

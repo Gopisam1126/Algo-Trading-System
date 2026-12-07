@@ -40,6 +40,12 @@ WIRED: dict[str, str] = {
     "system.mode": "src/algotrader/execution/service.py",
     "universe.base": "src/algotrader/premarket/universe.py",
     "universe.custom_symbols": "src/algotrader/premarket/universe.py",
+    "universe.scoring_weights.trend_alignment": "src/algotrader/premarket/scoring.py",
+    "universe.scoring_weights.relative_strength": "src/algotrader/premarket/scoring.py",
+    "universe.scoring_weights.volatility_fitness": "src/algotrader/premarket/scoring.py",
+    "universe.scoring_weights.volume_expansion": "src/algotrader/premarket/scoring.py",
+    "universe.scoring_weights.level_proximity": "src/algotrader/premarket/scoring.py",
+    "universe.scoring_weights.catalyst_news": "src/algotrader/premarket/scoring.py",
     "system.timezone": "src/algotrader/common/config.py",  # fixed: Literal
     "system.deployment_region": "scripts/doctor.py",
     "system.static_ip": "scripts/doctor.py",

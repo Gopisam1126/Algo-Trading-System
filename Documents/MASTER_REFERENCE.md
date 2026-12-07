@@ -147,7 +147,7 @@ refuses every entry at L0-L3 until the approval flow (E16-S03) and the envelope
 | `strategy/` | Components | the DSL, 27 primitives and their evaluators, the tri-state runtime, the approval-gated registry |
 | `signals/` | Components | the strategy loop and bar source (E13-S01); its LIVE/PAPER routes end at a port |
 | `execution/` | Components, composed in one service object | the 14-check risk engine, sizer, slots, halt latches and loss latch, order gateway and state machine, protective stops, position book, reconciliation, exit timer (time and target exits), autonomy gate, day ledger, end-of-day verdict and statistics, execution service |
-| `premarket/` | Components | the base universe (E07-S01): a Nifty 50/100/200/500 constituent file, the F&O stock universe or a custom list, resolved against the instrument master; the NSE bhavcopy as daily bars, archived and back-filled (E03-S01); the ASM, GSM and T2T flags per trade date from the last surveillance roster NSE wrote before that day (E04-S01, E04-S02); the F&O ban flag per trade date, for every active instrument, from NSE's ban list for that day (E04-S03); the CAS flag per trade date from the closing-auction column of the last security master NSE wrote before that day (E04-S05); the price band per trade date - a band, or NSE's "No Band" - from the last price-band list NSE wrote before that day (E04-S04); the stored daily bars checked after every sync against the calendar, the archived bhavcopy and NSE's band (E03-S04); each Nifty 500 constituent's sector - NSE's own, one of 22 - written into the instrument master, whose morning sync no longer erases it (E07-S07); NSE's index values per session from its all-indices file, and relative strength - a stock against its sector's NSE index and the sector against the Nifty 50 over 20 sessions, each ranked, scored 0-1, unknown named rather than guessed (E06-S07); no pipeline yet |
+| `premarket/` | Components | the base universe (E07-S01): a Nifty 50/100/200/500 constituent file, the F&O stock universe or a custom list, resolved against the instrument master; the NSE bhavcopy as daily bars, archived and back-filled (E03-S01); the ASM, GSM and T2T flags per trade date from the last surveillance roster NSE wrote before that day (E04-S01, E04-S02); the F&O ban flag per trade date, for every active instrument, from NSE's ban list for that day (E04-S03); the CAS flag per trade date from the closing-auction column of the last security master NSE wrote before that day (E04-S05); the price band per trade date - a band, or NSE's "No Band" - from the last price-band list NSE wrote before that day (E04-S04); the stored daily bars checked after every sync against the calendar, the archived bhavcopy and NSE's band (E03-S04); each Nifty 500 constituent's sector - NSE's own, one of 22 - written into the instrument master, whose morning sync no longer erases it (E07-S07); NSE's index values per session from its all-indices file, and relative strength - a stock against its sector's NSE index and the sector against the Nifty 50 over 20 sessions, each ranked, scored 0-1, unknown named rather than guessed (E06-S07); the Tradeability Score - six components weighted by `universe.scoring_weights`, 0-100, with a breakdown per component, an input nobody has dropped and renormalised, one a candidate lacks scored 0 and named (E07-S03); no pipeline yet |
 | `ai/` `macro/` `orchestrator/` `api/` `notifier/` | **Empty** | `__init__.py` only |
 
 "Components" means built and tested on their own and against each other in
@@ -481,6 +481,7 @@ responses — still cannot place an order.
       │                    relative strength vs sector index and Nifty (E06-S07)
       │                    heaviest compute of the day (ProcessPool)
 08:00 ┤ SCORING            Tradeability Score → ranked shortlist (top 15)
+      │                    scored per component (E07-S03); shortlist E07-S04
 08:15 ┤ NEWS + MACRO       overnight news, global cues, calendar, sectors
 08:45 ┤ ★ AI DEEP SYNTH    Opus — daily thesis + per-stock playbooks
 09:00 ┤ PRE-OPEN           GIFT Nifty gap, equilibrium prices → RE-RANK
@@ -1510,6 +1511,23 @@ on 15 Jun 2026), a stock that did not trade on an end of the window
 - is `None` with its reason, never a middle score. A window end the STORE has
 nothing for raises `StoreGapError`, because read per stock it would look like a
 market in which nothing traded.
+
+E07-S03 (4 Dec 2026) gives the 08:00 stage its score: `premarket/scoring.py`
+reads each candidate's adjusted bars and E06-S07's relative strength and
+scores six components 0 to 1 - trend alignment (EMA20 against EMA50, the
+strategies' own trend, on the weekly, daily and hourly bars), relative
+strength (read from the short side for a short), volatility as a band, volume
+expansion on a log scale, distance to the nearest decision level in ATRs, and
+the catalyst - weighted by `universe.scoring_weights`, each weight now 0 to 1
+(a weight below zero passed the sum check and turned a reward into a
+penalty). An input no candidate has - the catalyst until E08, a timeframe
+fewer than 90% of them can read - is dropped and the weights renormalised, so
+no score is held down by what nobody can have; one a candidate lacks scores 0
+and is named, never imputed. The bars are bounded by the session asked for, so
+a past morning can be scored as it was. Today the store's history begins
+1 Jan 2026: the weekly EMA50 warms in late December and there is no hourly
+history until E03-S03, so the trend reads the daily alone and mostly sets the
+direction.
 
 ### 21.3 Build sequence
 
