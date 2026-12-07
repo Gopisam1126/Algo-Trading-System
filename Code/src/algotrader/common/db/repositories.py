@@ -717,9 +717,16 @@ class BarRepository:
         return [_bar_to_dict(b, symbol) for b in reversed(rows)]
 
     async def warm_up_batch(
-        self, symbols: Sequence[str], timeframe: Timeframe, bars_each: int
+        self,
+        symbols: Sequence[str],
+        timeframe: Timeframe,
+        bars_each: int,
+        *,
+        before: dt.datetime | None = None,
     ) -> dict[str, list[dict[str, Any]]]:
-        """The last ``bars_each`` bars for many symbols, in **one** query.
+        """The last ``bars_each`` bars for many symbols, in **one** query -
+        the last before ``before`` (exclusive) when it is given, so a replay
+        of a past morning reads what that morning could (E07-S03).
 
         This is BP-2's workhorse and the reason it exists as a distinct method.
         The pre-market warm-up must load ~150 symbols × 3 timeframes inside a
@@ -729,6 +736,8 @@ class BarRepository:
         into a loop fails rather than silently costing the deadline.
         """
         _refuse_derived(timeframe)
+        if before is not None and before.tzinfo is None:
+            raise ValueError("before must be timezone-aware")
         if not symbols:
             return {}
 
@@ -749,6 +758,7 @@ class BarRepository:
             .where(
                 Ohlcv.symbol_id.in_(list(ids)),
                 Ohlcv.timeframe == timeframe.value,
+                *([] if before is None else [Ohlcv.ts < before]),
             )
             .subquery()
         )

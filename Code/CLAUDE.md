@@ -300,8 +300,9 @@ Built and tested as components (counts: the latest CI run; it must say
 `macro/` - five of thirteen packages. `premarket/` holds the base universe
 loader (E07-S01), the bhavcopy (E03-S01), the surveillance roster (E04-S01, S02) and
 the F&O ban list (E04-S03), the CAS scope (E04-S05), the price bands
-(E04-S04), the stored-bar check (E03-S04), the sector sync (E07-S07) and the
-index closes with relative strength (E06-S07), and no pipeline yet. `execution/` holds the
+(E04-S04), the stored-bar check (E03-S04), the sector sync (E07-S07), the
+index closes with relative strength (E06-S07) and the Tradeability Score
+(E07-S03), and no pipeline yet. `execution/` holds the
 whole order path: risk engine, sizer, slots, halt and loss latches, gateway and
 state machine, protective stop, position book, reconciliation, square-off,
 autonomy gate, day ledger, end-of-day verdict and the service that drives them. **Nothing composes
@@ -348,7 +349,12 @@ Recorded because each was believed, written down, and wrong.
   decoder DoS advisories and a Twisted HTTP/2 rapid-reset, published 29 Oct.
   pyasn1 0.6.5 and Twisted 26.10.0 - the first STABLE Twisted with the fixes -
   closed all five AND the seven accepted Twisted IDs. `ACCEPTED_ADVISORIES` is
-  now empty and the audit ignores nothing.
+  now empty and the audit ignores nothing. And on 7 Dec 2026 (E07-S03),
+  between a green gate and the push: thirty `filelock` advisories (pip-audit's
+  cache lock, via CacheControl[filecache]), fixed by 4.3.2. The reinstall
+  "succeeded" and the audit still read 4.2.4 - pip had left the old
+  `.dist-info` holding only its `REQUESTED` marker, and a nameless
+  distribution is still a distribution to an audit. Verify after every swap.
   The local venv had also drifted from `constraints.txt` on 17 packages, and
   the local lint skipped `migrations/`: install from constraints and run CI's
   exact commands before trusting a local gate. Never add an `--ignore-vuln`
@@ -917,6 +923,33 @@ Recorded because each was believed, written down, and wrong.
   compared 13 Nov's file with the Muhurat session's, which lists fewer
   indices. *A fixture from three days is three days; load the year before
   believing the rule.*
+- **E07-S03 the Tradeability Score** — `premarket/scoring.py`:
+  `TradeabilityReader(factory, calendar, weights).read(symbols, through=)`
+  scores six components 0-1 (trend alignment on W/D/H by EMA20 vs EMA50,
+  relative strength by direction, volatility as a band, volume expansion on a
+  log scale, nearest decision level in ATRs, catalyst) weighted by
+  `universe.scoring_weights` into 0-100, with `breakdown()` for
+  `plan_candidate.score_breakdown`. An input NO candidate has (the catalyst
+  until E08; a timeframe fewer than 90% of the candidates can read) is dropped
+  and the weights
+  renormalised; one a candidate lacks scores 0 and is named in `missing`.
+  `BarRepository.warm_up_batch(..., before=)` bounds a read by time.
+
+- **"A weight that sums to one is a weight."** `ScoringWeights` checked only
+  the sum, so 1.10 and -0.10 passed: a component's reward turned into a
+  penalty by configuration, with nothing read the weights to notice (E07-S03).
+  Each is 0 to 1 now. A sum is one constraint; each term needs its own.
+- **"The levels code feeds the score."** `LevelSet.proximity_pct`'s docstring
+  said so - and that a level is BAD (room to run), where the spec rewards a
+  stock AT one. It never fed anything, and measured from the prior close it
+  reads 0 for every stock, because it counts the prior close as a level. The
+  score measures from the close to the other levels, in ATRs. A docstring
+  about a consumer that does not exist yet is a guess, not a contract.
+- **"A stock with stale bars is a gap in the store."** The first coverage rule
+  counted a suspended stock against a timeframe, so one stale candidate in
+  two dropped the daily trend for the fresh one too. Coverage is over the
+  candidates with a bar for the session; staleness is the stock's own state
+  (found by the stale-bar test, E07-S03).
 - **"A reason is diagnostics."** `Strength.reason` interpolates a symbol and
   will reach a log and the decision log - the fifth constructor of such a
   string (QA-SEC-47). It is built through `one_safe_line` like the others;
