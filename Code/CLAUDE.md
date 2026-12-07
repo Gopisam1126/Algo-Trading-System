@@ -349,7 +349,12 @@ Recorded because each was believed, written down, and wrong.
   decoder DoS advisories and a Twisted HTTP/2 rapid-reset, published 29 Oct.
   pyasn1 0.6.5 and Twisted 26.10.0 - the first STABLE Twisted with the fixes -
   closed all five AND the seven accepted Twisted IDs. `ACCEPTED_ADVISORIES` is
-  now empty and the audit ignores nothing.
+  now empty and the audit ignores nothing. And on 7 Dec 2026 (E07-S03),
+  between a green gate and the push: thirty `filelock` advisories (pip-audit's
+  cache lock, via CacheControl[filecache]), fixed by 4.3.2. The reinstall
+  "succeeded" and the audit still read 4.2.4 - pip had left the old
+  `.dist-info` holding only its `REQUESTED` marker, and a nameless
+  distribution is still a distribution to an audit. Verify after every swap.
   The local venv had also drifted from `constraints.txt` on 17 packages, and
   the local lint skipped `migrations/`: install from constraints and run CI's
   exact commands before trusting a local gate. Never add an `--ignore-vuln`
