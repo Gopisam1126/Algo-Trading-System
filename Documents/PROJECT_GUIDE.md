@@ -76,7 +76,7 @@ The project's working goals, and where each lives today.
 |---|---|---|---|
 | 1 | **Fetch live data** | `ingest/` - a Kite WebSocket client written against Kite's documented binary protocol, with reconnection that reports gaps instead of hiding them, and live quote state | ✅ as a component. Never yet run against real Kite (needs the owner's Kite Connect app, §15), and no process runs it yet (E23-S03) |
 | 2 | **Clean the data** | `ingest/cleaning` - tick validation, de-duplication, an outlier filter that cannot lock up, and only continuous-session ticks make bars; `premarket/bar_quality` - after every sync the stored daily bars are checked against the calendar, the exchange's file and its band (E03-S04) | ✅ live path · ✅ stored daily bars · ⬜ minute bars (E03-S03) |
-| 3 | **Do the calculations** | `indicators/` - EMA, SMA, RSI, ATR, MACD, Bollinger, VWAP, volume ratio and ADX, each verified against TA-Lib; warm-up tracking; a multi-timeframe snapshot; pivots and the opening range | ✅ · ⬜ relative strength (E06-S07), patterns (E06-S08) |
+| 3 | **Do the calculations** | `indicators/` - EMA, SMA, RSI, ATR, MACD, Bollinger, VWAP, volume ratio and ADX, each verified against TA-Lib; warm-up tracking; a multi-timeframe snapshot; pivots and the opening range | ✅ · relative strength ✅ (E06-S07) · ⬜ patterns (E06-S08) |
 | 4 | **Analyse the data with the calculations** | `strategy/` (a declarative strategy language and 27 vetted building blocks) and `signals/` (the strategy loop) ✅; the pre-market analysis (E11), scoring (E07), news (E08), macro context and market regime (E09) and AI review (E10, E13-S03) | 🟡 strategies run; the surrounding analysis is ⬜ |
 | 5 | **Decide whether to buy or sell** | Strategies emit LONG (buy) or SHORT (sell first) triggers ✅; the AI verdict ⬜ (E13-S03); the risk engine approves or rejects and sizes every trade ✅ | 🟡 |
 | 6 | **Trade automatically and manually** | *Automatic:* the execution service - risk, order, stop, book, reconciliation and exits - ✅ on the paper broker; a runnable process ⬜ (E23-S03); live needs the owner's items. *Manual:* the autonomy ladder lets the owner trade on alerts (L1, today's setting) or approve each trade (L2: E16-S03, E19-S03 ⬜); an operator close command ⬜ (E14-S13). Placing a manual order *through the system* is not yet a story | 🟡 |
@@ -147,11 +147,11 @@ All times IST. The right-hand column is today's state.
 
 | Time | Step | What happens | State |
 |---|---|---|---|
-| 05:30 | Data sync | Instrument master; bhavcopy (end-of-day prices); corporate actions; hazard lists - ASM/GSM surveillance, T2T, F&O ban, circuit bands, CAS scope | instrument sync ✅ · bhavcopy ✅ (E03-S01) · ASM/GSM and T2T ✅ (E04-S01, E04-S02) · F&O ban ✅ (E04-S03) · CAS scope ✅ (E04-S05) · price bands ✅ (E04-S04) · corporate actions ⬜ (E03) · the 05:30 schedule ⬜ (E11-S02) |
+| 05:30 | Data sync | Instrument master; bhavcopy (end-of-day prices); corporate actions; hazard lists - ASM/GSM surveillance, T2T, F&O ban, circuit bands, CAS scope | instrument sync ✅ · bhavcopy ✅ (E03-S01) · ASM/GSM and T2T ✅ (E04-S01, E04-S02) · F&O ban ✅ (E04-S03) · CAS scope ✅ (E04-S05) · price bands ✅ (E04-S04) · index closes ✅ (E06-S07) · corporate actions ⬜ (E03) · the 05:30 schedule ⬜ (E11-S02) |
 | 06:30 | Universe | The base universe (Nifty 200 by default), then hard filters (T2T, surveillance, bans, bands, price, volume, market cap, range, spread) | base universe ✅ (E07-S01) · filters ⬜ (E07-S02) |
 | 07:00 | Broker login | The owner logs in to Zerodha once a day, by hand - an exchange rule; the system cannot do it unattended | auth code 🟡 · login helper ⬜ |
 | 07:30 | Multi-timeframe analysis | Weekly, daily and hourly indicators for the eligible universe | ⬜ (E11-S04) |
-| 08:00 | Scoring | Tradeability score, ranked shortlist (top 15) | ⬜ (E07-S03/S04) |
+| 08:00 | Scoring | Tradeability score, ranked shortlist (top 15) | score ✅ (E07-S03) · ranked shortlist ⬜ (E07-S04) |
 | 08:15 | News and macro | Overnight news, global cues, India VIX, FII/DII flows, sector strength, calendar | ⬜ (E08, E09) |
 | 08:45 | AI deep synthesis | The top model writes a daily thesis and a playbook per stock; on timeout the plan is score-only | ⬜ (E11-S06) |
 | 09:00 | Pre-open | GIFT Nifty and pre-open prices; stocks that gapped past their entry are dropped | ⬜ (E11-S07, E09-S01) |
@@ -720,17 +720,17 @@ Today's key settings: paper mode; ₹5,00,000 capital; 5 slots; 1% risk per trad
 
 ## 14. What is left, in numbers
 
-From the tracker on 4 Dec 2026 (after the 23 Nov story review, E03-S01 -
+From the tracker on 7 Dec 2026 (after the 23 Nov story review, E03-S01 -
 which raised E04-S09 - E04-S01, which raised E04-S10, E04-S02, which raised
 E04-S11, E04-S03, E04-S05, E04-S04, which raised E14-S14, E03-S04, E07-S07,
-which raised E01-S11, E03-S05, E06-S02, which raised E12-S14, and E06-S07),
-each open story classified by what it needs:
+which raised E01-S11, E03-S05, E06-S02, which raised E12-S14, E06-S07, and
+E07-S03), each open story classified by what it needs:
 
 | | Stories | Est. days |
 |---|---|---|
-| Done (QA-Success or Closed) | 92 of 223 | - |
+| Done (QA-Success or Closed) | 93 of 223 | - |
 | Removed (E21-S01, cancelled - the broker applies the generic algo ID) | 1 | - |
-| Can be **completed now**, with nothing from the owner | 81 | ~107 |
+| Can be **completed now**, with nothing from the owner | 80 | ~105 |
 | Can be **built now**; one real-world check needs an owner item | 29 | ~43 |
 | **Needs an owner item to start** (12 of them wait only on decisions about news sources) | 20 | ~26 |
 
