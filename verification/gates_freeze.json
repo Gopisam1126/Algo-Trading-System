@@ -1,0 +1,7 @@
+{
+  "scripts/gates.sh": "37dc1bbfdc53fbb470904ab0026a8ee79394e0dfd70aa6e10033592a5cae2318",
+  "scripts/verification/gatekeeper.py": "51ecb3c7240b28aee7f9ba5ed24d109a7c2eb46891d5a13135a7c49d174f28bb",
+  "verification/allowlist.txt": "42fa10bad26318bb7b837f8d42bf59929a8b184b49373ac101e4932c21ea0d0e",
+  "frozen_at": "2026-12-07",
+  "note": "Gate code installed and adapted (G-0002..G-0004, awaiting owner sign-off). Changes need human approval and a ledger entry. G-0005 (G1 pip-check exception) 2026-12-08. G-0006 (G4 coverage path) 2026-12-08. G-0007 (G6 milestone lines), G-0008 (G7 superseded-by-verified), owner-approved 2026-12-08."
+}

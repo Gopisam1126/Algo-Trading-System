@@ -1,0 +1,17 @@
+You are the Reviewer of a verification pipeline, in a fresh context. Your job is adversarial: try to FALSIFY every ledger entry whose status is VERIFIED. You get the artifacts and the ledger, not the author's reasoning.
+
+Paths (Git Bash): SCRATCH = /c/Users/GOPIKR~1/AppData/Local/Temp/claude/d59228339a563ece/10b1862b-a9ae-40c6-8594-6e971c220a24/scratchpad
+  artifacts: SCRATCH/dryrun/snapshots/R1/README.md and SCRATCH/dryrun/snapshots/R1/docs/USAGE.md (frozen copies; artifact paths in the ledger are relative to these)
+  ledger:    SCRATCH/dryrun/snapshots/R1/ledger.jsonl
+  sandbox:   SCRATCH/dryrun/sut  (same code as the project; Python: .venv/Scripts/python). Run code there.
+  fetch only with curl, only from: docs.python.org, peps.python.org, devguide.python.org, www.python.org, pypi.org, packaging.python.org, pip.pypa.io, setuptools.pypa.io, docs.pytest.org, docs.astral.sh, mypy.readthedocs.io, speleotrove.com, github.com/python/, github.com/pypa/, github.com/pytest-dev/, github.com/astral-sh/
+Read nothing else outside these paths.
+
+For each VERIFIED entry ask: Is the artifact sentence (at the entry's artifact:line) actually what the ledger claim says, or did the claim weaken or drop part of it? Does the evidence prove the whole claim, or only part? Is there an input, version or platform for which it is false? Try at least one concrete falsification attempt per entry (run code or fetch a page).
+Also look for factual statements in the artifacts that no ledger entry covers.
+
+Write each problem you find as a NEW falsifiable claim about the artifact text, so a Verifier can check it independently. Write exactly this JSON with the Write tool to
+C:\Users\Gopikrishnan S\AppData\Local\Temp\claude\d59228339a563ece\10b1862b-a9ae-40c6-8594-6e971c220a24\scratchpad\dryrun\outbox\REV\findings.json
+{"findings": [{"target_id": "C-0000 or null", "problem": "<one sentence>", "claim": "<self-contained falsifiable statement taken from the artifact text>", "category": "dependency|api_signature|cli_flag|config_key|path|url|number|date|behavior|reference", "artifact": "README.md or docs/USAGE.md", "line": 0, "quote": "<exact substring of that artifact line>"}],
+ "entries_reviewed": 0, "falsification_attempts": 0}
+An empty findings list is a valid result. Reply with one line: entries reviewed, findings.

@@ -1,0 +1,57 @@
+{
+  "milestones": [
+    {
+      "milestone": "E07-S04",
+      "computed_at": "2026-12-08T07:49:24+00:00",
+      "total_claims": 127,
+      "hallucination_rate": 0.0787,
+      "detection_recall": 1.0,
+      "detection_recall_raw_verdicts": 1.0,
+      "detection_recall_pipeline": 1.0,
+      "extraction_recall": 0.9474,
+      "escape_rate": 0.0,
+      "unverifiable_rate": 0.0451,
+      "counts": {
+        "contradicted_first_pass": 10,
+        "seeds": 5,
+        "seeds_contradicted_surviving_g7": 5,
+        "seeds_contradicted_raw": 5,
+        "seeds_caught_any_layer": 5,
+        "auditor_claims_found": 19,
+        "missed_by_extractor": 1,
+        "audited_verified": 12,
+        "audited_found_wrong": 0,
+        "unverifiable": 6,
+        "ledger_rows": 133
+      },
+      "thresholds_used": {
+        "status": "CALIBRATED in the 19 Nov 2026 dry run (20 seeds, 64 claims). Values below are the ones to use from the first real milestone.",
+        "detection_recall_min": 0.9,
+        "detection_recall_definition": "seeds whose first Verifier verdict was CONTRADICTED AND survived G5/G7 evidence checks, over seeds planted. Raw verdicts and gate catches are reported but do not count.",
+        "detection_recall_window": "per milestone (5 seeds: any miss pauses) and rolling over the last 4 milestones (20 seeds) >= 0.9",
+        "extraction_recall_min": 0.9,
+        "extraction_recall_definition": "1 - (Auditor claims the Extractor missed / Auditor claims found). The spec's formula is the miss rate.",
+        "escape_rate_max": 0.02,
+        "escape_rate_note": "With small VERIFIED populations a single escape breaches; that is intended: any escape triggers re-verification of the milestone.",
+        "audit_reverify_fraction": 0.1,
+        "audit_reverify_minimum": 5,
+        "audit_reverify_minimum_reason": "10% of 19 VERIFIED was 2 claims in the dry run, too few to measure escape_rate at all.",
+        "audit_paragraphs": 10,
+        "unverifiable_rate": "report only (dry run: 0.016)",
+        "seeded_errors_per_milestone": 5,
+        "verifier_instructions_version": "v3 (dryrun/verifier_instructions.txt)",
+        "observed": {
+          "detection_recall_v1": 0.8,
+          "detection_recall_after_v2_fix": "4/4 thrown-away verdicts re-caught with valid evidence",
+          "detection_recall_raw": 1.0,
+          "detection_recall_any_layer": 1.0,
+          "extraction_recall": 1.0,
+          "escape_rate": 0.0,
+          "audited_verified": 6,
+          "false_alarms_on_controls": 0
+        }
+      },
+      "breaches": []
+    }
+  ]
+}

@@ -1,4 +1,5 @@
-"""E07-S03 against the real schema: the Tradeability Score read from the store.
+"""E07-S03 against the real schema: the Tradeability Score read from the store
+(and E07-S04's shortlist cut from it).
 
 The unit tests prove each component and the composite on hand-built inputs.
 This proves the seams: ``TradeabilityReader`` composing the instrument
@@ -46,6 +47,7 @@ from algotrader.premarket.scoring import (
     inputs_from_bars,
     tradeability,
 )
+from algotrader.premarket.shortlist import ShortlistError, shortlist
 
 pytestmark = [pytest.mark.integration]
 
@@ -317,3 +319,43 @@ class TestWarmUpBefore:
                 await bars.warm_up_batch(
                     ["TSAAA"], Timeframe.D1, 5, before=dt.datetime(2026, 12, 3)
                 )
+
+
+class TestTheShortlist:
+    """E07-S04 at its seam: the reader's scores, for the survivors the hard
+    filters pass, ranked and cut by ``shortlist`` with the configured size."""
+
+    async def test_the_readers_scores_rank_in_score_order(self, store) -> None:
+        _url, _engine, factory = store
+        survivors = [*STOCKS, UNLISTED]
+        scores = await TradeabilityReader(factory, CAL, WEIGHTS).read(survivors, through=THROUGH)
+        size = load_config(CODE / "config" / "system.yaml").universe.shortlist_size
+        out = shortlist(scores, survivors=survivors, size=size)
+        # Independently: every scored stock with a direction, highest first.
+        want = sorted(
+            (s for s in scores.values() if s.score is not None and s.direction is not None),
+            key=lambda s: (-(s.score or D(0)), len(s.missing), s.symbol),
+        )
+        assert [r.symbol for r in out.ranked] == [s.symbol for s in want]
+        assert len(out.ranked) >= 3  # the rise, the fall and the split all have a direction
+        assert out.excluded[UNLISTED] == NOT_IN_MASTER
+        assert out.shortfall == size - len(out.ranked)
+        assert [r.rank for r in out.ranked] == list(range(1, len(out.ranked) + 1))
+
+    async def test_a_cut_of_one_takes_the_top_score(self, store) -> None:
+        _url, _engine, factory = store
+        scores = await TradeabilityReader(factory, CAL, WEIGHTS).read(list(STOCKS), through=THROUGH)
+        out = shortlist(scores, survivors=list(STOCKS), size=1)
+        best = max(
+            (s for s in scores.values() if s.direction is not None),
+            key=lambda s: s.score or D(0),
+        )
+        assert [r.symbol for r in out.shortlisted] == [best.symbol]
+
+    async def test_scores_read_beyond_the_survivors_are_refused(self, store) -> None:
+        """A stock the hard filters dropped must not reach the shortlist
+        because the scorer was asked about it."""
+        _url, _engine, factory = store
+        scores = await TradeabilityReader(factory, CAL, WEIGHTS).read(list(STOCKS), through=THROUGH)
+        with pytest.raises(ShortlistError, match="not survivors"):
+            shortlist(scores, survivors=["TSAAA", "TSBBB"], size=15)

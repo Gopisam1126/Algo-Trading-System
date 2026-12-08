@@ -1,0 +1,75 @@
+{
+  "generated_at": "2026-12-08T07:49:05+00:00",
+  "gates": {
+    "G1": "PASS",
+    "G2": "PASS",
+    "G3": "PASS",
+    "G4": "PASS",
+    "G5": "PASS",
+    "G6": "PASS",
+    "G7": "PASS"
+  },
+  "ledger_totals": {
+    "CONTRADICTED": 0,
+    "REMOVED": 18,
+    "UNVERIFIABLE": 6,
+    "UNVERIFIED": 0,
+    "VERIFIED": 109
+  },
+  "blocking_claims": [],
+  "unverifiable_for_signoff": [
+    {
+      "id": "C-0008",
+      "claim": "E07-S04 was delivered on 7 Dec 2026.",
+      "artifact": "Documents/MASTER_REFERENCE.md",
+      "line": 1532,
+      "why": "Sandbox has no git history or dated delivery record for E07-S04 (only code/test mentions), and no allowlisted source covers it."
+    },
+    {
+      "id": "C-0039",
+      "claim": "The shortlist section was added on 7 Dec 2026.",
+      "artifact": "Documents/INDIA_FEATURES_AND_CONFIG.md",
+      "line": 227,
+      "why": "The sandbox has no git history and documents are withheld, so when a shortlist section was added cannot be established from allowed tools."
+    },
+    {
+      "id": "C-0084",
+      "claim": "Re-ranking within the shortlist is done by the AI stage (E10), not the shortlist module.",
+      "artifact": "Code/src/algotrader/premarket/shortlist.py",
+      "line": 8,
+      "why": "shortlist.py ranks only by deterministic rank_key and algotrader/ai is an empty package (E10 only 'planned' in config.py), so no code assigns re-ranking to E10; the epic scope is documented only in withheld docs."
+    },
+    {
+      "id": "C-0100",
+      "claim": "Story E08's catalyst may refine the score so ties become rare.",
+      "artifact": "Code/src/algotrader/premarket/shortlist.py",
+      "line": 43,
+      "why": "Code confirms E08 is to supply a 0-1 catalyst reading weighted 10% (scoring.py:347-352, config.py:401), but E08 is unbuilt and nothing in code or config states or demonstrates that it makes ties rare."
+    },
+    {
+      "id": "C-0107",
+      "claim": "ShortlistError messages name symbols that come from outside (the instrument master, a constituent file) and reach a log.",
+      "artifact": "Code/src/algotrader/premarket/shortlist.py",
+      "line": 77,
+      "why": "ShortlistError does name symbols (stray-score message) but no module in src imports or logs it, so the outside origin (instrument master, constituent file) and reaching a log cannot be run."
+    },
+    {
+      "id": "C-0133",
+      "claim": "The pipeline stage that will pass universe.shortlist_size to shortlist() is story E11's.",
+      "artifact": "Code/src/algotrader/premarket/shortlist.py",
+      "line": 8,
+      "why": "No code or config calls shortlist() with shortlist_size and no sandbox file ties that call to E11; story ownership lives only in withheld documents."
+    }
+  ],
+  "gate_changes": [
+    "G-0002",
+    "G-0003",
+    "G-0004",
+    "G-0005",
+    "G-0006",
+    "G-0007",
+    "G-0008"
+  ],
+  "milestone_passes_gates": true,
+  "note": "Milestone also needs metrics in threshold and sign-off on UNVERIFIABLE."
+}

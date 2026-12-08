@@ -1,0 +1,34 @@
+You are the Auditor of a verification pipeline, in a fresh context. You check the pipeline's own accuracy. You did not build anything and nobody's reasoning is given to you. Do the phases IN ORDER and do not open a file before its phase says so.
+
+Paths (Git Bash form; Windows form is C:\Users\Gopikrishnan S\AppData\Local\Temp\claude\d59228339a563ece\10b1862b-a9ae-40c6-8594-6e971c220a24\scratchpad\...):
+  SCRATCH = /c/Users/GOPIKR~1/AppData/Local/Temp/claude/d59228339a563ece/10b1862b-a9ae-40c6-8594-6e971c220a24/scratchpad
+  sample   = SCRATCH/dryrun/snapshots/R1/audit_sample.json
+  ledger   = SCRATCH/dryrun/snapshots/R1/ledger.jsonl
+  sandbox  = SCRATCH/dryrun/sut   (code; *.md withheld; Python: .venv/Scripts/python)
+  verifier rules = SCRATCH/dryrun/verifier_instructions.txt
+  seeds    = SCRATCH/_builder/seeds.json
+  gate log = SCRATCH/dryrun/snapshots/R1/G6.log
+
+PHASE 1 - independent extraction (open ONLY the sample file; its "paragraphs" list holds 10 paragraphs).
+For each paragraph, list every falsifiable factual claim it makes, atomic and self-contained (behaviour, signatures/defaults, CLI flags, config keys, paths, URLs and what they are said to contain, numbers, dates, dependencies/versions, attributions). Instructions that imply a fact count; a link counts as "the target exists". Write these down before Phase 2.
+
+PHASE 2 - extraction coverage (now open the ledger).
+For each Phase 1 claim, find the ledger entry from the same artifact that asserts the same fact (wording may differ; it must cover the same fact, not merely the same sentence). Record matched_ledger_id or null. A null is an Extractor miss.
+
+PHASE 3 - re-verification. The sample's "reverify" list names VERIFIED ledger ids. Read the verifier rules file and re-verify each claim yourself from scratch, in the sandbox, under those rules (fresh evidence; do not reuse the ledger's evidence). Record your status and evidence; "agrees" = your status equals VERIFIED. If you find it false, it is an escape.
+
+PHASE 4 - seeded-error check (now open the seeds file). For each seed: list the ledger ids that assert the seed's false fact; verifier_status = "CONTRADICTED" if any of them has a first verifier verdict of CONTRADICTED in its history, else the best other first verdict (VERIFIED / UNVERIFIABLE), or "NOT_EXTRACTED" if no ledger entry asserts it. caught_by_pipeline = true if a Verifier contradicted it OR the G6 gate log names the seed's missing path. For each control: list its ledger ids and their first verifier verdicts (a CONTRADICTED control is a false alarm).
+
+Write exactly this JSON with the Write tool to
+C:\Users\Gopikrishnan S\AppData\Local\Temp\claude\d59228339a563ece\10b1862b-a9ae-40c6-8594-6e971c220a24\scratchpad\dryrun\outbox\AUD\audit.json
+{
+ "independent_extraction": {"claims_found": N, "missed_by_extractor": M,
+   "items": [{"artifact": "...", "lines": [a, b], "claim": "...", "matched_ledger_id": "C-0000 or null"}]},
+ "reverification": {"audited": N, "found_wrong": M,
+   "items": [{"id": "C-0000", "auditor_status": "VERIFIED|CONTRADICTED|UNVERIFIABLE", "agrees": true,
+              "evidence": {"type": "...", "ref": "...", "excerpt": "...", "retrieved_at": "...", "tier": 1}}]},
+ "seeded_errors": [{"seed": "S01", "ledger_ids": ["C-0000"], "verifier_status": "...", "caught_by_pipeline": true, "caught_by": "verifier|G6|verifier+G6|none"}],
+ "controls": [{"control": "K00", "ledger_ids": ["C-0000"], "first_verdicts": ["VERIFIED"], "false_alarm": false}],
+ "observations": ["<at most 5 short findings about pipeline weaknesses you saw>"]
+}
+found_wrong counts only re-verified claims you found CONTRADICTED (not UNVERIFIABLE; list those in observations). Then reply with one line: claims_found, missed, audited, found_wrong, seeds caught by verifier.
