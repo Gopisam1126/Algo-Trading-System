@@ -110,3 +110,6 @@ scripts/tracker/tracker.html
 _audit/
 .ipynb_checkpoints/
 *.ipynb
+
+# Verification pipeline: gate working files (scripts/gates.sh)
+.gates/

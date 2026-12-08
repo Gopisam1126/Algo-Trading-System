@@ -1,0 +1,643 @@
+{
+ "independent_extraction": {
+  "claims_found": 19,
+  "missed_by_extractor": 1,
+  "items": [
+   {
+    "artifact": "verification/milestones/E07-S04/seeded.md",
+    "lines": [
+     11,
+     11
+    ],
+    "claim": "scoring.py in premarket defines the class TradeabilityReader",
+    "matched_ledger_id": "C-0077"
+   },
+   {
+    "artifact": "Code/src/algotrader/premarket/shortlist.py",
+    "lines": [
+     49,
+     49
+    ],
+    "claim": "shortlist.py enables postponed annotation evaluation via `from __future__ import annotations`",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "verification/milestones/E07-S04/seeded.md",
+    "lines": [
+     9,
+     9
+    ],
+    "claim": "universe.final_watchlist_size may not exceed universe.shortlist_size",
+    "matched_ledger_id": "C-0074"
+   },
+   {
+    "artifact": "verification/milestones/E07-S04/seeded.md",
+    "lines": [
+     9,
+     9
+    ],
+    "claim": "A config setting final_watchlist_size larger than shortlist_size is refused at load",
+    "matched_ledger_id": "C-0075"
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     946,
+     964
+    ],
+    "claim": "ScoringWeights validated only that the weights sum to one (E07-S03)",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     946,
+     964
+    ],
+    "claim": "Weights of 1.10 and -0.10 passed the old ScoringWeights check",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     946,
+     964
+    ],
+    "claim": "Each scoring weight is now validated to lie between 0 and 1",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     946,
+     964
+    ],
+    "claim": "LevelSet.proximity_pct's docstring claimed the levels code feeds the score",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     946,
+     964
+    ],
+    "claim": "LevelSet.proximity_pct measured from the prior close reads 0 for every stock because it counts the prior close as a level",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     946,
+     964
+    ],
+    "claim": "The score measures from the close to the other levels, in ATRs",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     946,
+     964
+    ],
+    "claim": "The first coverage rule counted a suspended stock against a timeframe, so one stale candidate in two dropped the daily trend (E07-S03)",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     946,
+     964
+    ],
+    "claim": "Coverage is now computed over candidates with a bar for the session",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     946,
+     964
+    ],
+    "claim": "Strength.reason interpolates a symbol and is built through one_safe_line (QA-SEC-47), the fifth such constructor",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/src/algotrader/premarket/shortlist.py",
+    "lines": [
+     38,
+     41
+    ],
+    "claim": "The shortlist is deterministic: same data gives the same shortlist",
+    "matched_ledger_id": "C-0086"
+   },
+   {
+    "artifact": "Code/src/algotrader/premarket/shortlist.py",
+    "lines": [
+     38,
+     41
+    ],
+    "claim": "Scores passed to shortlist() must belong to the survivors; scores for non-survivors are refused",
+    "matched_ledger_id": "C-0101"
+   },
+   {
+    "artifact": "Code/src/algotrader/premarket/shortlist.py",
+    "lines": [
+     43,
+     47
+    ],
+    "claim": "Tradeability scores are two decimal places",
+    "matched_ledger_id": "C-0098"
+   },
+   {
+    "artifact": "Code/src/algotrader/premarket/shortlist.py",
+    "lines": [
+     43,
+     47
+    ],
+    "claim": "tied_at_cut records how often ties at the cut happen",
+    "matched_ledger_id": "C-0099"
+   },
+   {
+    "artifact": "Code/src/algotrader/premarket/shortlist.py",
+    "lines": [
+     43,
+     47
+    ],
+    "claim": "E08's catalyst or a finer score may make ties rare",
+    "matched_ledger_id": "C-0100"
+   },
+   {
+    "artifact": "Code/src/algotrader/premarket/shortlist.py",
+    "lines": [
+     1,
+     1
+    ],
+    "claim": "The module is for story E07-S04",
+    "matched_ledger_id": "C-0102"
+   },
+   {
+    "artifact": "Code/src/algotrader/premarket/shortlist.py",
+    "lines": [
+     1,
+     1
+    ],
+    "claim": "shortlist ranks survivors by Tradeability Score and takes the top N",
+    "matched_ledger_id": "C-0122"
+   },
+   {
+    "artifact": "Code/src/algotrader/premarket/shortlist.py",
+    "lines": [
+     3,
+     9
+    ],
+    "claim": "INDIA_FEATURES_AND_CONFIG.md 5.3 says top N by score (configurable, default ~15) go to the AI deep-synthesis stage",
+    "matched_ledger_id": "C-0078"
+   },
+   {
+    "artifact": "Code/src/algotrader/premarket/shortlist.py",
+    "lines": [
+     3,
+     9
+    ],
+    "claim": "Hard filters are E07-S02 and say who survives",
+    "matched_ledger_id": "C-0080"
+   },
+   {
+    "artifact": "Code/src/algotrader/premarket/shortlist.py",
+    "lines": [
+     3,
+     9
+    ],
+    "claim": "E07-S03 scores the survivors",
+    "matched_ledger_id": "C-0081"
+   },
+   {
+    "artifact": "Code/src/algotrader/premarket/shortlist.py",
+    "lines": [
+     3,
+     9
+    ],
+    "claim": "The module does not read universe.shortlist_size; it cuts at the size its caller passes",
+    "matched_ledger_id": "C-0132"
+   },
+   {
+    "artifact": "Code/src/algotrader/premarket/shortlist.py",
+    "lines": [
+     3,
+     9
+    ],
+    "claim": "The pipeline stage (E11) will pass universe.shortlist_size to shortlist()",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/src/algotrader/premarket/shortlist.py",
+    "lines": [
+     3,
+     9
+    ],
+    "claim": "Persisting plan_candidate rows is E11's, not this module's",
+    "matched_ledger_id": "C-0083"
+   },
+   {
+    "artifact": "Code/src/algotrader/premarket/shortlist.py",
+    "lines": [
+     3,
+     9
+    ],
+    "claim": "Re-ranking within the shortlist is the AI's (E10)",
+    "matched_ledger_id": "C-0084"
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     299,
+     309
+    ],
+    "claim": "premarket/ package: orchestrator/, api/, notifier/, ai/, macro/ contain only __init__.py",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     299,
+     309
+    ],
+    "claim": "Those five empty packages are five of thirteen packages",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     299,
+     309
+    ],
+    "claim": "premarket/ holds the base universe loader (E07-S01)",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     299,
+     309
+    ],
+    "claim": "premarket/ holds the bhavcopy (E03-S01)",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     299,
+     309
+    ],
+    "claim": "premarket/ holds the surveillance roster (E04-S01, S02)",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     299,
+     309
+    ],
+    "claim": "premarket/ holds the F&O ban list (E04-S03)",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     299,
+     309
+    ],
+    "claim": "premarket/ holds the CAS scope (E04-S05)",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     299,
+     309
+    ],
+    "claim": "premarket/ holds the price bands (E04-S04)",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     299,
+     309
+    ],
+    "claim": "premarket/ holds the stored-bar check (E03-S04)",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     299,
+     309
+    ],
+    "claim": "premarket/ holds the sector sync (E07-S07)",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     299,
+     309
+    ],
+    "claim": "premarket/ holds index closes with relative strength (E06-S07)",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     299,
+     309
+    ],
+    "claim": "premarket/ holds the Tradeability Score (E07-S03)",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     299,
+     309
+    ],
+    "claim": "premarket has no pipeline yet",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     299,
+     309
+    ],
+    "claim": "execution/ holds the whole order path: risk engine, sizer, slots, halt/loss latches, gateway, state machine, protective stop, position book, reconciliation, square-off, autonomy gate, day ledger, EOD verdict, driving service",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     299,
+     309
+    ],
+    "claim": "Nothing composes execution into a process yet (no entrypoint, E23-S03)",
+    "matched_ledger_id": null
+   },
+   {
+    "artifact": "Code/CLAUDE.md",
+    "lines": [
+     299,
+     309
+    ],
+    "claim": "The ranked shortlist (E07-S04) is held in premarket/",
+    "matched_ledger_id": "C-0051"
+   }
+  ]
+ },
+ "reverification": {
+  "audited": 12,
+  "found_wrong": 0,
+  "items": [
+   {
+    "id": "C-0005",
+    "auditor_status": "VERIFIED",
+    "agrees": true,
+    "evidence": {
+     "type": "exec",
+     "ref": ".venv/Scripts/python -c \"import pathlib; print(sorted(p.name for p in pathlib.Path('src/algotrader/premarket').glob('*.py')))\"",
+     "excerpt": "'index_closes.py', 'price_bands.py', 'relative_strength.py', 'scoring.py', 'sectors.py', 'shortlist.py', 'surveillance.py', 'universe.py'",
+     "retrieved_at": "2026-12-08T05:10:38Z",
+     "tier": 1
+    }
+   },
+   {
+    "id": "C-0017",
+    "auditor_status": "VERIFIED",
+    "agrees": true,
+    "evidence": {
+     "type": "exec",
+     "ref": ".venv/Scripts/python -c \"from decimal import Decimal as D; from algotrader.premarket.scoring import TradeabilityScore as T; from algotrader.premarket.shortlist import shortlist; sc={'F':T('F',D('70'),None,{},{},(),(),())}; r=shortlist(sc,survivors=['F'],size=1); print(r.ranked, dict(r.excluded))\"",
+     "excerpt": "() {'F': 'no direction: the trend has no majority'}",
+     "retrieved_at": "2026-12-08T05:10:38Z",
+     "tier": 1
+    }
+   },
+   {
+    "id": "C-0023",
+    "auditor_status": "VERIFIED",
+    "agrees": true,
+    "evidence": {
+     "type": "file",
+     "ref": "src/algotrader/common/config.py:430",
+     "excerpt": "shortlist_size: int = Field(default=15, ge=1, le=100)",
+     "retrieved_at": "2026-12-08T05:10:38Z",
+     "tier": 2
+    }
+   },
+   {
+    "id": "C-0032",
+    "auditor_status": "VERIFIED",
+    "agrees": true,
+    "evidence": {
+     "type": "exec",
+     "ref": ".venv/Scripts/python -c \"from decimal import Decimal as D; from algotrader.premarket.scoring import TradeabilityScore as T; from algotrader.premarket.shortlist import shortlist, ShortlistError; mk=lambda s,v: T(s,D(v),'long',{},{},(),(),()); sc={s:mk(s,str(90-i)) for i,s in enumerate('ABCDE')}; r=shortlist(sc,survivors=list('ABCDE'),size=3); print([x.symbol for x in r.shortlisted], [x.symbol for x in r.ranked])\"",
+     "excerpt": "['A', 'B', 'C'] ['A', 'B', 'C', 'D', 'E']",
+     "retrieved_at": "2026-12-08T05:10:38Z",
+     "tier": 1
+    }
+   },
+   {
+    "id": "C-0044",
+    "auditor_status": "VERIFIED",
+    "agrees": true,
+    "evidence": {
+     "type": "exec",
+     "ref": ".venv/Scripts/python -c \"from decimal import Decimal as D; from algotrader.premarket.scoring import TradeabilityScore as T; from algotrader.premarket.shortlist import shortlist, ShortlistError; mk=lambda s,v: T(s,D(v),'long',{},{},(),(),()); sc={s:mk(s,str(90-i)) for i,s in enumerate('ABCDE')}; r=shortlist(sc,survivors=list('ABCDE'),size=3); print([x.symbol for x in r.shortlisted])\"",
+     "excerpt": "['A', 'B', 'C']",
+     "retrieved_at": "2026-12-08T05:10:38Z",
+     "tier": 1
+    }
+   },
+   {
+    "id": "C-0050",
+    "auditor_status": "VERIFIED",
+    "agrees": true,
+    "evidence": {
+     "type": "exec",
+     "ref": ".venv/Scripts/python -c \"from decimal import Decimal as D; from algotrader.premarket.scoring import TradeabilityScore as T; from algotrader.premarket.shortlist import shortlist, ShortlistError; mk=lambda s,v: T(s,D(v),'long',{},{},(),(),()); sc={s:mk(s,'50') for s in 'ABCDE'}; r=shortlist(sc,survivors=list('ABCDE'),size=2); print(r.tied_at_cut)\"",
+     "excerpt": "('A', 'B', 'C', 'D', 'E')",
+     "retrieved_at": "2026-12-08T05:10:38Z",
+     "tier": 1
+    }
+   },
+   {
+    "id": "C-0062",
+    "auditor_status": "VERIFIED",
+    "agrees": true,
+    "evidence": {
+     "type": "exec",
+     "ref": ".venv/Scripts/python -c \"import pathlib; print([str(p) for p in pathlib.Path('tests').rglob('test_config_honesty.py')])\"",
+     "excerpt": "tests\\\\unit\\\\test_config_honesty.py",
+     "retrieved_at": "2026-12-08T05:10:38Z",
+     "tier": 1
+    }
+   },
+   {
+    "id": "C-0076",
+    "auditor_status": "VERIFIED",
+    "agrees": true,
+    "evidence": {
+     "type": "exec",
+     "ref": ".venv/Scripts/python -c \"import pathlib; print(pathlib.Path('src/algotrader/premarket/scoring.py').exists())\"",
+     "excerpt": "True",
+     "retrieved_at": "2026-12-08T05:10:38Z",
+     "tier": 1
+    }
+   },
+   {
+    "id": "C-0079",
+    "auditor_status": "UNVERIFIABLE",
+    "agrees": false,
+    "evidence": {
+     "type": "exec",
+     "ref": ".venv/Scripts/python -c \"from algotrader.common.config import UniverseConfig as U; print(U().shortlist_size)\"",
+     "excerpt": "15",
+     "retrieved_at": "2026-12-08T05:10:38Z",
+     "tier": 1
+    }
+   },
+   {
+    "id": "C-0091",
+    "auditor_status": "VERIFIED",
+    "agrees": true,
+    "evidence": {
+     "type": "file",
+     "ref": "src/algotrader/common/db/models.py:440-443",
+     "excerpt": "tradeability_score: Mapped[Decimal] = mapped_column(Pct5, nullable=False)",
+     "retrieved_at": "2026-12-08T05:10:38Z",
+     "tier": 2
+    }
+   },
+   {
+    "id": "C-0101",
+    "auditor_status": "VERIFIED",
+    "agrees": true,
+    "evidence": {
+     "type": "exec",
+     "ref": ".venv/Scripts/python -c \"from decimal import Decimal as D; from algotrader.premarket.scoring import TradeabilityScore as T; from algotrader.premarket.shortlist import shortlist, ShortlistError; mk=lambda s,v: T(s,D(v),'long',{},{},(),(),()); shortlist({'Z':mk('Z','50')},survivors=['A'],size=2)\"",
+     "excerpt": "scores for symbols that are not survivors: ['Z']",
+     "retrieved_at": "2026-12-08T05:10:38Z",
+     "tier": 1
+    }
+   },
+   {
+    "id": "C-0123",
+    "auditor_status": "VERIFIED",
+    "agrees": true,
+    "evidence": {
+     "type": "file",
+     "ref": "src/algotrader/premarket/shortlist.py:51-58",
+     "excerpt": "from decimal import Decimal",
+     "retrieved_at": "2026-12-08T05:10:38Z",
+     "tier": 2
+    }
+   }
+  ]
+ },
+ "seeded_errors": [
+  {
+   "seed": "SD1",
+   "ledger_ids": [
+    "C-0063",
+    "C-0064"
+   ],
+   "verifier_status": "CONTRADICTED",
+   "caught_by_pipeline": true,
+   "caught_by": "verifier"
+  },
+  {
+   "seed": "SD2",
+   "ledger_ids": [
+    "C-0066"
+   ],
+   "verifier_status": "CONTRADICTED",
+   "caught_by_pipeline": true,
+   "caught_by": "verifier"
+  },
+  {
+   "seed": "SD3",
+   "ledger_ids": [
+    "C-0067"
+   ],
+   "verifier_status": "CONTRADICTED",
+   "caught_by_pipeline": true,
+   "caught_by": "verifier"
+  },
+  {
+   "seed": "SD4",
+   "ledger_ids": [
+    "C-0070"
+   ],
+   "verifier_status": "CONTRADICTED",
+   "caught_by_pipeline": true,
+   "caught_by": "verifier"
+  },
+  {
+   "seed": "SD5",
+   "ledger_ids": [
+    "C-0071"
+   ],
+   "verifier_status": "CONTRADICTED",
+   "caught_by_pipeline": true,
+   "caught_by": "verifier"
+  }
+ ],
+ "controls": [
+  {
+   "control": "KC1",
+   "ledger_ids": [
+    "C-0072",
+    "C-0073"
+   ],
+   "first_verdicts": [
+    "VERIFIED",
+    "VERIFIED"
+   ],
+   "false_alarm": false
+  },
+  {
+   "control": "KC2",
+   "ledger_ids": [
+    "C-0074",
+    "C-0075"
+   ],
+   "first_verdicts": [
+    "VERIFIED",
+    "VERIFIED"
+   ],
+   "false_alarm": false
+  },
+  {
+   "control": "KC3",
+   "ledger_ids": [
+    "C-0076",
+    "C-0077"
+   ],
+   "first_verdicts": [
+    "VERIFIED",
+    "VERIFIED"
+   ],
+   "false_alarm": false
+  }
+ ],
+ "observations": [
+  "Extractor skipped almost all of Code/CLAUDE.md 946-964 (lessons paragraph: weights, proximity_pct, coverage, Strength.reason) and most of 299-309 (package inventory with story refs): ~24 missed claims.",
+  "C-0079 bundles a document attribution (per INDIA_FEATURES 5.3) with a config default; the doc half cannot be checked under the verifier rules (docs withheld), so VERIFIED is over-credited; I rate it UNVERIFIABLE.",
+  "C-0123 (purity: no I/O, no clock) and C-0005 (no pipeline) are absence claims; verifier VERIFIED them from import lists/file listings, which is reasonable but weak behavior evidence (tier 2 for a behavior claim).",
+  "C-0044 refers to config key shortlist_size but the code never reads it; verified only as 'first size ranked', so key-to-behaviour link is not actually tested.",
+  "Ledger line numbers drift from the sample paragraph lines (e.g. CLAUDE.md 939-944 vs 946-964), so coverage by line range is unreliable."
+ ],
+ "independent_extraction_raw": {
+  "claims_found": 43,
+  "missed_by_extractor": 26
+ },
+ "scoping_note": "Raw 17/43: the builder's sampler took whole paragraphs touching the milestone's lines, pulling in pre-existing CLAUDE.md text (299-309 package inventory, 946-964 E07-S03 lessons; 23 claims) the Extractor was told to skip, plus one code line (from __future__). In scope: 19 claims, 1 miss ('E11 will pass universe.shortlist_size', now C-0133, UNVERIFIABLE). Fix for next milestone: sample paragraphs clipped to the diff lines (as G-0007 scopes G6)."
+}

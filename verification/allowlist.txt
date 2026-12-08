@@ -1,0 +1,30 @@
+# Fetch allowlist for Verifiers and the Gatekeeper: official docs, standards bodies,
+# original publishers. One entry per line: host, or host/path-prefix.
+docs.python.org
+peps.python.org
+devguide.python.org
+www.python.org
+python.org
+pypi.org
+packaging.python.org
+pip.pypa.io
+setuptools.pypa.io
+docs.pytest.org
+docs.astral.sh
+mypy.readthedocs.io
+speleotrove.com
+github.com/python/
+github.com/pypa/
+github.com/pytest-dev/
+github.com/astral-sh/
+# Added 7 Dec 2026 for this repository (G-0004): the libraries it uses, and the
+# exchange and index provider as the original publishers of market facts.
+docs.pydantic.dev
+docs.sqlalchemy.org
+hypothesis.readthedocs.io
+www.postgresql.org
+docs.timescale.com
+www.nseindia.com
+nsearchives.nseindia.com
+niftyindices.com
+www.niftyindices.com
