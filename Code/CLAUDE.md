@@ -301,8 +301,8 @@ Built and tested as components (counts: the latest CI run; it must say
 loader (E07-S01), the bhavcopy (E03-S01), the surveillance roster (E04-S01, S02) and
 the F&O ban list (E04-S03), the CAS scope (E04-S05), the price bands
 (E04-S04), the stored-bar check (E03-S04), the sector sync (E07-S07), the
-index closes with relative strength (E06-S07) and the Tradeability Score
-(E07-S03), and no pipeline yet. `execution/` holds the
+index closes with relative strength (E06-S07), the Tradeability Score
+(E07-S03) and the ranked shortlist (E07-S04), and no pipeline yet. `execution/` holds the
 whole order path: risk engine, sizer, slots, halt and loss latches, gateway and
 state machine, protective stop, position book, reconciliation, square-off,
 autonomy gate, day ledger, end-of-day verdict and the service that drives them. **Nothing composes
@@ -934,6 +934,14 @@ Recorded because each was believed, written down, and wrong.
   and the weights
   renormalised; one a candidate lacks scores 0 and is named in `missing`.
   `BarRepository.warm_up_batch(..., before=)` bounds a read by time.
+
+- **E07-S04 the shortlist** — `premarket/shortlist.py`:
+  `shortlist(scores, survivors=, size=)` ranks every survivor with a score and
+  a direction by score, then fewer `missing`, then symbol (a total order:
+  never the input's), takes the first `size` (the rest in `below_cut`), names the
+  unrankable ones (no score, no direction) in `excluded` and records a cut through equal scores in `tied_at_cut`. A score for a
+  symbol that is not a survivor is refused. `universe.shortlist_size` stays
+  RESERVED in `tests/unit/test_config_honesty.py` until E11's stage passes it.
 
 - **"A weight that sums to one is a weight."** `ScoringWeights` checked only
   the sum, so 1.10 and -0.10 passed: a component's reward turned into a

@@ -224,6 +224,8 @@ Each surviving stock receives a **0–100 Tradeability Score**, computed determi
 
 **Then:** the top N by score (configurable, default ~15) are passed to the AI deep-synthesis stage, which produces per-stock playbooks and may re-order or veto based on qualitative reasoning that the numeric score can't capture (e.g., "this technical setup is textbook, but the news flow contradicts it — skip"). **The AI can veto or demote, and can rank within the shortlist — but the hard filters and the numeric score decide who gets *considered*.** This keeps the expensive, non-deterministic layer applied to a small, pre-qualified set.
 
+**The shortlist, as built (E07-S04, 7 Dec 2026):** `premarket/shortlist.py`. Every survivor with a score and a direction is ranked by score, highest first; equal scores go to the candidate with fewer missing components (the one the system read more fully), then to the symbol in code-point order, so the order never depends on the order the scores arrived in. The first `shortlist_size` (default 15) are the shortlist. A survivor with no score or no direction is not ranked and is named with its reason; one with a missing component is ranked, since its score already counts that component as 0 - refusing it would permanently exclude every stock in a sector NSE publishes no index for. When the cut falls between equal scores, every tied symbol is recorded.
+
 ---
 
 ## 6. Feature Catalogue
