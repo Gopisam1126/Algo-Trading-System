@@ -570,8 +570,12 @@ class TestTheComposite:
         assert payload["score"] == "87.22" and payload["direction"] == "LONG"
         assert payload["dropped"] == ["catalyst_news"] and payload["timeframes"] == ["1d"]
         trend = payload["components"]["trend_alignment"]
-        assert trend == {"value": "1.0000", "weight": "0.277778", "why": "1d up"}
+        assert trend == {"value": "1.0000", "weight": "0.277778", "points": "27.78", "why": "1d up"}
         assert payload["components"]["catalyst_news"]["weight"] is None
+        # E07-S05: the parts add up to the score; a dropped component has none.
+        assert payload["components"]["catalyst_news"]["points"] is None
+        parts = [c["points"] for c in payload["components"].values() if c["points"] is not None]
+        assert sum(map(D, parts)) == D(payload["score"])
 
 
 class TestTheScoreIsReadOnly:

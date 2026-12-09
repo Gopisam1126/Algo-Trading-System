@@ -24,7 +24,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from algotrader.common.calendar import IST, MarketCalendar, load_holidays_with_status
@@ -32,22 +32,26 @@ from algotrader.common.config import load_config
 from algotrader.common.db import engine as db_engine
 from algotrader.common.db.corporate_actions import CorporateActionRepository
 from algotrader.common.db.index_closes import IndexCloseRepository
+from algotrader.common.db.models import DailyPlan, Instrument, PlanCandidate
 from algotrader.common.db.repositories import BarRepository, InstrumentRepository
 from algotrader.common.enums import Direction, Timeframe
 from algotrader.common.models.market import Bar
 from algotrader.common.weekly import StoreGapError
+from algotrader.premarket.explain import Standing, compare, describe, explain, standings
 from algotrader.premarket.relative_strength import (
     NOT_IN_MASTER,
     RelativeStrengthReader,
     window_bounds,
 )
 from algotrader.premarket.scoring import (
+    Breakdown,
+    BreakdownError,
     Component,
     TradeabilityReader,
     inputs_from_bars,
     tradeability,
 )
-from algotrader.premarket.shortlist import ShortlistError, shortlist
+from algotrader.premarket.shortlist import Shortlist, ShortlistError, shortlist
 
 pytestmark = [pytest.mark.integration]
 
@@ -60,6 +64,11 @@ THROUGH = dt.date(2026, 12, 2)
 AFTER = dt.date(2026, 12, 3)  # a bar the reader must not see
 SESSIONS = CAL.trading_days_between(dt.date(2026, 8, 3), THROUGH)
 RS_START, RS_END = window_bounds(CAL, THROUGH)
+#: E07-S05: the session before, scored for the day-over-day comparison.
+PREV = CAL.previous_trading_day(THROUGH)
+PREV_START, PREV_END = window_bounds(CAL, PREV)
+#: The plans this file stores carry this config hash, and only they are removed.
+PLAN_TAG = "e07-s05-test"
 SPLIT_EX = dt.date(2026, 11, 2)
 #: symbol -> (sector, a price path: day index -> close before any split)
 STOCKS: dict[str, tuple[str, Any]] = {
@@ -106,6 +115,13 @@ def _row(sid: int, day: dt.date, close: Decimal, volume: int) -> dict[str, Any]:
 def _wipe(url: str) -> None:
     names = [*STOCKS]
     with psycopg.connect(_owner(url), autocommit=True) as conn:
+        # A stored plan's candidates point at the instruments: they go first.
+        conn.execute("DELETE FROM daily_plan WHERE config_hash = %s", (PLAN_TAG,))
+        conn.execute(
+            "DELETE FROM plan_candidate WHERE symbol_id IN "
+            "(SELECT id FROM instruments WHERE tradingsymbol = ANY(%s))",
+            (names,),
+        )
         for table in ("ohlcv", "corporate_action"):
             conn.execute(
                 f"DELETE FROM {table} WHERE symbol_id IN "
@@ -113,7 +129,10 @@ def _wipe(url: str) -> None:
                 (names,),
             )
         conn.execute("DELETE FROM instruments WHERE tradingsymbol = ANY(%s)", (names,))
-        conn.execute("DELETE FROM index_close WHERE trade_date = ANY(%s)", ([RS_START, RS_END],))
+        conn.execute(
+            "DELETE FROM index_close WHERE trade_date = ANY(%s)",
+            ([RS_START, RS_END, PREV_START, PREV_END],),
+        )
 
 
 async def _seed(factory: async_sessionmaker[Any]) -> None:
@@ -359,3 +378,135 @@ class TestTheShortlist:
         scores = await TradeabilityReader(factory, CAL, WEIGHTS).read(list(STOCKS), through=THROUGH)
         with pytest.raises(ShortlistError, match="not survivors"):
             shortlist(scores, survivors=["TSAAA", "TSBBB"], size=15)
+
+
+async def _seed_previous_window(factory: async_sessionmaker[Any]) -> None:
+    """The index closes the session before needs for its own 20-session
+    window (``_wipe`` removes them)."""
+    async with db_engine.unit_of_work(factory) as session:
+        await IndexCloseRepository(session).upsert(
+            [
+                {
+                    "index_name": name,
+                    "trade_date": day,
+                    "open": None,
+                    "high": None,
+                    "low": None,
+                    "close": D(close),
+                }
+                for name, ends in INDICES.items()
+                for day, close in zip((PREV_START, PREV_END), ends, strict=True)
+            ]
+        )
+
+
+async def _store_plan(
+    factory: async_sessionmaker[Any], trade_date: dt.date, day: Shortlist
+) -> None:
+    """What E11-S08 will do: the plan, and each ranked candidate with its
+    ``breakdown()`` in ``plan_candidate.score_breakdown`` - through the ORM."""
+    async with db_engine.unit_of_work(factory) as session:
+        instruments = InstrumentRepository(session)
+        await instruments.refresh_cache()
+        plan = DailyPlan(
+            trade_date=trade_date,
+            generated_at=dt.datetime.combine(trade_date, dt.time(8, 45), tzinfo=IST),
+            config_hash=PLAN_TAG,
+            market_thesis={},
+            macro_snapshot={},
+        )
+        session.add(plan)
+        await session.flush()
+        for r in day.ranked:
+            session.add(
+                PlanCandidate(
+                    plan_id=plan.id,
+                    symbol_id=await instruments.symbol_id(r.symbol),
+                    rank=r.rank,
+                    tradeability_score=r.score.score,
+                    score_breakdown=r.score.breakdown(),
+                    direction_bias=r.score.direction,
+                    status="ACTIVE",
+                )
+            )
+
+
+async def _stored(factory: async_sessionmaker[Any], trade_date: dt.date) -> list[tuple[Any, ...]]:
+    async with db_engine.read_only(factory) as session:
+        result = await session.execute(
+            select(Instrument.tradingsymbol, PlanCandidate.rank, PlanCandidate.score_breakdown)
+            .join(Instrument, Instrument.id == PlanCandidate.symbol_id)
+            .join(DailyPlan, DailyPlan.id == PlanCandidate.plan_id)
+            .where(DailyPlan.trade_date == trade_date, DailyPlan.config_hash == PLAN_TAG)
+            .order_by(PlanCandidate.rank)
+        )
+        return [tuple(row) for row in result.all()]
+
+
+class TestTheExplanation:
+    """E07-S05 at its seams: the record written into the real JSONB column
+    and read back is the record made this morning; a day's ranks read back
+    from the store explain against the next day's live ones."""
+
+    async def test_the_stored_record_is_the_record(self, store) -> None:
+        _url, _engine, factory = store
+        scores = await TradeabilityReader(factory, CAL, WEIGHTS).read(list(STOCKS), through=THROUGH)
+        day = shortlist(scores, survivors=list(STOCKS), size=15)
+        await _store_plan(factory, AFTER, day)
+        rows = await _stored(factory, AFTER)
+        assert [(s, r) for s, r, _ in rows] == [(r.symbol, r.rank) for r in day.ranked]
+        for symbol, _rank, stored in rows:
+            written = scores[symbol].breakdown()
+            # The hazard is real: JSONB hands the keys back in its own order.
+            assert list(stored) != list(written)
+            assert list(stored["components"]) != [c.value for c in Component]
+            record = Breakdown.parse(stored)
+            assert record == Breakdown.of(scores[symbol])
+            assert record.to_json() == written  # string for string
+            assert explain(symbol, record) == explain(symbol, Breakdown.of(scores[symbol]))
+            parts = [p.points for p in record.parts.values() if p.points is not None]
+            assert sum(parts, D(0)) == record.score == scores[symbol].score
+
+    async def test_yesterdays_stored_ranks_explain_against_todays(self, store) -> None:
+        _url, _engine, factory = store
+        await _seed_previous_window(factory)
+        reader = TradeabilityReader(factory, CAL, WEIGHTS)
+        yesterday = shortlist(
+            await reader.read(list(STOCKS), through=PREV), survivors=list(STOCKS), size=15
+        )
+        await _store_plan(factory, THROUGH, yesterday)
+        before = {
+            symbol: Standing(rank, Breakdown.parse(stored))
+            for symbol, rank, stored in await _stored(factory, THROUGH)
+        }
+        today = shortlist(
+            await reader.read(list(STOCKS), through=THROUGH), survivors=list(STOCKS), size=15
+        )
+        change = compare(before, standings(today.ranked), excluded=today.excluded)
+        assert change.moves and not change.composition_changed
+        for m in change.moves:
+            assert m.score_change == sum((p.delta for p in m.parts), D(0)), m.symbol
+            assert m.rank_change == len(m.overtaken_by) + len(m.new_above) - len(m.passed) - len(
+                m.gone_above
+            ), m.symbol
+        # THROUGH's volume spike (seeded) moves the volume part, read from the store.
+        moved = {p.component for m in change.moves for p in m.movers}
+        assert Component.VOLUME_EXPANSION in moved
+        lines = describe(change)
+        assert len(lines) == len(change.moves) + len(change.entered) + len(change.left)
+        assert all("\n" not in line for line in lines)
+
+    async def test_an_altered_row_is_refused(self, store) -> None:
+        url, _engine, factory = store
+        scores = await TradeabilityReader(factory, CAL, WEIGHTS).read(list(STOCKS), through=THROUGH)
+        await _store_plan(factory, AFTER, shortlist(scores, survivors=list(STOCKS), size=15))
+        with psycopg.connect(_owner(url), autocommit=True) as conn:
+            conn.execute(
+                "UPDATE plan_candidate SET score_breakdown = "
+                "jsonb_set(score_breakdown, '{score}', '\"99.99\"') "
+                "WHERE plan_id = (SELECT id FROM daily_plan WHERE config_hash = %s) AND rank = 1",
+                (PLAN_TAG,),
+            )
+        (_symbol, _rank, stored), *_ = await _stored(factory, AFTER)
+        with pytest.raises(BreakdownError, match=r"not the score 99\.99"):
+            Breakdown.parse(stored)
