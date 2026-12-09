@@ -724,13 +724,14 @@ From the tracker on 9 Dec 2026 (after the 23 Nov story review, E03-S01 -
 which raised E04-S09 - E04-S01, which raised E04-S10, E04-S02, which raised
 E04-S11, E04-S03, E04-S05, E04-S04, which raised E14-S14, E03-S04, E07-S07,
 which raised E01-S11, E03-S05, E06-S02, which raised E12-S14, E06-S07,
-E07-S03, E07-S04 and E07-S05), each open story classified by what it needs:
+E07-S03, E07-S04, E07-S05 and E11-S01, which raised E11-S09), each open story
+classified by what it needs:
 
 | | Stories | Est. days |
 |---|---|---|
-| Done (QA-Success or Closed) | 95 of 223 | - |
+| Done (QA-Success or Closed) | 96 of 224 | - |
 | Removed (E21-S01, cancelled - the broker applies the generic algo ID) | 1 | - |
-| Can be **completed now**, with nothing from the owner | 78 | ~104 |
+| Can be **completed now**, with nothing from the owner | 78 | ~103 |
 | Can be **built now**; one real-world check needs an owner item | 29 | ~43 |
 | **Needs an owner item to start** (12 of them wait only on decisions about news sources) | 20 | ~26 |
 
