@@ -1308,11 +1308,11 @@ A/B a cheaper tier for in-session review and compare decision quality.
 > 25 minutes until the open.
 
 **Tasks**
-- [ ] Stage abstraction with per-stage deadline
-- [ ] Checkpoint each stage output keyed by (date, stage)
-- [ ] Resume from the last completed stage
-- [ ] Overall deadline: hard stop at 09:12
-- [ ] Alert on stage overrun
+- [x] Stage abstraction with per-stage deadline (`premarket/pipeline.py` `StageSpec`)
+- [x] Checkpoint each stage output keyed by (date, stage) (`premarket_checkpoint`)
+- [x] Resume from the last completed stage (reused while its inputs' digest matches)
+- [x] Overall deadline: hard stop at 09:12 (absolute; no deadline after it)
+- [x] Alert on stage overrun (an `AlertSink`; Telegram is E19's)
 
 **Acceptance**
 - 🔴 Killing the job mid-pipeline and restarting resumes correctly

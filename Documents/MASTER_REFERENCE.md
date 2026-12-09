@@ -147,7 +147,7 @@ refuses every entry at L0-L3 until the approval flow (E16-S03) and the envelope
 | `strategy/` | Components | the DSL, 27 primitives and their evaluators, the tri-state runtime, the approval-gated registry |
 | `signals/` | Components | the strategy loop and bar source (E13-S01); its LIVE/PAPER routes end at a port |
 | `execution/` | Components, composed in one service object | the 14-check risk engine, sizer, slots, halt latches and loss latch, order gateway and state machine, protective stops, position book, reconciliation, exit timer (time and target exits), autonomy gate, day ledger, end-of-day verdict and statistics, execution service |
-| `premarket/` | Components | the base universe (E07-S01): a Nifty 50/100/200/500 constituent file, the F&O stock universe or a custom list, resolved against the instrument master; the NSE bhavcopy as daily bars, archived and back-filled (E03-S01); the ASM, GSM and T2T flags per trade date from the last surveillance roster NSE wrote before that day (E04-S01, E04-S02); the F&O ban flag per trade date, for every active instrument, from NSE's ban list for that day (E04-S03); the CAS flag per trade date from the closing-auction column of the last security master NSE wrote before that day (E04-S05); the price band per trade date - a band, or NSE's "No Band" - from the last price-band list NSE wrote before that day (E04-S04); the stored daily bars checked after every sync against the calendar, the archived bhavcopy and NSE's band (E03-S04); each Nifty 500 constituent's sector - NSE's own, one of 22 - written into the instrument master, whose morning sync no longer erases it (E07-S07); NSE's index values per session from its all-indices file, and relative strength - a stock against its sector's NSE index and the sector against the Nifty 50 over 20 sessions, each ranked, scored 0-1, unknown named rather than guessed (E06-S07); the Tradeability Score - six components weighted by `universe.scoring_weights`, 0-100, with a breakdown per component, an input nobody has dropped and renormalised, one a candidate lacks scored 0 and named (E07-S03); the ranked shortlist - survivors by score, ties to fewer missing components then the symbol, the top `size` taken, a survivor with no score or no direction named and not ranked (E07-S04); the score's explanation - each component's points adding up to the score exactly, the stored breakdown read back and refused unless consistent, a score in words, and a day's ranks explained against the day before's (E07-S05); no pipeline yet |
+| `premarket/` | Components | the base universe (E07-S01): a Nifty 50/100/200/500 constituent file, the F&O stock universe or a custom list, resolved against the instrument master; the NSE bhavcopy as daily bars, archived and back-filled (E03-S01); the ASM, GSM and T2T flags per trade date from the last surveillance roster NSE wrote before that day (E04-S01, E04-S02); the F&O ban flag per trade date, for every active instrument, from NSE's ban list for that day (E04-S03); the CAS flag per trade date from the closing-auction column of the last security master NSE wrote before that day (E04-S05); the price band per trade date - a band, or NSE's "No Band" - from the last price-band list NSE wrote before that day (E04-S04); the stored daily bars checked after every sync against the calendar, the archived bhavcopy and NSE's band (E03-S04); each Nifty 500 constituent's sector - NSE's own, one of 22 - written into the instrument master, whose morning sync no longer erases it (E07-S07); NSE's index values per session from its all-indices file, and relative strength - a stock against its sector's NSE index and the sector against the Nifty 50 over 20 sessions, each ranked, scored 0-1, unknown named rather than guessed (E06-S07); the Tradeability Score - six components weighted by `universe.scoring_weights`, 0-100, with a breakdown per component, an input nobody has dropped and renormalised, one a candidate lacks scored 0 and named (E07-S03); the ranked shortlist - survivors by score, ties to fewer missing components then the symbol, the top `size` taken, a survivor with no score or no direction named and not ranked (E07-S04); the score's explanation - each component's points adding up to the score exactly, the stored breakdown read back and refused unless consistent, a score in words, and a day's ranks explained against the day before's (E07-S05); the pipeline's frame - stages with absolute deadlines, each output checkpointed and reused on a restart only while its inputs are unchanged, a required stage that fails stopping the day, one run per day, every unfinished stage named (E11-S01) - with no stage plugged into it yet |
 | `ai/` `macro/` `orchestrator/` `api/` `notifier/` | **Empty** | `__init__.py` only |
 
 "Components" means built and tested on their own and against each other in
@@ -745,6 +745,8 @@ Algo-Trading-System/
 | `instrument_daily_status` | **Daily hazard flags** | T2T, ASM, GSM, F&O ban, CAS, circuit bands - each NULL (unknown, refused) until its own source reports, and each source writes only its columns (E04-S01); ASM, GSM and T2T from NSE's surveillance roster (E04-S01, E04-S02); the F&O ban from NSE's ban list, for every active instrument (E04-S03); CAS from NSE's security master (`ElgbltyClsgAuctnSsn`), for each active instrument it lists - one it does not list stays unknown (E04-S05); the price band from NSE's price-band list, `has_circuit_band` false for its "No Band" (E04-S04) |
 | `daily_plan` | Pre-market output | Market thesis, macro snapshot, token usage |
 | `plan_candidate` | Ranked candidates | Score breakdown, AI rationale, playbook, gap status |
+| `premarket_run` | **A pre-market day's run** | RUNNING, then COMPLETE or DEGRADED with each unfinished stage named; still RUNNING after the hard stop reads as a run that died (E11-S01) |
+| `premarket_checkpoint` | **Each stage's output** | Keyed by (trade date, stage); the output (JSONB) exactly when COMPLETED, with the digest of its inputs; attempts and why not (E11-S01) |
 | `decision_log` | **Immutable audit** | Hypertable, hash-chained, INSERT-only role |
 | `orders` | Order lifecycle | `client_order_id` unique — the idempotency key |
 | `positions` | Open/closed positions | `stop_price` NOT NULL, per-stock `squareoff_deadline` |
@@ -1560,6 +1562,23 @@ the score's make-up (the weights, a component dropped for everyone, the
 trend's timeframes) moves every score at once and is reported once for the
 day; the weekly trend arrives in late December 2026. The plan view (E17-S06)
 and the briefing (E19-S02) will call it; nothing does yet.
+
+E11-S01 (9 Dec 2026) is the frame the morning runs in:
+`premarket/pipeline.py`'s `PremarketPipeline` runs a list of stages for a trade
+date, each with an absolute IST deadline (none after the 09:12 hard stop), and
+checkpoints every output in `premarket_checkpoint` the moment it completes.
+Killed and restarted, it reuses a completed stage only while the digest of its
+inputs - the configuration's fingerprint and every earlier stage's stored
+output - is unchanged, and runs the rest; it never starts a stage whose
+deadline has passed, because the deadlines are the day's, not the attempt's. A
+stage still running at its deadline is cancelled (one that will not stop is
+abandoned, and nothing it returns is used); a required stage that does not
+complete stops the day, an optional one is passed over; the day ends COMPLETE
+or DEGRADED with each unfinished stage named, and alerts go through a sink the
+notifier (E19) will fill. One run holds a day at a time (a Postgres session
+advisory lock that dies with its process). No stage is plugged in yet: the
+data sync, universe, analysis, scoring, news, AI, gap and publish stages are
+E11-S02..S09.
 
 ### 21.3 Build sequence
 

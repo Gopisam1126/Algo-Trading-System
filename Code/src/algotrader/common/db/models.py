@@ -84,6 +84,16 @@ from algotrader.common.enums import (
 #: honest is that nothing reads it without parsing it into a model first.
 JsonDict = dict[str, Any]
 
+#: The type of every JSONB column: a Python ``None`` is SQL NULL. SQLAlchemy's
+#: JSONB otherwise stores ``None`` as the JSON value ``null``, which IS NOT NULL to
+#: the database: a checkpoint with no output broke the table's own "output
+#: exactly when COMPLETED" constraint, a ``WHERE ... IS NULL`` query (outcomes
+#: not yet evaluated) would miss such a row, and a NOT NULL column would accept
+#: ``None`` silently - ``score_breakdown=None`` stored as 'null' - instead of
+#: refusing it (E11-S01). ``tests/unit/test_models_json_nulls.py`` holds every
+#: JSONB column to it.
+JsonValue = JSONB(none_as_null=True)
+
 
 def _enum(py_enum: type[PyEnum], name: str) -> Enum:
     """A VARCHAR column constrained to the enum's *values*.
@@ -414,8 +424,8 @@ class DailyPlan(Base):
     #: Ties every trade back to the exact configuration that produced it.
     config_hash: Mapped[str] = mapped_column(String(32), nullable=False)
 
-    market_thesis: Mapped[JsonDict] = mapped_column(JSONB, nullable=False)
-    macro_snapshot: Mapped[JsonDict] = mapped_column(JSONB, nullable=False)
+    market_thesis: Mapped[JsonDict] = mapped_column(JsonValue, nullable=False)
+    macro_snapshot: Mapped[JsonDict] = mapped_column(JsonValue, nullable=False)
 
     model_used: Mapped[str | None] = mapped_column(String(64))
     #: False means the AI was unavailable and this is a score-only day.
@@ -439,11 +449,11 @@ class PlanCandidate(Base):
     rank: Mapped[int] = mapped_column(Integer, nullable=False)
     tradeability_score: Mapped[Decimal] = mapped_column(Pct5, nullable=False)
     #: Per-component, so a score can be explained rather than just asserted.
-    score_breakdown: Mapped[JsonDict] = mapped_column(JSONB, nullable=False)
+    score_breakdown: Mapped[JsonDict] = mapped_column(JsonValue, nullable=False)
     direction_bias: Mapped[str] = mapped_column(_enum(Direction, "direction_enum"), nullable=False)
     ai_confidence: Mapped[Decimal | None] = mapped_column(Prob)
     ai_rationale: Mapped[str | None] = mapped_column(Text)
-    playbook: Mapped[JsonDict | None] = mapped_column(JSONB)
+    playbook: Mapped[JsonDict | None] = mapped_column(JsonValue)
     #: Filled at 09:02 once the opening print is known.
     gap_pct: Mapped[Decimal | None] = mapped_column(Pct6)
     status: Mapped[str] = mapped_column(String(20), nullable=False)
@@ -458,6 +468,74 @@ class PlanCandidate(Base):
             name="confidence_in_range",
         ),
         Index("ix_candidate_plan_rank", "plan_id", "rank"),
+    )
+
+
+class PremarketRun(Base):
+    """One pre-market pipeline day (E11-S01): RUNNING while a run holds it,
+    then COMPLETE (every stage completed) or DEGRADED (``reason`` names each
+    stage that did not). A row still RUNNING after ``hard_stop_at`` is a run
+    that died - ``premarket.pipeline.effective_status`` reads it as DEGRADED."""
+
+    __tablename__ = "premarket_run"
+
+    trade_date: Mapped[dt.date] = mapped_column(Date, primary_key=True)
+    status: Mapped[str] = mapped_column(String(10), nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False)
+    started_at: Mapped[dt.datetime] = mapped_column(Ts, nullable=False)
+    finished_at: Mapped[dt.datetime | None] = mapped_column(Ts)
+    hard_stop_at: Mapped[dt.datetime] = mapped_column(Ts, nullable=False)
+    #: The configuration the day's plan is built from; a change re-runs every stage.
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+
+    __table_args__ = (
+        CheckConstraint("status IN ('RUNNING', 'COMPLETE', 'DEGRADED')", name="status_known"),
+        CheckConstraint("attempts >= 1", name="attempted"),
+        CheckConstraint("(status = 'RUNNING') = (finished_at IS NULL)", name="finished_when_ended"),
+        CheckConstraint("status <> 'DEGRADED' OR reason <> ''", name="degraded_says_why"),
+    )
+
+
+class PremarketCheckpoint(Base):
+    """One stage of a pre-market day (E11-S01): its status, its output (JSONB,
+    present exactly when COMPLETED) and the digest of the inputs it was
+    computed from, so a resumed run reuses it only if they are unchanged."""
+
+    __tablename__ = "premarket_checkpoint"
+
+    trade_date: Mapped[dt.date] = mapped_column(
+        Date, ForeignKey("premarket_run.trade_date", ondelete="CASCADE"), primary_key=True
+    )
+    stage: Mapped[str] = mapped_column(String(32), primary_key=True)
+    status: Mapped[str] = mapped_column(String(10), nullable=False)
+    output: Mapped[JsonDict | None] = mapped_column(JsonValue)
+    inputs_digest: Mapped[str | None] = mapped_column(String(64))
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    started_at: Mapped[dt.datetime | None] = mapped_column(Ts)
+    finished_at: Mapped[dt.datetime | None] = mapped_column(Ts)
+    deadline_at: Mapped[dt.datetime] = mapped_column(Ts, nullable=False)
+    detail: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('RUNNING', 'COMPLETED', 'FAILED', 'OVERRAN', 'SKIPPED')",
+            name="status_known",
+        ),
+        CheckConstraint("stage ~ '^[a-z][a-z0-9_]{0,31}$'", name="stage_name"),
+        CheckConstraint(
+            "(status = 'COMPLETED') = (output IS NOT NULL)", name="output_iff_completed"
+        ),
+        CheckConstraint(
+            "status <> 'COMPLETED' OR inputs_digest ~ '^[0-9a-f]{64}$'",
+            name="completed_has_digest",
+        ),
+        CheckConstraint("attempts >= 0", name="attempts"),
+        CheckConstraint(
+            "status = 'SKIPPED' OR (attempts >= 1 AND started_at IS NOT NULL)",
+            name="ran_was_started",
+        ),
+        CheckConstraint("(status = 'RUNNING') = (finished_at IS NULL)", name="finished_when_ended"),
     )
 
 
@@ -693,7 +771,7 @@ class DecisionLog(Base):
     symbol_id: Mapped[int | None] = mapped_column(Integer)
     outcome: Mapped[str] = mapped_column(String(12), nullable=False)
     reason_code: Mapped[str | None] = mapped_column(String(48))
-    payload: Mapped[JsonDict] = mapped_column(JSONB, nullable=False)
+    payload: Mapped[JsonDict] = mapped_column(JsonValue, nullable=False)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     service: Mapped[str] = mapped_column(String(24), nullable=False)
 
@@ -753,9 +831,9 @@ class Strategy(Base):
     origin: Mapped[str] = mapped_column(String(32), nullable=False)
     state: Mapped[str] = mapped_column(String(24), nullable=False)
 
-    dsl: Mapped[JsonDict] = mapped_column(JSONB, nullable=False)
+    dsl: Mapped[JsonDict] = mapped_column(JsonValue, nullable=False)
     dsl_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    hypothesis: Mapped[JsonDict] = mapped_column(JSONB, nullable=False)
+    hypothesis: Mapped[JsonDict] = mapped_column(JsonValue, nullable=False)
     #: Frozen BEFORE any backtest runs. This ordering is what stops a
     #: hypothesis being written to fit results already seen.
     hypothesis_frozen_at: Mapped[dt.datetime] = mapped_column(Ts, nullable=False)
@@ -871,7 +949,7 @@ class StrategyTrial(Base):
     trade_count: Mapped[int | None] = mapped_column(Integer)
     outcome: Mapped[str] = mapped_column(String(12), nullable=False)
     failed_check: Mapped[str | None] = mapped_column(String(8))
-    report: Mapped[JsonDict] = mapped_column(JSONB, nullable=False)
+    report: Mapped[JsonDict] = mapped_column(JsonValue, nullable=False)
 
     __table_args__ = (Index("ix_trial_hash", "strategy_hash"),)
 
@@ -890,7 +968,7 @@ class StrategyValidation(Base):
     strategy_id: Mapped[str] = mapped_column(String(64), ForeignKey("strategy.id"), nullable=False)
     run_at: Mapped[dt.datetime] = mapped_column(Ts, nullable=False)
     passed: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    checks: Mapped[JsonDict] = mapped_column(JSONB, nullable=False)
+    checks: Mapped[JsonDict] = mapped_column(JsonValue, nullable=False)
 
     observed_sharpe: Mapped[Decimal | None] = mapped_column(Stat)
     deflated_sharpe: Mapped[Decimal | None] = mapped_column(Stat)
@@ -901,8 +979,8 @@ class StrategyValidation(Base):
     trade_count: Mapped[int | None] = mapped_column(Integer)
     max_drawdown_pct: Mapped[Decimal | None] = mapped_column(Pct6)
     regimes_covered: Mapped[list[str] | None] = mapped_column(ARRAY(String))
-    holdout_result: Mapped[JsonDict | None] = mapped_column(JSONB)
-    equity_curve: Mapped[JsonDict | None] = mapped_column(JSONB)
+    holdout_result: Mapped[JsonDict | None] = mapped_column(JsonValue)
+    equity_curve: Mapped[JsonDict | None] = mapped_column(JsonValue)
 
 
 class StrategyPerformance(Base):
@@ -938,7 +1016,7 @@ class ShadowSignal(Base):
     )
     price_at_signal: Mapped[Decimal] = mapped_column(Money, nullable=False)
     hypothetical_stop: Mapped[Decimal] = mapped_column(Money, nullable=False)
-    hypothetical_outcome: Mapped[JsonDict | None] = mapped_column(JSONB)
+    hypothetical_outcome: Mapped[JsonDict | None] = mapped_column(JsonValue)
 
 
 # ---------------------------------------------------------------------------
@@ -981,6 +1059,8 @@ MUTABLE_TABLES: tuple[str, ...] = (
     "index_close",
     "daily_plan",
     "plan_candidate",
+    "premarket_run",
+    "premarket_checkpoint",
     "orders",
     "order_fills",
     "positions",

@@ -129,7 +129,7 @@ package has a `__main__`, so no service runs as a process yet (E23-S03).
 | `strategy/` | Components | the strategy language, 27 primitives and their evaluators, the approval-gated registry, the trial registry |
 | `signals/` | Components | the strategy loop and bar source; its LIVE/PAPER routes end at a port the AI review will fill |
 | `execution/` | Components, composed in one service object | 14-check risk engine, sizer, slots, halts and loss latch, order gateway and state machine, protective stops, position book, reconciliation, exit timer, autonomy gate, day ledger, end-of-day verdict and statistics, execution service |
-| `premarket/` | Components | the base universe (Nifty 50/100/200/500, F&O stocks or a custom list, resolved against the instrument master); NSE's daily bhavcopy stored as daily bars, with an archive and a backfill command; no pipeline yet |
+| `premarket/` | Components | the base universe (Nifty 50/100/200/500, F&O stocks or a custom list); NSE's daily files - bhavcopy as daily bars, surveillance (ASM/GSM, T2T), F&O ban, closing-auction scope, price bands, index closes - each archived and loaded per trade date; the stored-bar check; sectors; relative strength; the Tradeability Score, the ranked shortlist and their explanation; the pipeline's frame - stages with deadlines that checkpoint and resume (E11-S01) - with no stage plugged in yet |
 | `ai/` `macro/` `orchestrator/` `api/` `notifier/` | **Empty** | `__init__.py` only |
 
 **What stands between this and a paper session:** the AI review and the
