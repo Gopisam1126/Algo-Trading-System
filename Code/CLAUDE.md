@@ -303,7 +303,7 @@ the F&O ban list (E04-S03), the CAS scope (E04-S05), the price bands
 (E04-S04), the stored-bar check (E03-S04), the sector sync (E07-S07), the
 index closes with relative strength (E06-S07), the Tradeability Score
 (E07-S03), the ranked shortlist (E07-S04) and its explanation (E07-S05), and
-no pipeline yet. `execution/` holds the
+the pipeline's frame (E11-S01) with no stage plugged into it yet. `execution/` holds the
 whole order path: risk engine, sizer, slots, halt and loss latches, gateway and
 state machine, protective stop, position book, reconciliation, square-off,
 autonomy gate, day ledger, end-of-day verdict and the service that drives them. **Nothing composes
@@ -958,6 +958,21 @@ Recorded because each was believed, written down, and wrong.
   `MAX_STANDINGS` (2,500) - else `ExplainError`. Nothing calls it yet (E17-S06,
   E19-S02); E11-S08 stores the rows.
 
+- **E11-S01 the pre-market pipeline's frame** — `premarket/pipeline.py`:
+  `PremarketPipeline(stages, store=PremarketRunRepository(engine), calendar=,
+  alerts=).run(trade_date, fingerprint=)`. Each `StageSpec` has a naive IST
+  deadline (absolute, never per attempt; none after the 09:12 hard stop) and
+  `required`; each output is checkpointed in `premarket_checkpoint` the moment
+  it completes and reused on a restart only while the digest of its inputs
+  (fingerprint + every earlier stored output) matches. Overrun = cancelled
+  (abandoned after `CANCEL_GRACE_SECONDS`, its late result never used); a
+  required stage that does not complete stops the day; the day ends COMPLETE
+  or DEGRADED (`premarket_run`), `effective_status` reading a RUNNING day past
+  its hard stop as DEGRADED. One run per day: a session advisory lock
+  (`common/db/premarket_runs.py`). Stages see earlier outputs in their STORED
+  form (`common/jsonb.as_jsonb_returns`, now shared with the audit chain). No
+  stage is plugged in: E11-S02..S09.
+
 - **"A weight that sums to one is a weight."** `ScoringWeights` checked only
   the sum, so 1.10 and -0.10 passed: a component's reward turned into a
   penalty by configuration, with nothing read the weights to notice (E07-S03).
@@ -989,6 +1004,19 @@ Recorded because each was believed, written down, and wrong.
   `catalyst_news` first. Anything that renders a stored mapping renders it in
   its enum's order; the integration test asserts the reordering is real
   (E07-S05).
+- **"`None` in a JSONB column is NULL."** SQLAlchemy's JSONB writes it as the
+  JSON value `null`, which IS NOT NULL: a pipeline checkpoint with no output
+  broke its own table's "output exactly when COMPLETED" constraint, an `IS
+  NULL` query would miss the row, and a NOT NULL JSONB column accepted `None`
+  silently. Every JSONB column is `models.JsonValue` (`none_as_null=True`) now,
+  held by `tests/unit/test_models_json_nulls.py`. The unit tests' stand-in store
+  mapped None to None and could not see it; the integration test did (E11-S01).
+- **"An upsert checks the row it ends up with."** PostgreSQL checks an
+  `INSERT ... ON CONFLICT`'s PROPOSED row against the CHECK constraints before
+  it looks for the conflict: finishing a stage by upsert proposed a row with no
+  start, and `ran_was_started` refused it although the real row had one.
+  Finish a row that must exist by `UPDATE ... RETURNING`, and count what
+  RETURNING returns (E11-S01).
 
 - **E15-S15 end of day** — `execution/end_of_day.py` and `execution/day_stats.py`.
   After `books_close(day)` (the close, or the CAS auction's end - 15:40 from

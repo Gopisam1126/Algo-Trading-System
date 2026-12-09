@@ -53,7 +53,6 @@ import datetime as dt
 import hashlib
 import json
 import logging
-import math
 import os
 import uuid
 from dataclasses import dataclass, replace
@@ -63,6 +62,8 @@ from typing import Any, Final
 from sqlalchemy import exc as sa_exc
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from algotrader.common.jsonb import JsonbError, as_jsonb_returns
 
 log = logging.getLogger(__name__)
 
@@ -94,57 +95,21 @@ class AuditError(RuntimeError):
     """Raised when the audit layer is used incorrectly."""
 
 
-#: At and above this magnitude Python spells a float with an exponent
-#: (``1e+16``) while PostgreSQL's ``numeric`` - which is what JSONB stores a
-#: number as - spells it as an integer (``10000000000000000``), which
-#: ``json.loads`` then reads back as an ``int``. Every float this large is
-#: integral, so it is written as the int it equals and both sides agree.
-_FLOAT_SPELLED_WITH_EXPONENT: Final = 1e16
-
-
 def _canonical_value(value: Any, path: str) -> Any:
     """The payload as JSON can hold it AND as JSONB will hand it back.
 
     The chain is verified by re-hashing what the database returns, so any
     value whose spelling JSONB changes would fail verification of a chain
-    nobody touched (audit NR-008). Three cases, each refused or normalised
-    here rather than discovered by a false tamper alarm:
-
-    - **Non-string keys are refused.** ``json.dumps`` coerces them, so
-      ``{1: "a"}`` and ``{"1": "a"}`` serialise identically - two payloads,
-      one hash - and ``{1: "a", "1": "b"}`` emits a duplicate key.
-    - **Non-finite floats are refused.** ``json.dumps`` writes ``NaN`` and
-      ``Infinity``, which are not JSON; JSONB rejects them, so an entry
-      carrying one could never be inserted (audit ENG-011).
-    - **Two floats are respelled**: ``-0.0`` (``numeric`` has no negative
-      zero, so it comes back ``0.0``) and anything at or above 1e16 (see
-      :data:`_FLOAT_SPELLED_WITH_EXPONENT`). Both are respelled as the value
-      they equal, so nothing is lost.
+    nobody touched (audit NR-008). The rules - non-string keys and non-finite
+    floats refused, ``-0.0`` and floats from 1e16 respelled - are
+    :func:`algotrader.common.jsonb.as_jsonb_returns`'s, defined once and shared
+    with the pre-market checkpoints (E11-S01); here a refusal is an
+    :class:`AuditError`, never discovered later as a false tamper alarm.
     """
-    if isinstance(value, dict):
-        out: dict[str, Any] = {}
-        for key, item in value.items():
-            if not isinstance(key, str):
-                raise AuditError(
-                    f"{path} contains a non-string key {key!r} ({type(key).__name__}). "
-                    f"JSON coerces it to a string, so {{1: 'a'}} and {{'1': 'a'}} would "
-                    f"hash identically — an ambiguity the audit chain must not have."
-                )
-            out[key] = _canonical_value(item, f"{path}.{key}")
-        return out
-    if isinstance(value, (list, tuple)):
-        return [_canonical_value(item, f"{path}[{i}]") for i, item in enumerate(value)]
-    if isinstance(value, float) and not isinstance(value, bool):
-        if not math.isfinite(value):
-            raise AuditError(
-                f"{path} is {value!r}: JSON has no non-finite numbers and JSONB refuses "
-                f"them, so this entry could never be written"
-            )
-        if value == 0.0:
-            return 0.0  # -0.0 included: numeric has no negative zero
-        if abs(value) >= _FLOAT_SPELLED_WITH_EXPONENT:
-            return int(value)
-    return value
+    try:
+        return as_jsonb_returns(value, path)
+    except JsonbError as exc:
+        raise AuditError(f"{exc} - the audit chain could not hold it") from None
 
 
 def canonical_json(payload: dict[str, Any]) -> str:
