@@ -302,7 +302,8 @@ loader (E07-S01), the bhavcopy (E03-S01), the surveillance roster (E04-S01, S02)
 the F&O ban list (E04-S03), the CAS scope (E04-S05), the price bands
 (E04-S04), the stored-bar check (E03-S04), the sector sync (E07-S07), the
 index closes with relative strength (E06-S07), the Tradeability Score
-(E07-S03) and the ranked shortlist (E07-S04), and no pipeline yet. `execution/` holds the
+(E07-S03), the ranked shortlist (E07-S04) and its explanation (E07-S05), and
+no pipeline yet. `execution/` holds the
 whole order path: risk engine, sizer, slots, halt and loss latches, gateway and
 state machine, protective stop, position book, reconciliation, square-off,
 autonomy gate, day ledger, end-of-day verdict and the service that drives them. **Nothing composes
@@ -943,6 +944,20 @@ Recorded because each was believed, written down, and wrong.
   symbol that is not a survivor is refused. `universe.shortlist_size` stays
   RESERVED in `tests/unit/test_config_honesty.py` until E11's stage passes it.
 
+- **E07-S05 the explanation** — `TradeabilityScore.points()`: each counted
+  component's reading x weight x 100, apportioned by the largest remainder
+  (`scoring.apportion`) so the parts add up to the score EXACTLY.
+  `scoring.Breakdown` is `plan_candidate.score_breakdown` both ways -
+  `breakdown()` writes `Breakdown.of(score).to_json()`, `Breakdown.parse(row)`
+  reads it back and raises `BreakdownError` unless it is consistent; holding
+  one proves it. `premarket/explain.py`: `explain(symbol, breakdown)` (at most
+  seven safe lines), `standings`, `compare(before, after, excluded=)` (per
+  stock: score change = the parts' changes; rank change = overtaken_by +
+  new_above - passed - gone_above; a change in the score's make-up reported
+  once), `describe`. Ranks 1..n per day, one composition per day, at most
+  `MAX_STANDINGS` (2,500) - else `ExplainError`. Nothing calls it yet (E17-S06,
+  E19-S02); E11-S08 stores the rows.
+
 - **"A weight that sums to one is a weight."** `ScoringWeights` checked only
   the sum, so 1.10 and -0.10 passed: a component's reward turned into a
   penalty by configuration, with nothing read the weights to notice (E07-S03).
@@ -962,6 +977,18 @@ Recorded because each was believed, written down, and wrong.
   will reach a log and the decision log - the fifth constructor of such a
   string (QA-SEC-47). It is built through `one_safe_line` like the others;
   the STRIDE pass found it, not a test.
+- **"Rounded parts add up to the rounded whole."** They do not: the worked
+  example's five parts, each rounded to two places, make 87.23 against a
+  score of 87.22. The parts are apportioned by the largest remainder now, so
+  they sum exactly - and then a part rounded DOWN to 16.66 must not be shown
+  as "1.0000 x 16.67%", a multiplication that is false; weights are shown as
+  stored (16.6667%). Found writing the expected lines, before any test ran
+  (E07-S05).
+- **"A JSON column hands back what it was given."** Not the key order: JSONB
+  orders an object's keys by length, then bytes, so a stored breakdown lists
+  `catalyst_news` first. Anything that renders a stored mapping renders it in
+  its enum's order; the integration test asserts the reordering is real
+  (E07-S05).
 
 - **E15-S15 end of day** — `execution/end_of_day.py` and `execution/day_stats.py`.
   After `books_close(day)` (the close, or the CAS auction's end - 15:40 from

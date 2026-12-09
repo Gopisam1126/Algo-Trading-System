@@ -147,7 +147,7 @@ refuses every entry at L0-L3 until the approval flow (E16-S03) and the envelope
 | `strategy/` | Components | the DSL, 27 primitives and their evaluators, the tri-state runtime, the approval-gated registry |
 | `signals/` | Components | the strategy loop and bar source (E13-S01); its LIVE/PAPER routes end at a port |
 | `execution/` | Components, composed in one service object | the 14-check risk engine, sizer, slots, halt latches and loss latch, order gateway and state machine, protective stops, position book, reconciliation, exit timer (time and target exits), autonomy gate, day ledger, end-of-day verdict and statistics, execution service |
-| `premarket/` | Components | the base universe (E07-S01): a Nifty 50/100/200/500 constituent file, the F&O stock universe or a custom list, resolved against the instrument master; the NSE bhavcopy as daily bars, archived and back-filled (E03-S01); the ASM, GSM and T2T flags per trade date from the last surveillance roster NSE wrote before that day (E04-S01, E04-S02); the F&O ban flag per trade date, for every active instrument, from NSE's ban list for that day (E04-S03); the CAS flag per trade date from the closing-auction column of the last security master NSE wrote before that day (E04-S05); the price band per trade date - a band, or NSE's "No Band" - from the last price-band list NSE wrote before that day (E04-S04); the stored daily bars checked after every sync against the calendar, the archived bhavcopy and NSE's band (E03-S04); each Nifty 500 constituent's sector - NSE's own, one of 22 - written into the instrument master, whose morning sync no longer erases it (E07-S07); NSE's index values per session from its all-indices file, and relative strength - a stock against its sector's NSE index and the sector against the Nifty 50 over 20 sessions, each ranked, scored 0-1, unknown named rather than guessed (E06-S07); the Tradeability Score - six components weighted by `universe.scoring_weights`, 0-100, with a breakdown per component, an input nobody has dropped and renormalised, one a candidate lacks scored 0 and named (E07-S03); the ranked shortlist - survivors by score, ties to fewer missing components then the symbol, the top `size` taken, a survivor with no score or no direction named and not ranked (E07-S04); no pipeline yet |
+| `premarket/` | Components | the base universe (E07-S01): a Nifty 50/100/200/500 constituent file, the F&O stock universe or a custom list, resolved against the instrument master; the NSE bhavcopy as daily bars, archived and back-filled (E03-S01); the ASM, GSM and T2T flags per trade date from the last surveillance roster NSE wrote before that day (E04-S01, E04-S02); the F&O ban flag per trade date, for every active instrument, from NSE's ban list for that day (E04-S03); the CAS flag per trade date from the closing-auction column of the last security master NSE wrote before that day (E04-S05); the price band per trade date - a band, or NSE's "No Band" - from the last price-band list NSE wrote before that day (E04-S04); the stored daily bars checked after every sync against the calendar, the archived bhavcopy and NSE's band (E03-S04); each Nifty 500 constituent's sector - NSE's own, one of 22 - written into the instrument master, whose morning sync no longer erases it (E07-S07); NSE's index values per session from its all-indices file, and relative strength - a stock against its sector's NSE index and the sector against the Nifty 50 over 20 sessions, each ranked, scored 0-1, unknown named rather than guessed (E06-S07); the Tradeability Score - six components weighted by `universe.scoring_weights`, 0-100, with a breakdown per component, an input nobody has dropped and renormalised, one a candidate lacks scored 0 and named (E07-S03); the ranked shortlist - survivors by score, ties to fewer missing components then the symbol, the top `size` taken, a survivor with no score or no direction named and not ranked (E07-S04); the score's explanation - each component's points adding up to the score exactly, the stored breakdown read back and refused unless consistent, a score in words, and a day's ranks explained against the day before's (E07-S05); no pipeline yet |
 | `ai/` `macro/` `orchestrator/` `api/` `notifier/` | **Empty** | `__init__.py` only |
 
 "Components" means built and tested on their own and against each other in
@@ -482,6 +482,7 @@ responses — still cannot place an order.
       │                    heaviest compute of the day (ProcessPool)
 08:00 ┤ SCORING            Tradeability Score → ranked shortlist (top 15)
       │                    scored per component (E07-S03); ranked + cut (E07-S04)
+      │                    explained, and against yesterday's ranks (E07-S05)
 08:15 ┤ NEWS + MACRO       overnight news, global cues, calendar, sectors
 08:45 ┤ ★ AI DEEP SYNTH    Opus — daily thesis + per-stock playbooks
 09:00 ┤ PRE-OPEN           GIFT Nifty gap, equilibrium prices → RE-RANK
@@ -1541,6 +1542,24 @@ component as 0. Scores for a symbol that is not a survivor are refused. When
 the cut falls between equal scores, `tied_at_cut` names every tied symbol.
 Nothing calls it on a schedule yet: the pipeline stage that passes
 `universe.shortlist_size` and writes `plan_candidate` is E11's.
+
+E07-S05 (9 Dec 2026) explains it. A score's parts are points - each counted
+component's reading x its weight x 100, rounded by the largest remainder so
+that they add up to the score exactly (rounded one by one, the worked example
+of 87.22 comes to 87.23). `scoring.Breakdown` is the record that
+`plan_candidate.score_breakdown` stores and reads back: one type for the
+writer and the reader, refused on reading unless the parts add up, each part
+is its reading x its weight, the weights add up to 1 and every number is a
+string; its components are always in their own order, because JSONB hands
+keys back ordered by length. `premarket/explain.py` puts a score into words
+(`explain`) and a day's ranks against the day before's (`compare`,
+`describe`): for every stock on both lists the score's change is the sum of
+its parts' changes, and the rank's change is who overtook it and who is new
+above it, less who it passed and who left from above - exactly. A change in
+the score's make-up (the weights, a component dropped for everyone, the
+trend's timeframes) moves every score at once and is reported once for the
+day; the weekly trend arrives in late December 2026. The plan view (E17-S06)
+and the briefing (E19-S02) will call it; nothing does yet.
 
 ### 21.3 Build sequence
 

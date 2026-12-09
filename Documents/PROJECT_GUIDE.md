@@ -151,7 +151,7 @@ All times IST. The right-hand column is today's state.
 | 06:30 | Universe | The base universe (Nifty 200 by default), then hard filters (T2T, surveillance, bans, bands, price, volume, market cap, range, spread) | base universe ✅ (E07-S01) · filters ⬜ (E07-S02) |
 | 07:00 | Broker login | The owner logs in to Zerodha once a day, by hand - an exchange rule; the system cannot do it unattended | auth code 🟡 · login helper ⬜ |
 | 07:30 | Multi-timeframe analysis | Weekly, daily and hourly indicators for the eligible universe | ⬜ (E11-S04) |
-| 08:00 | Scoring | Tradeability score, ranked shortlist (top 15) | score ✅ (E07-S03) · ranked shortlist ✅ (E07-S04) |
+| 08:00 | Scoring | Tradeability score, ranked shortlist (top 15) | score ✅ (E07-S03) · ranked shortlist ✅ (E07-S04) · explained ✅ (E07-S05) |
 | 08:15 | News and macro | Overnight news, global cues, India VIX, FII/DII flows, sector strength, calendar | ⬜ (E08, E09) |
 | 08:45 | AI deep synthesis | The top model writes a daily thesis and a playbook per stock; on timeout the plan is score-only | ⬜ (E11-S06) |
 | 09:00 | Pre-open | GIFT Nifty and pre-open prices; stocks that gapped past their entry are dropped | ⬜ (E11-S07, E09-S01) |

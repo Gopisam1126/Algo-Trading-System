@@ -942,9 +942,9 @@ Flags, triangles, double tops/bottoms; TA-Lib candlestick recognition.
 > number is not unaccountable.
 
 **Tasks**
-- [ ] Persist per-component contributions
-- [ ] Render breakdown in the UI and briefing
-- [ ] Explain rank changes day over day
+- [x] Persist per-component contributions (the points in `score_breakdown`, summing to the score; E11-S08 writes the row)
+- [ ] Render breakdown in the UI and briefing (the words exist - `premarket/explain.py`; the plan view is E17-S06, the briefing E19-S02)
+- [x] Explain rank changes day over day (`compare`, `describe`)
 
 ---
 

@@ -656,6 +656,8 @@ Expanding a candidate shows the full playbook: the setup, why it's attractive, w
 
 **Two design points worth noting.** First, the **score breakdown is always available** — a bare "87" is unaccountable; showing that it's 22/25 trend + 18/20 relative strength + 12/15 volatility + … makes the ranking debuggable. Second, **gap-invalidated candidates stay visible** rather than disappearing. Seeing that MARUTI was ranked #4 and then gapped 2.6% past its entry is information; silently dropping it is not.
 
+*As built (E07-S05, 9 Dec 2026):* the breakdown's segments are the `points` in `plan_candidate.score_breakdown` - each component's reading x its weight x 100, rounded so that they add up to the score exactly. A component the stock lacks is a segment of zero width, named with why; one dropped for every candidate (the catalyst, until news exists) is not a segment. The weights are shown as stored (16.6667%, not 16.67%), because a part rounded down to make the sum exact would otherwise read as a multiplication that is wrong. `premarket/explain.py` gives the same breakdown as text, and the ranks against the day before's.
+
 ### 7.3 Symbol Detail (`/symbol/{symbol}`)
 
 Chart + evidence, in one view.

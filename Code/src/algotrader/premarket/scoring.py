@@ -3,7 +3,8 @@
 INDIA_FEATURES_AND_CONFIG.md 5.3: six components, each a 0-1 reading of one
 fact about the stock, weighted by ``universe.scoring_weights`` (each 0 to 1,
 together 1) - deterministic, explainable, backtestable. Ranking and the
-shortlist are E07-S04's; rendering the breakdown is E07-S05's.
+shortlist are E07-S04's; the breakdown's parts and its stored form are here
+(E07-S05), and rendering them is ``premarket/explain.py``'s.
 
 ## The design record
 
@@ -62,6 +63,34 @@ calibrated on 3 Dec 2026 (the Nifty 200: ATR 2.2%-3.9% of the close from the
 90th percentile 1.43; the nearest level's median 0.115 ATR and 90th 0.30) -
 a change of volatility regime moves what the band means. Until the weekly
 warms, the trend reads the daily alone and sets the direction and little else.
+
+## The parts, and the record (E07-S05)
+
+**The decision.** A score's parts are POINTS: each counted component's
+reading times its weight times 100, rounded to two places by the largest
+remainder (:func:`apportion`) so that the parts add up to the score EXACTLY -
+"22/25 trend + 18/20 relative strength + ..." (MVP_UI_AND_LEGAL.md 7.2) is a
+sum, and a sum that misses its total by a cent is a ranking nobody can audit.
+:class:`Breakdown` is the record: what ``plan_candidate.score_breakdown``
+stores (:meth:`Breakdown.to_json`) and what a stored row reads back into
+(:meth:`Breakdown.parse`) - one type, so the writer and the reader cannot
+drift - and holding one proves its parts add up.
+
+**The alternatives rejected.** Rounding each part by itself: six roundings
+miss the score by up to three cents. Redefining the score as the sum of
+rounded parts: every E07-S03 score would move by up to 0.03, and the evidence
+E07-S03 and E07-S04 were accepted on would no longer describe the code;
+rounding the total stays the closer reading of the exact score. Parsing with
+Pydantic: lax mode reads a JSON number, a float, as a value - this record
+writes every number as a string, and a number that is not one is refused.
+
+**The failure it prevents.** An explanation that does not add up; a tampered
+or corrupted row explained as though it were the morning's record.
+
+**What would make this wrong.** A score with more places (the column is
+NUMERIC(5,2)): the parts follow ``_SCORE_PLACES``. A writer other than
+:meth:`Breakdown.to_json` (E11-S08 persists it): the parse refuses what it
+did not write, by design.
 """
 
 from __future__ import annotations
@@ -69,10 +98,10 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal, InvalidOperation
 from enum import StrEnum
 from types import MappingProxyType
-from typing import Any, Final
+from typing import Any, Final, TypeVar
 
 from algotrader.common.calendar import IST
 from algotrader.common.config import ScoringWeights
@@ -88,11 +117,15 @@ __all__ = [
     "LEVEL_REACH_ATR",
     "STORE_COVERAGE",
     "TREND_TIMEFRAMES",
+    "Breakdown",
+    "BreakdownError",
     "Component",
+    "Part",
     "Reading",
     "ScoreInputs",
     "TradeabilityReader",
     "TradeabilityScore",
+    "apportion",
     "catalyst_reading",
     "decision_levels",
     "inputs_from_bars",
@@ -141,6 +174,17 @@ VOLUME_PERIOD: Final = 20
 _PLACES: Final = Decimal("0.0001")
 _SCORE_PLACES: Final = Decimal("0.01")
 _HUNDRED: Final = Decimal(100)
+#: A stored weight's places (the share applied, renormalised).
+_WEIGHT_PLACES: Final = Decimal("0.000001")
+#: How far a part may sit from its reading x its STORED weight x 100: one step
+#: of apportioning, plus the weight's own rounding (half a unit in the sixth
+#: place, x 100).
+_PART_SLACK: Final = _SCORE_PLACES + Decimal("0.00005")
+#: How far the stored weights may sum from 1: six roundings of half a unit.
+_WEIGHT_SLACK: Final = Decimal("0.000003")
+
+_K = TypeVar("_K")
+_E = TypeVar("_E", bound=StrEnum)
 
 
 def _q(value: Decimal) -> Decimal:
@@ -377,29 +421,294 @@ class TradeabilityScore:
     timeframes: tuple[Timeframe, ...]
     reason: str = ""
 
+    def points(self) -> Mapping[Component, Decimal]:
+        """Each counted component's part of the score, in points, two places
+        like the score: its reading x its weight x 100, apportioned so the
+        parts add up to the score exactly (E07-S05). A component this candidate
+        lacks is 0 - the score's own rule; a dropped one is not counted and has
+        no part. Empty when there is no score."""
+        if self.score is None:
+            return MappingProxyType({})
+        exact: dict[Component, Decimal] = {}
+        for c, w in self.weights.items():
+            value = self.readings[c].value
+            # (w x value) x 100: the score's own product, scaled - so the parts'
+            # exact sum IS the sum the score rounded.
+            exact[c] = w * (value if value is not None else Decimal(0)) * _HUNDRED
+        return MappingProxyType(apportion(exact, self.score, _SCORE_PLACES))
+
     def breakdown(self) -> dict[str, Any]:
-        """For ``plan_candidate.score_breakdown`` (JSONB, E07-S04/S05): every
-        number a string - JSON has no decimal."""
+        """For ``plan_candidate.score_breakdown`` (JSONB): :class:`Breakdown`'s
+        stored form - every number a string, JSON having no decimal."""
+        return Breakdown.of(self).to_json()
+
+
+def apportion(exact: Mapping[_K, Decimal], total: Decimal, step: Decimal) -> dict[_K, Decimal]:
+    """The largest remainder: each of ``exact`` rounded down to ``step``, then
+    one ``step`` more to the largest remainders - the earlier key on a tie -
+    until the parts add up to ``total`` exactly.
+
+    Each part ends within one ``step`` of its exact value. When ``total`` is the
+    exact sum rounded to ``step`` (the score is), the steps owed never outnumber
+    the parts with a remainder, so a part with nothing to round - a zero, an
+    exact multiple - is never raised. Anything else is refused, never forced."""
+    floors = {k: v.quantize(step, rounding=ROUND_FLOOR) for k, v in exact.items()}
+    owed_steps = (total - sum(floors.values(), Decimal(0))) / step
+    if owed_steps != owed_steps.to_integral_value():
+        raise ValueError(f"{total} is not a whole number of {step}")
+    owed = int(owed_steps)
+    # Largest remainder first; sorted() is stable, so a tie keeps the key order.
+    order = sorted((k for k in exact if exact[k] != floors[k]), key=lambda k: floors[k] - exact[k])
+    if not 0 <= owed <= len(order):
+        raise ValueError(
+            f"{total} cannot be apportioned: {owed} steps owed, {len(order)} parts can take one"
+        )
+    for k in order[:owed]:
+        floors[k] += step
+    return floors
+
+
+class BreakdownError(ValueError):
+    """A breakdown that is not one this code writes - refused, never explained.
+
+    A stored row is read back from the database, and a message may quote what
+    it held: built through ``one_safe_line`` here, once, so no raise site can
+    forge a line."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(one_safe_line(message))
+
+
+def _check_number(number: object, *, places: int, high: Decimal, what: str) -> None:
+    if number is None:
+        return
+    if isinstance(number, bool) or not isinstance(number, Decimal) or not number.is_finite():
+        raise BreakdownError(f"{what} is a finite decimal, not {number!r}")
+    if not Decimal(0) <= number <= high:
+        raise BreakdownError(f"{what} is 0 to {high}, not {number}")
+    exponent = number.as_tuple().exponent
+    if isinstance(exponent, int) and exponent < -places:
+        raise BreakdownError(f"{what} has at most {places} places, not {number}")
+
+
+@dataclass(frozen=True)
+class Part:
+    """One component in a breakdown: its reading, the weight it carried, and
+    its points - its share of the score."""
+
+    #: 0 to 1, four places; ``None``: no reading.
+    value: Decimal | None
+    #: The weight applied, six places; ``None``: dropped - counted for no one.
+    weight: Decimal | None
+    #: Its part of the score, two places; ``None``: not counted, or no score.
+    points: Decimal | None
+    why: str
+
+    def __post_init__(self) -> None:
+        _check_number(self.value, places=4, high=Decimal(1), what="a value")
+        _check_number(self.weight, places=6, high=Decimal(1), what="a weight")
+        _check_number(self.points, places=2, high=_HUNDRED, what="points")
+        if not isinstance(self.why, str):
+            raise BreakdownError(f"why is text, not {self.why!r}")
+        # Stored with the plan and rendered into the briefing: one line, bounded.
+        object.__setattr__(self, "why", one_safe_line(self.why))
+
+
+#: The stored form's keys, exactly.
+_RECORD_KEYS: Final = frozenset(
+    {"score", "direction", "timeframes", "components", "missing", "dropped", "reason"}
+)
+_PART_KEYS: Final = frozenset({"value", "weight", "points", "why"})
+
+
+def _members(kind: type[_E], names: object, what: str) -> tuple[_E, ...]:
+    if not isinstance(names, list | tuple):
+        raise BreakdownError(f"{what} is a list, not {names!r}")
+    # Each name at most once: a longer list is refused before it is read.
+    if len(names) > len(kind):
+        raise BreakdownError(f"{what} names more than the {len(kind)} there are")
+    return tuple(_member(kind, name, what) for name in names)
+
+
+def _member(kind: type[_E], name: object, what: str) -> _E:
+    if not isinstance(name, str):
+        raise BreakdownError(f"{what} is named in text, not {name!r}")
+    try:
+        return kind(name)
+    except ValueError:
+        raise BreakdownError(f"{what}: unknown name {name!r}") from None
+
+
+def _number(raw: object, what: str) -> Decimal | None:
+    if raw is None:
+        return None
+    # Every number is written as a string: a JSON number is a float, and a
+    # float is not what was scored.
+    if not isinstance(raw, str):
+        raise BreakdownError(f"{what} is stored as a string, not {raw!r}")
+    try:
+        return Decimal(raw)
+    except InvalidOperation:
+        raise BreakdownError(f"{what} is not a number: {raw!r}") from None
+
+
+def _record(raw: object, keys: frozenset[str], what: str) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise BreakdownError(f"{what} is an object, not {type(raw).__name__}")
+    if set(raw) != keys:
+        extra, absent = sorted(map(str, set(raw) - keys)), sorted(keys - set(raw))
+        raise BreakdownError(f"{what}: unexpected keys {extra}, absent keys {absent}")
+    return raw
+
+
+def _text(number: Decimal | None) -> str | None:
+    return None if number is None else str(number)
+
+
+@dataclass(frozen=True)
+class Breakdown:
+    """A score's record - what ``plan_candidate.score_breakdown`` holds - and
+    the one thing the explanation reads, for a score made this morning or a
+    row stored a year ago. Holding one proves it is consistent: the parts add
+    up to the score, each part is its value x its weight, the weights add up
+    to 1, and ``dropped`` and ``missing`` say what the parts say."""
+
+    #: 0 to 100, two places; ``None``: nothing could be scored (``reason``).
+    score: Decimal | None
+    direction: Direction | None
+    #: The trend's timeframes read that day (``TREND_TIMEFRAMES`` order).
+    timeframes: tuple[Timeframe, ...]
+    #: Every component (``Component`` order), or none: a symbol not in the master.
+    parts: Mapping[Component, Part]
+    missing: tuple[Component, ...]
+    dropped: tuple[Component, ...]
+    reason: str = ""
+
+    def __post_init__(self) -> None:
+        _check_number(self.score, places=2, high=_HUNDRED, what="the score")
+        if self.direction is not None and not isinstance(self.direction, Direction):
+            raise BreakdownError(f"a direction is LONG or SHORT, not {self.direction!r}")
+        timeframes = tuple(self.timeframes)
+        if len(set(timeframes)) != len(timeframes) or not set(timeframes) <= set(TREND_TIMEFRAMES):
+            raise BreakdownError(f"the trend's timeframes are some of 1w, 1d, 1h: {timeframes}")
+        parts = dict(self.parts)
+        if parts and set(parts) != set(Component):
+            raise BreakdownError("a breakdown names every component or none")
+        if not all(isinstance(p, Part) for p in parts.values()):
+            raise BreakdownError("each component is a Part")
+        for name, group in (("missing", self.missing), ("dropped", self.dropped)):
+            if len(set(group)) != len(group) or not all(isinstance(c, Component) for c in group):
+                raise BreakdownError(f"{name} names components, each once: {group}")
+        if not isinstance(self.reason, str):
+            raise BreakdownError(f"a reason is text, not {self.reason!r}")
+        # Orders are the enums' - never a stored row's key order (JSONB sorts keys).
+        set_ = object.__setattr__
+        set_(self, "timeframes", tuple(tf for tf in TREND_TIMEFRAMES if tf in timeframes))
+        set_(self, "parts", MappingProxyType({c: parts[c] for c in Component if c in parts}))
+        set_(self, "missing", tuple(c for c in Component if c in self.missing))
+        set_(self, "dropped", tuple(c for c in Component if c in self.dropped))
+        set_(self, "reason", one_safe_line(self.reason))
+        if self.score is None:
+            if any(p.points is not None for p in parts.values()):
+                raise BreakdownError("with no score there are no points")
+            if not self.reason:
+                raise BreakdownError("a breakdown with no score says why")
+            return
+        if not parts:
+            raise BreakdownError("a score has its components")
+        if {c for c, p in parts.items() if p.weight is None} != set(self.dropped):
+            raise BreakdownError("dropped must name exactly the components with no weight")
+        lacking = {c for c, p in parts.items() if p.weight is not None and p.value is None}
+        if lacking != set(self.missing):
+            raise BreakdownError("missing must name exactly the counted components with no value")
+        for c, p in parts.items():
+            if (p.weight is None) != (p.points is None):
+                raise BreakdownError(f"{c.value}: points go with a weight, and only with one")
+            if p.weight is not None and p.points is not None:
+                value = p.value if p.value is not None else Decimal(0)
+                if abs(p.points - value * p.weight * _HUNDRED) > _PART_SLACK:
+                    raise BreakdownError(
+                        f"{c.value}: {p.points} points is not {value} x {p.weight} x 100"
+                    )
+        weights = sum((p.weight for p in parts.values() if p.weight is not None), Decimal(0))
+        if abs(weights - Decimal(1)) > _WEIGHT_SLACK:
+            raise BreakdownError(f"the weights add up to {weights}, not 1")
+        total = sum((p.points for p in parts.values() if p.points is not None), Decimal(0))
+        if total != self.score:
+            raise BreakdownError(f"the parts add up to {total}, not the score {self.score}")
+
+    @classmethod
+    def of(cls, score: TradeabilityScore) -> Breakdown:
+        """The record of a score made now."""
+        points = score.points()
+        return cls(
+            score=score.score,
+            direction=score.direction,
+            timeframes=score.timeframes,
+            parts={
+                c: Part(
+                    value=r.value,
+                    weight=(
+                        score.weights[c].quantize(_WEIGHT_PLACES) if c in score.weights else None
+                    ),
+                    points=points.get(c),
+                    why=r.why,
+                )
+                for c, r in score.readings.items()
+            },
+            missing=score.missing,
+            dropped=score.dropped,
+            reason=score.reason,
+        )
+
+    def to_json(self) -> dict[str, Any]:
+        """The stored form: every number a string."""
         return {
-            "score": None if self.score is None else str(self.score),
+            "score": _text(self.score),
             "direction": None if self.direction is None else self.direction.value,
             "timeframes": [tf.value for tf in self.timeframes],
             "components": {
                 c.value: {
-                    "value": None if r.value is None else str(r.value),
-                    "weight": (
-                        str(self.weights[c].quantize(Decimal("0.000001")))
-                        if c in self.weights
-                        else None
-                    ),
-                    "why": r.why,
+                    "value": _text(p.value),
+                    "weight": _text(p.weight),
+                    "points": _text(p.points),
+                    "why": p.why,
                 }
-                for c, r in self.readings.items()
+                for c, p in self.parts.items()
             },
             "missing": [c.value for c in self.missing],
             "dropped": [c.value for c in self.dropped],
             "reason": self.reason,
         }
+
+    @classmethod
+    def parse(cls, payload: object) -> Breakdown:
+        """A stored form read back - refused unless it is exactly what
+        :meth:`to_json` writes and its numbers are consistent."""
+        record = _record(payload, _RECORD_KEYS, "a breakdown")
+        components = record["components"]
+        if not isinstance(components, dict):
+            raise BreakdownError(f"components is an object, not {type(components).__name__}")
+        parts: dict[Component, Part] = {}
+        for name, raw in components.items():
+            component = _member(Component, name, "a component")
+            fields = _record(raw, _PART_KEYS, f"component {name!r}")
+            parts[component] = Part(
+                value=_number(fields["value"], f"{name}'s value"),
+                weight=_number(fields["weight"], f"{name}'s weight"),
+                points=_number(fields["points"], f"{name}'s points"),
+                why=fields["why"],
+            )
+        direction = record["direction"]
+        return cls(
+            score=_number(record["score"], "the score"),
+            direction=None if direction is None else _member(Direction, direction, "a direction"),
+            timeframes=_members(Timeframe, record["timeframes"], "a timeframe"),
+            parts=parts,
+            missing=_members(Component, record["missing"], "missing"),
+            dropped=_members(Component, record["dropped"], "dropped"),
+            reason=record["reason"],
+        )
 
 
 def tradeability(
