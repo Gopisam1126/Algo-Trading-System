@@ -171,7 +171,10 @@ bhavcopy but nothing yet runs each morning (E11-S02). So the production engine
 still rejects every signal, now for reasons it names. Paper mode exists
 (E15-S10): a simulated Kite client behind the real adapter, so a paper session
 runs the code that trades. Strategies persist (E12-S01): an immutable document
-per registered strategy, loaded and re-verified at start. **The strategy loop
+per registered strategy, loaded and re-verified at start; only STRATEGY_ENGINE
+4's transitions move it (E12-S02), and a live one that decays is demoted and
+retired by the degradation monitor (E12-S10), which nothing schedules yet
+(E23-S08). **The strategy loop
 exists (E13-S01)**: planned symbols' sealed bars folded once, state published,
 runnable strategies evaluated and routed by state - and its LIVE and PAPER
 routes end at a port, because the AI review that comes next (E13-S03) does
@@ -1126,13 +1129,53 @@ Recorded because each was believed, written down, and wrong.
 - **E12-S02 the lifecycle** — `strategy/lifecycle.py`:
   `LifecycleMachine(StrategyLifecycleRepository(session), promotion).move(id,
   to, decision=Decision(actor, reason))` checks the transition
-  (`TRANSITIONS`, STRATEGY_ENGINE 4) and its gate (validation run; shadow and
-  paper evidence - absent until E12-S09 / E12-S10, so refused; the approver's
-  approval; the degradation verdict or a person), then moves with a
+  (`TRANSITIONS`, STRATEGY_ENGINE 4) and its gate (validation run; shadow
+  evidence - absent until E12-S09, so refused; the paper record (E12-S10);
+  the approver's approval; the degradation verdict or a person), then moves with a
   CONDITIONAL update (stale -> `StaleStateError`). The database holds the same
   23 transitions for every writer (migration `f3b7c2d9e8a1`): born DRAFT, a
   reason required in `state_reason`, each change recorded in the append-only
   `strategy_state_change`. Tests reach a state through `tests.approvals.walk`.
+
+- **E12-S10 the degradation monitor** — `strategy/degradation.py` (pure: the
+  verdict), `strategy/monitor.py` (`DegradationMonitor(database_units(factory),
+  promotion=, degradation=, alerts=).run(as_of)`, once an evening after end of
+  day - nothing schedules it yet, E23-S08) and `execution/strategy_record.py`
+  (a strategy's closed trades from the order book, net R as `day_stats` prices
+  them; one it cannot price makes the record unknown). ACTIVE on its last 30
+  live trades: a losing streak (`common/trades.losing_streak`, the loss
+  latch's own count), the spell's deepest fall beyond the validated one, or
+  Sharpe / win rate under their share once the window is full -> DEGRADED;
+  DEGRADED on the trades since its demotion: a trigger after 15 -> RETIRED, 30
+  clean -> ACTIVE. No baseline or an unpriceable trade: ACTIVE is degraded,
+  DEGRADED moved neither way, both alerted. Every move through
+  `LifecycleMachine` as `monitor`, whose gate re-reads the record
+  (`MeasuredEvidence`, which also gives the paper gate its record). The
+  baseline is the latest `strategy_validation` run: append-only for the app,
+  and recorded only while the strategy is VALIDATING (migration
+  `d4e8b1a6c2f9`).
+
+- **"Append-only protects a record."** It protects the rows that exist. The
+  monitor judges against the LATEST validation run, so INSERTing a newer,
+  weaker one (Sharpe 0.0001, drawdown 1000R) lowered a live strategy's
+  baseline exactly as the UPDATE that append-only had just revoked - found by
+  asking the STRIDE question again after the fix, not by a test. A run is now
+  recorded only while its strategy is VALIDATING, for every writer. *When a
+  reader takes "the latest", an insert is a write to what it reads*
+  (QA-SEC-51).
+- **"A drawdown is a drawdown."** The live figure was the fall from the best
+  point to the last trade; the validated one is the deepest fall of the run.
+  Unlike numbers, and a verdict that depended on WHEN the monitor looked: 10R
+  down, back to 7R by the evening, never fired on an 8R baseline. Found
+  choosing mutations, when "the drawdown is the fall to the last trade" turned
+  out to be the code, not a mutation of it (QA-E12-16). Compare a live
+  statistic with its baseline only after checking they are the same statistic.
+- **"The harness's clock is the system's clock."** The SIT dated its trades
+  hours ahead, while the database stamps a state change with its own `now()`;
+  the stops that caused a demotion then counted as trades SINCE it, and a
+  probation was judged early (QA-E12-17). Where two clocks meet - a trade's
+  `opened_at` and a change's `changed_at` - a test must take each from the
+  clock that writes it in production.
 
 - **"BR-5 keeps unapproved strategies off live capital."** It kept them out
   of ACTIVE. DEGRADED places live orders too, and `UPDATE strategy SET state

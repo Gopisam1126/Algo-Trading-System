@@ -51,6 +51,7 @@ from typing import Any
 from uuid import UUID
 
 from algotrader.common.enums import Side
+from algotrader.common.trades import losing_streak
 from algotrader.execution.charges import order_charges
 
 __all__ = ["DayLedger", "RoundTrip", "day_ledger", "round_trips"]
@@ -200,12 +201,10 @@ def day_ledger(
         closing_side = Side.SELL if trip.open_qty > 0 else Side.BUY
         charges += order_charges(closing_side, ltp, abs(trip.open_qty))
 
-    streak = 0
-    for _, net in sorted(finished, key=lambda item: item[0], reverse=True):
-        if net > 0:
-            break
-        if net < 0:
-            streak += 1
+    # Newest first exactly as before (a stable reverse sort keeps trips that
+    # finished at the same instant in the order seen), then handed oldest first.
+    newest_first = sorted(finished, key=lambda item: item[0], reverse=True)
+    streak = losing_streak(net for _, net in reversed(newest_first))
     return DayLedger(
         realised=realised,
         unrealised=unrealised,

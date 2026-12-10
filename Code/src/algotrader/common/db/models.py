@@ -988,7 +988,10 @@ Index("ix_trial_ts", StrategyTrial.trial_ts.desc())
 
 
 class StrategyValidation(Base):
-    """One run of the validation gauntlet."""
+    """One run of the validation gauntlet - recorded only while its strategy is
+    VALIDATING (trigger ``strategy_validation_while_validating``, E12-S10), and
+    never changed after: the latest run is the baseline the strategy is judged
+    against for the rest of its life."""
 
     __tablename__ = "strategy_validation"
 
@@ -1006,9 +1009,25 @@ class StrategyValidation(Base):
     trial_count_at_run: Mapped[int] = mapped_column(Integer, nullable=False)
     trade_count: Mapped[int | None] = mapped_column(Integer)
     max_drawdown_pct: Mapped[Decimal | None] = mapped_column(Pct6)
+    #: The degradation monitor's baseline (E12-S10), per trade in net R like
+    #: ``observed_sharpe`` (mean over sample standard deviation, not annualised):
+    #: the share of trades that made money net of charges, and the deepest fall
+    #: of cumulative net R. ``strategy.degradation`` compares the live record
+    #: with these; a run without them is no baseline and the strategy is demoted.
+    win_rate: Mapped[Decimal | None] = mapped_column(Prob)
+    max_drawdown_r: Mapped[Decimal | None] = mapped_column(Stat)
     regimes_covered: Mapped[list[str] | None] = mapped_column(ARRAY(String))
     holdout_result: Mapped[JsonDict | None] = mapped_column(JsonValue)
     equity_curve: Mapped[JsonDict | None] = mapped_column(JsonValue)
+
+    __table_args__ = (
+        CheckConstraint(
+            "win_rate IS NULL OR (win_rate >= 0 AND win_rate <= 1)", name="win_rate_is_a_share"
+        ),
+        CheckConstraint(
+            "max_drawdown_r IS NULL OR max_drawdown_r >= 0", name="drawdown_r_non_negative"
+        ),
+    )
 
 
 class StrategyPerformance(Base):
@@ -1028,6 +1047,11 @@ class StrategyPerformance(Base):
     realized_sharpe: Mapped[Decimal | None] = mapped_column(Stat)
     #: Realised vs backtested performance — the key degradation signal.
     vs_backtest_ratio: Mapped[Decimal | None] = mapped_column(Pct6)
+
+    __table_args__ = (
+        CheckConstraint("trades >= 0", name="trades_non_negative"),
+        CheckConstraint("wins >= 0 AND wins <= trades", name="wins_within_trades"),
+    )
 
 
 class ShadowSignal(Base):
@@ -1093,13 +1117,22 @@ MUTABLE_TABLES: tuple[str, ...] = (
     "order_fills",
     "positions",
     "trade_journal",
-    "strategy_validation",
     "strategy_performance",
     "shadow_signal",
 )
 
 #: Append-only tables: SELECT and INSERT only, no UPDATE, no DELETE.
-APPEND_ONLY_TABLES: tuple[str, ...] = ("decision_log", "strategy_trial", "strategy_state_change")
+#: ``strategy_validation`` since E12-S10: a gauntlet run is the baseline a
+#: live strategy is judged against; one the application could rewrite would let
+#: anything holding its credentials lower the bar its strategies are held to.
+#: INSERT stays open to the gauntlet, but only while the strategy is VALIDATING
+#: (a trigger): a newer, weaker run added later would be as good as an UPDATE.
+APPEND_ONLY_TABLES: tuple[str, ...] = (
+    "decision_log",
+    "strategy_trial",
+    "strategy_state_change",
+    "strategy_validation",
+)
 
 #: Tables the application may READ and nothing else: their writer is another
 #: role. ``strategy_approval`` is written by :data:`APPROVER_ROLE` (RSK-007).

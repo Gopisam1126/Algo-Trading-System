@@ -839,6 +839,41 @@ class StrategyPromotionConfig(_Model):
         return v
 
 
+class StrategyDegradationConfig(_Model):
+    """When a live strategy is demoted, and when it is retired (STRATEGY_ENGINE.md
+    §8.1; read by ``strategy.degradation``, E12-S10).
+
+    The bounds keep each trigger a trigger: configuration may make one more
+    sensitive, never so lax it can no longer fire. A Sharpe trigger at 1% of the
+    backtest, or a streak of 50, would be present in every log and never act -
+    the inert control QA-SEC-37 warns about. The actions are not configurable:
+    a degraded strategy trades at half size (``execution.service``) and continued
+    decay retires it.
+    """
+
+    #: The live trades an ACTIVE strategy is judged on, newest last; and the
+    #: trades a DEGRADED one must show, all since its demotion, to be restored.
+    rolling_window_trades: int = Field(default=30, ge=10, le=200)
+    #: Demote when the window's Sharpe is below this share of the validated one.
+    sharpe_below_pct_of_backtest: int = Field(default=50, ge=25, le=100)
+    #: Demote when the window's win rate is below this share of the validated one.
+    win_rate_below_pct_of_backtest: int = Field(default=60, ge=25, le=100)
+    #: Demote on this many losing trades in a row (``common.trades.losing_streak``).
+    consecutive_losses: int = Field(default=6, ge=2, le=12)
+    #: A DEGRADED strategy is judged again on this many trades since its
+    #: demotion: still decaying, it is retired.
+    continued_degrade_after_trades: int = Field(default=15, ge=5, le=200)
+
+    @model_validator(mode="after")
+    def _judged_before_restored(self) -> StrategyDegradationConfig:
+        if self.continued_degrade_after_trades > self.rolling_window_trades:
+            raise ValueError(
+                "continued_degrade_after_trades must not exceed rolling_window_trades: a "
+                "degraded strategy would be restored to full size before it was ever judged"
+            )
+        return self
+
+
 class AIGenerationConfig(_Model):
     enabled: bool = False  # Phase 2 — off until the gauntlet exists
     cadence: str = "weekly"
@@ -879,6 +914,7 @@ class StrategyEngineConfig(_Model):
     max_shadow: int = Field(default=10, ge=0)
     validation: StrategyValidationConfig = Field(default_factory=StrategyValidationConfig)
     promotion: StrategyPromotionConfig = Field(default_factory=StrategyPromotionConfig)
+    degradation: StrategyDegradationConfig = Field(default_factory=StrategyDegradationConfig)
     ai_generation: AIGenerationConfig = Field(default_factory=AIGenerationConfig)
 
     @field_validator("max_active")

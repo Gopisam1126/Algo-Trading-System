@@ -200,17 +200,23 @@ class ShadowEvidence:
 
 @dataclass(frozen=True)
 class PaperEvidence:
-    """E12-S10's measure of a strategy's paper record, after costs."""
+    """The paper record, net of charges (``strategy.degradation.paper_evidence``)."""
 
     trades: int
     #: Mean result per trade, in R.
     expectancy_r: Decimal
-    max_drawdown_pct: Decimal
+    #: Deepest fall of cumulative R. In R, not a percentage: a strategy has no
+    #: equity of its own to take a percentage of, and R is what the
+    #: validation's ``max_drawdown_r`` is in, so the approver compares like
+    #: with like (E12-S10).
+    max_drawdown_r: Decimal
 
     def __post_init__(self) -> None:
         _whole(self.trades, "trades")
         _finite(self.expectancy_r, "expectancy_r")
-        _finite(self.max_drawdown_pct, "max_drawdown_pct")
+        _finite(self.max_drawdown_r, "max_drawdown_r")
+        if self.max_drawdown_r < 0:
+            raise LifecycleError(f"a drawdown is 0 or more, not {self.max_drawdown_r}")
 
 
 class Verdict(StrEnum):
@@ -269,10 +275,11 @@ class LifecycleStore(Protocol):
 
 
 class StoredEvidence:
-    """The evidence that exists today: the gauntlet's runs, from
-    ``strategy_validation``. Shadow sessions (E12-S09), the paper record and
-    degradation (E12-S10) have no producer yet: ``None``, and their
-    promotions are refused."""
+    """The gauntlet's runs, from ``strategy_validation``, and nothing else:
+    shadow sessions, the paper record and degradation are ``None`` here, so
+    their moves are refused. ``strategy.monitor.MeasuredEvidence`` extends it
+    with the paper record and the degradation verdict, measured from the
+    order book (E12-S10); shadow sessions have no producer yet (E12-S09)."""
 
     def __init__(self, store: LifecycleStore) -> None:
         self._store = store
@@ -416,7 +423,10 @@ class LifecycleMachine:
     async def _paper_gate(self, sid: str) -> str:
         ev = await self._evidence.paper(sid)
         if ev is None:
-            raise GateRefusedError(f"{sid} has no paper record yet (E12-S10)")
+            raise GateRefusedError(
+                f"{sid} has no paper record that can be accounted for "
+                f"(strategy.monitor.MeasuredEvidence reads it)"
+            )
         short = []
         if ev.trades < self._promotion.paper_min_trades:
             short.append(f"{ev.trades} trades < {self._promotion.paper_min_trades}")
@@ -427,7 +437,7 @@ class LifecycleMachine:
             raise GateRefusedError(f"{sid}'s paper record is short: {'; '.join(short)}")
         return (
             f"paper: {ev.trades} trades, expectancy {ev.expectancy_r}R, "
-            f"max drawdown {ev.max_drawdown_pct}% (no limit configured: the approver judges)"
+            f"max drawdown {ev.max_drawdown_r}R (no limit configured: the approver judges)"
         )
 
     @staticmethod

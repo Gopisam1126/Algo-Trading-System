@@ -115,7 +115,7 @@ def _move(
 
 
 SHADOW_OK = ShadowEvidence(sessions=20, agreement=SHADOW_MIN_AGREEMENT, infeasible_signals=0)
-PAPER_OK = PaperEvidence(trades=30, expectancy_r=Decimal("0.15"), max_drawdown_pct=Decimal("6.5"))
+PAPER_OK = PaperEvidence(trades=30, expectancy_r=Decimal("0.15"), max_drawdown_r=Decimal("6.5"))
 
 
 class TestTheTransitions:
@@ -231,7 +231,7 @@ class TestEachGate:
             _move(Store(S.SHADOW), S.PAPER, SYSTEM, evidence)
 
     def test_paper_to_approval_waits_for_its_producer(self) -> None:
-        with pytest.raises(GateRefusedError, match="no paper record yet"):
+        with pytest.raises(GateRefusedError, match="no paper record that can be accounted for"):
             _move(Store(S.PAPER), S.AWAITING_APPROVAL, SYSTEM)
 
     @pytest.mark.parametrize(
@@ -254,7 +254,7 @@ class TestEachGate:
 
     def test_a_paper_record_at_the_thresholds_passes_and_shows_the_drawdown(self) -> None:
         t = _move(Store(S.PAPER), S.AWAITING_APPROVAL, SYSTEM, Facts(paper=PAPER_OK))
-        assert "30 trades, expectancy 0.15R, max drawdown 6.5%" in t.reason
+        assert "30 trades, expectancy 0.15R, max drawdown 6.5R" in t.reason
         assert "the approver judges" in t.reason
 
     @pytest.mark.parametrize(
@@ -396,12 +396,12 @@ class TestTheEvidenceIsWellFormed:
             )
 
     @pytest.mark.parametrize(
-        "kw", [{"trades": -1}, {"expectancy_r": 0.2}, {"max_drawdown_pct": Decimal("Infinity")}]
+        "kw", [{"trades": -1}, {"expectancy_r": 0.2}, {"max_drawdown_r": Decimal("Infinity")}]
     )
     def test_a_paper_record_that_cannot_be(self, kw: dict[str, Any]) -> None:
         with pytest.raises(LifecycleError):
             PaperEvidence(
-                **{"trades": 30, "expectancy_r": Decimal(1), "max_drawdown_pct": Decimal(1), **kw}
+                **{"trades": 30, "expectancy_r": Decimal(1), "max_drawdown_r": Decimal(1), **kw}
             )
 
     def test_a_verdict_is_one_of_three(self) -> None:
