@@ -100,6 +100,9 @@ WIRED: dict[str, str] = {
     "ai.confidence.treat_conflict_as_no_trade": "src/algotrader/execution/service.py",
     "ai.fallback_on_timeout": "src/algotrader/common/config.py",  # fixed: skip_trade
     "strategy_engine.promotion.require_human_approval": "src/algotrader/common/config.py",
+    "strategy_engine.promotion.shadow_min_sessions": "src/algotrader/strategy/lifecycle.py",
+    "strategy_engine.promotion.paper_min_trades": "src/algotrader/strategy/lifecycle.py",
+    "strategy_engine.promotion.paper_min_expectancy_r": "src/algotrader/strategy/lifecycle.py",
     "strategy_engine.ai_generation.require_hypothesis": "src/algotrader/common/config.py",
     "strategy_engine.ai_generation.cadence": "src/algotrader/common/config.py",
     "autonomy.level": "src/algotrader/execution/service.py",
@@ -125,7 +128,6 @@ RESERVED: dict[str, str] = {
     "strategy_engine.enabled": "E12-S09 / E18-S04 - strategy management",
     "strategy_engine.max_": "E12-S09 / E18-S04",
     "strategy_engine.validation.": "E12-S05..S08 - the gauntlet",
-    "strategy_engine.promotion.": "E12-S09 / E12-S10 - shadow, paper, promotion",
     "strategy_engine.ai_generation.": "E12-S11 - AI strategy generation (enabled: false)",
     "autonomy.max_position_value_pct": "E16-S02 - envelope evaluation (L3 refuses until then)",
     "autonomy.min_ai_confidence": "E16-S02",

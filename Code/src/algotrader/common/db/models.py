@@ -845,6 +845,9 @@ class Strategy(Base):
     approved_at: Mapped[dt.datetime | None] = mapped_column(Ts)
     state_changed_at: Mapped[dt.datetime] = mapped_column(Ts, nullable=False)
     retirement_reason: Mapped[str | None] = mapped_column(Text)
+    #: The reason for the NEXT change of state, set in the same UPDATE; the
+    #: ``strategy_state_transition`` trigger records it and clears it (E12-S02).
+    state_reason: Mapped[str | None] = mapped_column(Text)
 
     __table_args__ = (
         # BR-5: the human approval gate, enforced by the database - for every
@@ -877,6 +880,31 @@ Index(
     Strategy.state,
     postgresql_where=text("state IN ('ACTIVE', 'DEGRADED', 'SHADOW', 'PAPER')"),
 )
+
+
+class StrategyStateChange(Base):
+    """Every change of a strategy's state, written by the database itself in
+    the statement that makes it (trigger ``strategy_state_transition``,
+    E12-S02): from, to, why, when (the database's clock) and who - the role
+    the writer acted as and the login it connected with. Append-only."""
+
+    __tablename__ = "strategy_state_change"
+
+    id: Mapped[int] = mapped_column(BigInteger, sa.Identity(always=True), primary_key=True)
+    strategy_id: Mapped[str] = mapped_column(String(64), ForeignKey("strategy.id"), nullable=False)
+    dsl_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    from_state: Mapped[str] = mapped_column(String(24), nullable=False)
+    to_state: Mapped[str] = mapped_column(String(24), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    changed_at: Mapped[dt.datetime] = mapped_column(Ts, nullable=False, server_default=func.now())
+    changed_as: Mapped[str] = mapped_column(String(64), nullable=False)
+    changed_login: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("reason <> ''", name="says_why"),
+        CheckConstraint("from_state <> to_state", name="is_a_change"),
+        Index("ix_strategy_state_change_strategy", "strategy_id", "changed_at"),
+    )
 
 
 class StrategyApproval(Base):
@@ -1071,7 +1099,7 @@ MUTABLE_TABLES: tuple[str, ...] = (
 )
 
 #: Append-only tables: SELECT and INSERT only, no UPDATE, no DELETE.
-APPEND_ONLY_TABLES: tuple[str, ...] = ("decision_log", "strategy_trial")
+APPEND_ONLY_TABLES: tuple[str, ...] = ("decision_log", "strategy_trial", "strategy_state_change")
 
 #: Tables the application may READ and nothing else: their writer is another
 #: role. ``strategy_approval`` is written by :data:`APPROVER_ROLE` (RSK-007).
@@ -1092,6 +1120,7 @@ LIFECYCLE_COLUMNS: dict[str, tuple[str, ...]] = {
         "state",
         "state_changed_at",
         "retirement_reason",
+        "state_reason",
     ),
 }
 

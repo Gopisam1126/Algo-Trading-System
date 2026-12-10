@@ -28,7 +28,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from algotrader.common.db.repositories import StrategyRepository
+from algotrader.common.db.repositories import StrategyLifecycleRepository, StrategyRepository
 from algotrader.common.enums import StrategyOrigin, StrategyState
 from algotrader.common.text import MAX_DETAIL
 from algotrader.strategy.dsl import StrategyDocument, load_strategy_yaml
@@ -111,6 +111,14 @@ class TestRegistrationNeverArms:
         contract = {"insert_strategy", "strategy_by_id", "strategy_by_hash", "all_strategies"}
         assert public(StrategyStore) == contract
         assert public(StrategyRepository) == contract
+        # E12-S02: the lifecycle has its own store, which reads a strategy and
+        # changes its state - the lifecycle columns - and nothing else.
+        assert public(StrategyLifecycleRepository) == {
+            "strategy_by_id",
+            "change_state",
+            "state_history",
+            "latest_validation",
+        }
 
 
 class TestAStoredRowCannotRunAsSomethingElse:

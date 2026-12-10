@@ -40,7 +40,7 @@ from algotrader.strategy.registry import (
     StrategyRegistry,
     row_for,
 )
-from tests.approvals import approve
+from tests.approvals import approve, walk
 from tests.conftest import CODE_ROOT
 
 pytestmark = [pytest.mark.integration]
@@ -79,6 +79,7 @@ def _no_strategies_survive(migrated_database: str) -> Iterator[None]:
     def wipe() -> None:
         with psycopg.connect(_owner_dsn(migrated_database), autocommit=True) as conn:
             conn.execute("DELETE FROM strategy_approval")
+            conn.execute("DELETE FROM strategy_state_change")
             conn.execute("DELETE FROM strategy")
 
     wipe()
@@ -165,9 +166,7 @@ class TestTheApplicationRoleRegistersAndLoads:
         self, factory: async_sessionmaker[AsyncSession], app: psycopg.Connection
     ) -> None:
         await _register(factory, _runnable_seed())
-        app.execute(
-            "UPDATE strategy SET state = 'PAPER', state_changed_at = now() WHERE id = 'orb_classic'"
-        )
+        walk(app, "orb_classic", "PAPER")  # DRAFT, VALIDATING, SHADOW, PAPER (E12-S02)
         app.commit()
 
         loaded = await _load(factory)
@@ -292,7 +291,8 @@ class TestTheDocumentCannotChange:
         doc = _runnable_seed()
         await _register(factory, doc)
         await _register(factory, _variant(doc, "orb_other_v1", 1.8), T0 + dt.timedelta(minutes=1))
-        owner.execute("UPDATE strategy SET state = 'PAPER'")
+        for strategy_id in ("orb_classic", "orb_other_v1"):
+            walk(owner, strategy_id, "PAPER")
         owner.execute(
             "UPDATE strategy SET dsl = jsonb_set(dsl, '{entry,all_of,1,params,threshold}', '0.2') "
             "WHERE id = 'orb_classic'"
@@ -328,19 +328,20 @@ class TestTheTableRefusesWhatTheRegistryWouldNever:
     ) -> None:
         """Holds the migration's frozen list to the enum, in both directions
         with the test below."""
-        if not state.places_live_orders:
-            _insert(app, self._row(state=state.value))
-            return
-        # A live state is reached only through an approval (RSK-007).
-        row = self._row(state="AWAITING_APPROVAL")
+        # Born DRAFT and walked there - every state is reached through
+        # STRATEGY_ENGINE 4's transitions (E12-S02), a live one through an
+        # approval (RSK-007).
+        row = self._row()
         _insert(app, row)
-        approve(app, row["id"])
-        app.execute("SET ROLE algotrader_app")
-        app.execute("UPDATE strategy SET state = %s WHERE id = %s", (state.value, row["id"]))
+        walk(app, row["id"], state.value)
+        reached = app.execute("SELECT state FROM strategy WHERE id = %s", (row["id"],)).fetchone()
+        assert reached == (state.value,)
 
     @pytest.mark.parametrize("state", ["active", "LIVE", "", "ACTIVE "])
     def test_a_state_that_is_not_one_is_refused(self, app: psycopg.Connection, state: str) -> None:
-        with pytest.raises(psycopg.errors.CheckViolation, match="known_state"):
+        """Since E12-S02 the transition trigger refuses it first (a strategy is
+        born DRAFT); ``known_state`` stays behind it as a second guard."""
+        with pytest.raises(psycopg.errors.CheckViolation, match="born DRAFT"):
             _insert(app, self._row(state=state))
 
     @pytest.mark.parametrize(
@@ -419,7 +420,7 @@ class TestAnApprovalIsNotTheApplicationsToWrite:
         self, factory: async_sessionmaker[AsyncSession], owner: psycopg.Connection
     ) -> None:
         await _register(factory, _runnable_seed())
-        owner.execute("UPDATE strategy SET state = 'AWAITING_APPROVAL' WHERE id = 'orb_classic'")
+        walk(owner, "orb_classic", "AWAITING_APPROVAL")
         owner.execute(f"SET ROLE {APPROVER_ROLE}")
         try:
             with pytest.raises(psycopg.errors.CheckViolation, match="does not hold"):
@@ -435,7 +436,7 @@ class TestAnApprovalIsNotTheApplicationsToWrite:
         self, factory: async_sessionmaker[AsyncSession], owner: psycopg.Connection
     ) -> None:
         await _register(factory, _runnable_seed())
-        owner.execute("UPDATE strategy SET state = 'AWAITING_APPROVAL' WHERE id = 'orb_classic'")
+        walk(owner, "orb_classic", "AWAITING_APPROVAL")
         login = owner.execute("SELECT session_user").fetchone()
         assert login is not None
         owner.execute(f"SET ROLE {APPROVER_ROLE}")
@@ -464,7 +465,7 @@ class TestAnApprovalIsNotTheApplicationsToWrite:
         database refuses it first, and the two agree on what an approval is
         (QA, 18 Nov 2026: the trigger accepted any member)."""
         await _register(factory, _runnable_seed())
-        owner.execute("UPDATE strategy SET state = 'AWAITING_APPROVAL' WHERE id = 'orb_classic'")
+        walk(owner, "orb_classic", "AWAITING_APPROVAL")
         owner.execute("DROP ROLE IF EXISTS qa_approver_member")
         owner.execute(f"CREATE ROLE qa_approver_member NOLOGIN IN ROLE {APPROVER_ROLE}")
         try:
@@ -510,11 +511,12 @@ class TestAnApprovalIsNotTheApplicationsToWrite:
     ) -> None:
         """The load stands behind the trigger, as it stands behind the grants."""
         await _register(factory, _runnable_seed())
+        walk(owner, "orb_classic", "AWAITING_APPROVAL")  # legal so far (E12-S02)
         owner.execute("ALTER TABLE strategy DISABLE TRIGGER strategy_live_needs_approval")
         try:
             owner.execute(
                 "UPDATE strategy SET state = 'ACTIVE', approved_by = 'anyone', "
-                "approved_at = now() WHERE id = 'orb_classic'"
+                "approved_at = now(), state_reason = 'no approval' WHERE id = 'orb_classic'"
             )
         finally:
             owner.execute("ALTER TABLE strategy ENABLE TRIGGER strategy_live_needs_approval")
@@ -530,7 +532,10 @@ class TestAnApprovalIsNotTheApplicationsToWrite:
         approve(owner, "orb_classic", approved_by="the owner")
         owner.execute("SET ROLE algotrader_app")
         try:
-            owner.execute("UPDATE strategy SET state = 'ACTIVE' WHERE id = 'orb_classic'")
+            owner.execute(
+                "UPDATE strategy SET state = 'ACTIVE', state_reason = 'approved: live' "
+                "WHERE id = 'orb_classic'"
+            )
         finally:
             owner.execute("RESET ROLE")
         loaded = await _load(factory)
