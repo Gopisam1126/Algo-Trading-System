@@ -2648,6 +2648,15 @@ blocks trading when any critical service is unhealthy.
 
 Correlation ID binding across all services.
 
+### E20-S07 · A heartbeat that sees its own datastores
+`P1` `Phase 6` `🟠` `OPS` · **1 day** · deps: E20-S05, E23-S08 · raised by E23-S08 (SIT-014)
+
+With its database stopped for 40 s after the close, `execution-svc` beat READY and logged nothing:
+READY means the last reconciliation cycle succeeded, and none runs outside the session. Each beat
+checks the service's datastores (a bounded `SELECT 1`) and reads DEGRADED naming the one that does
+not answer; a failed last cycle is named as such, not as "not yet restored". No money path: an
+entry is recorded before it is sent and fails closed.
+
 ---
 ---
 
