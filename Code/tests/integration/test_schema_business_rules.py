@@ -25,7 +25,7 @@ from typing import ClassVar
 import psycopg
 import pytest
 
-from tests.approvals import approve
+from tests.approvals import approve, move
 
 pytestmark = [pytest.mark.integration]
 
@@ -323,9 +323,9 @@ class TestStrategyApprovalGate:
     def test_br5_active_with_approval_is_accepted(self, conn: psycopg.Connection) -> None:
         """An approval of the document by the approver role (RSK-007)."""
         sid = f"strat-{uuid.uuid4().hex[:8]}"
-        self._insert_strategy(conn, id=sid, state="AWAITING_APPROVAL")
-        approve(conn, sid)
-        conn.execute("UPDATE strategy SET state = 'ACTIVE' WHERE id = %s", (sid,))
+        self._insert_strategy(conn, id=sid, state="DRAFT")  # born DRAFT (E12-S02)
+        approve(conn, sid)  # walks it to AWAITING_APPROVAL, then approves
+        move(conn, sid, "ACTIVE", "approved")
         row = conn.execute("SELECT approved_by FROM strategy WHERE id = %s", (sid,)).fetchone()
         assert row is not None and row[0] == "operator", "the approver was not copied"
 

@@ -63,12 +63,15 @@ from algotrader.common.db.models import (
     ShadowSignal,
     Strategy,
     StrategyApproval,
+    StrategyStateChange,
     StrategyTrial,
+    StrategyValidation,
 )
 from algotrader.common.enums import (
     Exchange,
     PositionStatus,
     StrategyOrigin,
+    StrategyState,
     Timeframe,
     TrialOutcome,
 )
@@ -1796,6 +1799,85 @@ class StrategyRepository:
         )
         approvals = await self._approvals()
         return [_strategy_to_dict(r, approvals) for r in rows]
+
+
+class StrategyLifecycleRepository:
+    """A strategy's state, for :class:`algotrader.strategy.lifecycle.LifecycleMachine`
+    (E12-S02) - the one place the application changes it.
+
+    Apart from :class:`StrategyRepository` on purpose: the registry's store
+    inserts and reads, and offers no way to change a row
+    (``tests/security/test_strategy_registry_integrity.py``). This one reads a
+    strategy through it and changes only the lifecycle columns, which is all
+    the application role may UPDATE; the database refuses any transition
+    STRATEGY_ENGINE 4 does not have, and records each change.
+    """
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+        self._strategies = StrategyRepository(session)
+
+    async def strategy_by_id(self, strategy_id: str) -> dict[str, Any] | None:
+        return await self._strategies.strategy_by_id(strategy_id)
+
+    async def change_state(
+        self, strategy_id: str, *, from_state: str, to_state: str, reason: str
+    ) -> bool:
+        """Move a strategy - only if it is still in ``from_state``, the state its
+        gate was checked in. False: something moved it first, and nothing was
+        written. The database refuses a transition STRATEGY_ENGINE 4 does not
+        have, records the change with ``reason`` in ``strategy_state_change``
+        and stamps ``state_changed_at`` with its own clock (E12-S02)."""
+        values: dict[str, Any] = {"state": to_state, "state_reason": reason}
+        if to_state == StrategyState.RETIRED.value:
+            values["retirement_reason"] = reason
+        result = await self._session.execute(
+            update(Strategy)
+            .where(Strategy.id == strategy_id, Strategy.state == from_state)
+            .values(**values)
+            .returning(Strategy.id)
+        )
+        return result.scalar_one_or_none() is not None
+
+    async def state_history(self, strategy_id: str) -> list[dict[str, Any]]:
+        """Every change of the strategy's state, oldest first."""
+        rows = (
+            (
+                await self._session.execute(
+                    select(StrategyStateChange)
+                    .where(StrategyStateChange.strategy_id == strategy_id)
+                    .order_by(StrategyStateChange.changed_at, StrategyStateChange.id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [
+            {
+                "from_state": r.from_state,
+                "to_state": r.to_state,
+                "reason": r.reason,
+                "changed_at": r.changed_at,
+                "changed_as": r.changed_as,
+                "changed_login": r.changed_login,
+                "dsl_hash": r.dsl_hash,
+            }
+            for r in rows
+        ]
+
+    async def latest_validation(self, strategy_id: str) -> dict[str, Any] | None:
+        """The strategy's most recent gauntlet run (``strategy_validation``)."""
+        row = (
+            await self._session.execute(
+                select(StrategyValidation)
+                .where(StrategyValidation.strategy_id == strategy_id)
+                .order_by(StrategyValidation.run_at.desc(), StrategyValidation.id.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            return None
+        return {"id": row.id, "passed": row.passed, "run_at": row.run_at}
 
 
 class StrategyApprovalRepository:

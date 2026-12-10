@@ -38,6 +38,7 @@ from algotrader.strategy.registry import (
     register_directory,
 )
 from algotrader.strategy.runtime import StrategyEvaluator
+from tests.approvals import walk
 from tests.integration.test_tick_to_trigger import STRATEGY, Pipeline, _session_ticks
 
 pytestmark = [pytest.mark.integration]
@@ -67,6 +68,7 @@ def _empty_registry(migrated_database: str) -> Iterator[None]:
     def wipe() -> None:
         with psycopg.connect(_owner_dsn(migrated_database), autocommit=True) as conn:
             conn.execute("DELETE FROM strategy_approval")
+            conn.execute("DELETE FROM strategy_state_change")
             conn.execute("DELETE FROM strategy")
 
     wipe()
@@ -102,10 +104,8 @@ def operator(migrated_database: str) -> Iterator[psycopg.Connection]:
 
 
 def _move(operator: psycopg.Connection, strategy_id: str, state: StrategyState) -> None:
-    operator.execute(
-        "UPDATE strategy SET state = %s, state_changed_at = now() WHERE id = %s",
-        (state.value, strategy_id),
-    )
+    """Along STRATEGY_ENGINE 4's path, each step with its reason (E12-S02)."""
+    walk(operator, strategy_id, state.value)
 
 
 async def _start(

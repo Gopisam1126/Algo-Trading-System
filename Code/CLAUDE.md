@@ -1017,6 +1017,21 @@ Recorded because each was believed, written down, and wrong.
   start, and `ran_was_started` refused it although the real row had one.
   Finish a row that must exist by `UPDATE ... RETURNING`, and count what
   RETURNING returns (E11-S01).
+- **"A rule held in Python holds."** Only for Python. The registry wrote DRAFT
+  and nothing moved a state, yet six test files jumped strategies DRAFT to
+  PAPER with one UPDATE - and so could anything else holding the app's
+  credentials. The transitions are a trigger now, for every writer, and the
+  pair test compares the database's 100 answers with `TRANSITIONS` (E12-S02).
+- **"Two triggers on one row are one check."** They fire in NAME order: the
+  approval trigger refuses an illegal move INTO a live state before the
+  transition trigger sees it, so a test asserting "refused as a transition"
+  saw the approval's message. Isolate the check under test (the pair probe
+  disables the other inside a rolled-back transaction) - and assert the
+  refusal's reason, not just that it refused (E12-S02).
+- **"A new method on the repository is a small change."** It moved a design
+  boundary: E12-S01's store offers insert and read only, and a security test
+  holds it to that. The lifecycle got its own repository instead of three
+  more methods there (E12-S02).
 
 - **E15-S15 end of day** — `execution/end_of_day.py` and `execution/day_stats.py`.
   After `books_close(day)` (the close, or the CAS auction's end - 15:40 from
@@ -1107,6 +1122,17 @@ Recorded because each was believed, written down, and wrong.
   the database: the app role may UPDATE only `models.LIFECYCLE_COLUMNS` and
   cannot DELETE (migration `a986f25d3838`). A change is a new id with
   `version = parent.version + 1` and `parent_id`.
+
+- **E12-S02 the lifecycle** — `strategy/lifecycle.py`:
+  `LifecycleMachine(StrategyLifecycleRepository(session), promotion).move(id,
+  to, decision=Decision(actor, reason))` checks the transition
+  (`TRANSITIONS`, STRATEGY_ENGINE 4) and its gate (validation run; shadow and
+  paper evidence - absent until E12-S09 / E12-S10, so refused; the approver's
+  approval; the degradation verdict or a person), then moves with a
+  CONDITIONAL update (stale -> `StaleStateError`). The database holds the same
+  23 transitions for every writer (migration `f3b7c2d9e8a1`): born DRAFT, a
+  reason required in `state_reason`, each change recorded in the append-only
+  `strategy_state_change`. Tests reach a state through `tests.approvals.walk`.
 
 - **"BR-5 keeps unapproved strategies off live capital."** It kept them out
   of ACTIVE. DEGRADED places live orders too, and `UPDATE strategy SET state

@@ -1429,11 +1429,11 @@ A/B a cheaper tier for in-session review and compare decision quality.
 `P0` `Phase 5` `🔴` `FEAT` · **1.5 days** · deps: E12-S01
 
 **Tasks**
-- [ ] Implement the state machine from STRATEGY_ENGINE §4
-- [ ] Gate conditions per transition
-- [ ] **Human approval required for ACTIVE — not overridable**
-- [ ] State change audit trail
-- [ ] Illegal transitions rejected
+- [x] Implement the state machine from STRATEGY_ENGINE §4 (`strategy/lifecycle.py`; the database holds the same transitions)
+- [x] Gate conditions per transition (shadow and paper evidence wait for E12-S09 / E12-S10)
+- [x] **Human approval required for ACTIVE — not overridable** (the database since RSK-007; the machine checks it first)
+- [x] State change audit trail (`strategy_state_change`, written by the database)
+- [x] Illegal transitions rejected, for every writer
 
 **Acceptance**
 - 🔴 No code path promotes a strategy to ACTIVE without a recorded human approval

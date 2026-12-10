@@ -68,6 +68,7 @@ from algotrader.signals.loop import (
 from algotrader.signals.source import GROUP, RedisBarSource, deliver, replay_today
 from algotrader.strategy.dsl import load_strategy_yaml
 from algotrader.strategy.registry import RunnableStrategy, StrategyRegistry
+from tests.approvals import walk
 
 pytestmark = [pytest.mark.integration]
 
@@ -128,6 +129,7 @@ def _wipe(conn: psycopg.Connection) -> None:
     conn.execute("DELETE FROM plan_candidate")
     conn.execute("DELETE FROM daily_plan")
     conn.execute("DELETE FROM strategy_approval")
+    conn.execute("DELETE FROM strategy_state_change")
     conn.execute("DELETE FROM strategy")
     symbols = [*PLANNED, VETOED]
     conn.execute(
@@ -236,8 +238,8 @@ async def _premarket(owner: psycopg.Connection, factory: async_sessionmaker[Asyn
         registry = StrategyRegistry(StrategyRepository(await _as_app(session)))
         await registry.register(PAPER_DOC, now=ist(YESTERDAY, 18, 0))
         await registry.register(SHADOW_DOC, now=ist(YESTERDAY, 18, 1))
-    owner.execute("UPDATE strategy SET state = 'PAPER' WHERE id = 'sit27_paper'")
-    owner.execute("UPDATE strategy SET state = 'SHADOW' WHERE id = 'sit27_shadow'")
+    walk(owner, "sit27_paper", "PAPER")  # STRATEGY_ENGINE 4's path (E12-S02)
+    walk(owner, "sit27_shadow", "SHADOW")
 
 
 # ---------------------------------------------------------------------------
