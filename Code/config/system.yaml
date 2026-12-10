@@ -218,6 +218,16 @@ strategy_engine:
     paper_min_expectancy_r: 0.15
     require_human_approval: true  # cannot be disabled
 
+  degradation:                    # STRATEGY_ENGINE 8.1 - read by strategy/degradation.py
+    rolling_window_trades: 30     # an ACTIVE strategy is judged on its last 30 live trades
+    sharpe_below_pct_of_backtest: 50      # demote below half the validated Sharpe (25-100)
+    win_rate_below_pct_of_backtest: 60    # demote below 60% of the validated win rate (25-100)
+    consecutive_losses: 6         # demote on 6 losses in a row (2-12)
+    continued_degrade_after_trades: 15    # judged again 15 trades after demotion: still
+                                          # decaying -> RETIRED; a clean 30 -> ACTIVE
+    # Not configurable: a DEGRADED strategy trades at half size, and the
+    # drawdown trigger (worse than the validated maximum) is always on.
+
   ai_generation:
     enabled: false                # Phase 2 — build the gauntlet FIRST
     cadence: weekly               # 'continuous' is rejected by validation

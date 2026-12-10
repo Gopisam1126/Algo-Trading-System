@@ -1430,7 +1430,7 @@ A/B a cheaper tier for in-session review and compare decision quality.
 
 **Tasks**
 - [x] Implement the state machine from STRATEGY_ENGINE §4 (`strategy/lifecycle.py`; the database holds the same transitions)
-- [x] Gate conditions per transition (shadow and paper evidence wait for E12-S09 / E12-S10)
+- [x] Gate conditions per transition (shadow evidence waits for E12-S09; the paper record and degradation came with E12-S10)
 - [x] **Human approval required for ACTIVE — not overridable** (the database since RSK-007; the machine checks it first)
 - [x] State change audit trail (`strategy_state_change`, written by the database)
 - [x] Illegal transitions rejected, for every writer
@@ -1554,15 +1554,16 @@ parameter sensitivity (±20%) · India tradability.
 > losing streak does not persist through inattention.
 
 **Tasks**
-- [ ] Rolling window performance vs validated expectation
-- [ ] Triggers: Sharpe ratio, consecutive losses, drawdown, win rate, regime absence
-- [ ] ACTIVE → DEGRADED (50% size) automatically
-- [ ] DEGRADED → RETIRED after continued decay
-- [ ] `vs_backtest_ratio` tracked daily
-- [ ] Alert on every demotion
+- [x] Rolling window performance vs validated expectation (`strategy/degradation.py`: the last 30 live trades, net R, against the latest validation run)
+- [x] Triggers: Sharpe ratio, consecutive losses, drawdown, win rate - regime absence waits for E09 (Applicability already refuses entries)
+- [x] ACTIVE → DEGRADED (50% size) automatically (`strategy/monitor.py`, through `LifecycleMachine`)
+- [x] DEGRADED → RETIRED after continued decay (15 trades since the demotion); 30 clean trades restore it
+- [x] `vs_backtest_ratio` tracked daily (`strategy_performance`)
+- [x] Alert on every demotion (and every retirement, restoration, refusal and failure - after the commit)
 
 **Acceptance**
-- 🔴 Demotion is automatic; promotion is never automatic
+- 🔴 Demotion is automatic; promotion is never automatic - the monitor makes no move toward live capital it does not already hold, and restores DEGRADED only on its own verdict
+- 🔴 A live strategy the monitor cannot judge (no baseline, an unpriceable trade) is never left at full size
 
 ---
 

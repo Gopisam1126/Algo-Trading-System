@@ -103,6 +103,18 @@ WIRED: dict[str, str] = {
     "strategy_engine.promotion.shadow_min_sessions": "src/algotrader/strategy/lifecycle.py",
     "strategy_engine.promotion.paper_min_trades": "src/algotrader/strategy/lifecycle.py",
     "strategy_engine.promotion.paper_min_expectancy_r": "src/algotrader/strategy/lifecycle.py",
+    # E12-S10: the degradation monitor's triggers (STRATEGY_ENGINE 8.1).
+    "strategy_engine.degradation.rolling_window_trades": "src/algotrader/strategy/degradation.py",
+    "strategy_engine.degradation.sharpe_below_pct_of_backtest": (
+        "src/algotrader/strategy/degradation.py"
+    ),
+    "strategy_engine.degradation.win_rate_below_pct_of_backtest": (
+        "src/algotrader/strategy/degradation.py"
+    ),
+    "strategy_engine.degradation.consecutive_losses": "src/algotrader/strategy/degradation.py",
+    "strategy_engine.degradation.continued_degrade_after_trades": (
+        "src/algotrader/strategy/degradation.py"
+    ),
     "strategy_engine.ai_generation.require_hypothesis": "src/algotrader/common/config.py",
     "strategy_engine.ai_generation.cadence": "src/algotrader/common/config.py",
     "autonomy.level": "src/algotrader/execution/service.py",

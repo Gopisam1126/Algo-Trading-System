@@ -100,9 +100,7 @@ class Evidence(StoredEvidence):
         return ShadowEvidence(sessions=22, agreement=Decimal("0.86"), infeasible_signals=0)
 
     async def paper(self, strategy_id: str) -> PaperEvidence | None:
-        return PaperEvidence(
-            trades=34, expectancy_r=Decimal("0.21"), max_drawdown_pct=Decimal("4.2")
-        )
+        return PaperEvidence(trades=34, expectancy_r=Decimal("0.21"), max_drawdown_r=Decimal("4.2"))
 
 
 async def _move(engine: AsyncEngine, to: StrategyState, decision: Decision, **kw: Any) -> Any:
@@ -188,7 +186,7 @@ def test_a_strategys_whole_life_as_the_services_login(dbs: dict[str, str]) -> No
     ]
     assert {h["changed_login"] for h in history} == {"algotrader_svc"}
     assert "shadow: 22 sessions, agreement 0.86" in history[2]["reason"]
-    assert "max drawdown 4.2% (no limit configured: the approver judges)" in history[3]["reason"]
+    assert "max drawdown 4.2R (no limit configured: the approver judges)" in history[3]["reason"]
     assert history[4]["reason"] == "Gopi: go live [approved by Gopi]"
     assert history[6]["reason"] == "system:kill-switch: kill switch armed [quarantined]"
     times = [h["changed_at"] for h in history]

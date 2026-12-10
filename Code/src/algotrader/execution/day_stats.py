@@ -59,7 +59,7 @@ from uuid import UUID
 
 from algotrader.execution.day_ledger import DayLedger, RoundTrip, day_ledger, round_trips
 
-__all__ = ["DayStatistics", "TradeOutcome", "TradeResult", "day_statistics"]
+__all__ = ["DayStatistics", "TradeOutcome", "TradeResult", "day_statistics", "r_multiple"]
 
 #: R is reported to the hundredth: finer is noise against a fill's slippage.
 R_PLACES: Final = Decimal("0.01")
@@ -162,7 +162,9 @@ class DayStatistics:
         return not self.unexplained_closes and not self.still_open
 
 
-def _r_multiple(net: Decimal, row: Mapping[str, Any]) -> Decimal | None:
+def r_multiple(net: Decimal, row: Mapping[str, Any]) -> Decimal | None:
+    """``net`` over the risk the closed row opened with, to the hundredth; None
+    with no risk to divide by. The strategy record (E12-S10) reads it too."""
     entry, stop, quantity = row.get("entry_price"), row.get("stop_price"), row.get("quantity")
     if entry is None or stop is None or not quantity:
         return None
@@ -218,7 +220,7 @@ def day_statistics(
                 charges=trip.charges,
                 position_id=None if row is None else int(row["position_id"]),
                 exit_reason=None if row is None else str(row.get("exit_reason")),
-                r_multiple=None if row is None else _r_multiple(net, row),
+                r_multiple=None if row is None else r_multiple(net, row),
             )
         )
     unexplained = tuple(int(r["position_id"]) for cid, r in rows.items() if cid not in explained)

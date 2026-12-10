@@ -63,6 +63,7 @@ from algotrader.common.db.models import (
     ShadowSignal,
     Strategy,
     StrategyApproval,
+    StrategyPerformance,
     StrategyStateChange,
     StrategyTrial,
     StrategyValidation,
@@ -1382,6 +1383,23 @@ class OrderRepository:
         )
         return [await self._order_to_dict(r) for r in rows]
 
+    async def orders_for_correlations(self, ids: Sequence[Any]) -> list[dict[str, Any]]:
+        """Every order of these correlation ids, any status, in placement order
+        (E12-S10: a closed position's round trip, whatever day it ran)."""
+        wanted = list({uuid.UUID(str(i)) for i in ids})
+        if not wanted:
+            return []
+        rows = (
+            (
+                await self._session.execute(
+                    select(Order).where(Order.correlation_id.in_(wanted)).order_by(Order.id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [await self._order_to_dict(r) for r in rows]
+
     async def apply_broker_state(
         self,
         client_order_id: str,
@@ -1572,6 +1590,23 @@ class PositionRepository:
                     select(Position)
                     .where(Position.status == PositionStatus.CLOSED.value)
                     .where(Position.closed_at >= since)
+                    .order_by(Position.closed_at, Position.id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [await self._position_to_dict(r) for r in rows]
+
+    async def closed_for_strategy(self, strategy_id: str) -> list[dict[str, Any]]:
+        """Every CLOSED position of ``strategy_id``, oldest close first (E12-S10:
+        the degradation monitor's record of what the strategy did)."""
+        rows = (
+            (
+                await self._session.execute(
+                    select(Position)
+                    .where(Position.strategy_id == strategy_id)
+                    .where(Position.status == PositionStatus.CLOSED.value)
                     .order_by(Position.closed_at, Position.id)
                 )
             )
@@ -1877,7 +1912,88 @@ class StrategyLifecycleRepository:
         ).scalar_one_or_none()
         if row is None:
             return None
-        return {"id": row.id, "passed": row.passed, "run_at": row.run_at}
+        return {
+            "id": row.id,
+            "passed": row.passed,
+            "run_at": row.run_at,
+            # The degradation monitor's baseline (E12-S10): per trade, in net R.
+            "observed_sharpe": row.observed_sharpe,
+            "win_rate": row.win_rate,
+            "max_drawdown_r": row.max_drawdown_r,
+        }
+
+
+class StrategyPerformanceRepository:
+    """The degradation monitor's store (E12-S10): which strategies it watches,
+    and each day's figures in ``strategy_performance``."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def strategies_in(self, states: Sequence[str]) -> list[str]:
+        """Ids of the strategies in ``states``, in registration order."""
+        known = {s.value for s in StrategyState}
+        unknown = [s for s in states if s not in known]
+        if unknown:
+            raise ValueError(f"not strategy states: {unknown}")
+        rows = await self._session.execute(
+            select(Strategy.id)
+            .where(Strategy.state.in_(list(states)))
+            .order_by(Strategy.created_at, Strategy.id)
+        )
+        return [str(r) for r in rows.scalars().all()]
+
+    async def record(self, row: Mapping[str, Any]) -> None:
+        """The day's figures for one strategy. Running the monitor again on the
+        same day replaces them: the row says what the latest run saw - so after
+        a move, the strategy in its NEW state. The figures that moved it stay in
+        that move's ``strategy_state_change.reason``, which nothing rewrites."""
+        columns = (
+            "strategy_id",
+            "as_of",
+            "state",
+            "trades",
+            "wins",
+            "realized_pnl",
+            "avg_r",
+            "realized_sharpe",
+            "vs_backtest_ratio",
+        )
+        if set(row) != set(columns):
+            raise ValueError(f"a performance row has exactly {columns}, not {sorted(row)}")
+        stmt = pg_insert(StrategyPerformance).values(**dict(row))
+        stmt = stmt.on_conflict_do_update(
+            index_elements=["strategy_id", "as_of"],
+            set_={c: stmt.excluded[c] for c in columns if c not in ("strategy_id", "as_of")},
+        )
+        await self._session.execute(stmt)
+
+    async def figures(self, strategy_id: str) -> list[dict[str, Any]]:
+        """Every recorded day for ``strategy_id``, oldest first."""
+        rows = (
+            (
+                await self._session.execute(
+                    select(StrategyPerformance)
+                    .where(StrategyPerformance.strategy_id == strategy_id)
+                    .order_by(StrategyPerformance.as_of)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [
+            {
+                "as_of": r.as_of,
+                "state": r.state,
+                "trades": r.trades,
+                "wins": r.wins,
+                "realized_pnl": r.realized_pnl,
+                "avg_r": r.avg_r,
+                "realized_sharpe": r.realized_sharpe,
+                "vs_backtest_ratio": r.vs_backtest_ratio,
+            }
+            for r in rows
+        ]
 
 
 class StrategyApprovalRepository:

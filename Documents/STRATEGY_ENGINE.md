@@ -254,7 +254,7 @@ The last row matters practically: SEBI's framework treats transparent, rule-base
 | `DEGRADED → RETIRED` | Automatic on continued degradation, or human decision |
 | `* → QUARANTINED` | Emergency: anomalous behaviour, suspected data issue, or kill-switch event |
 
-**As built (E12-S02, 9 Dec 2026).** The transitions above are held twice and kept equal, pair by pair: in the database, whose trigger refuses any other change of state for every writer - the application, a script, the owner's own hand - and in `strategy/lifecycle.py` (`TRANSITIONS`). A strategy is born DRAFT; REJECTED and RETIRED lead nowhere; QUARANTINED leads only to RETIRED (a sound strategy returns as a new version, through validation). Every change carries its reason and is recorded by the database in `strategy_state_change` in the statement that makes it - from, to, why, when (the database's clock), and the role and login that made it; the application may add to that history, never alter it. `LifecycleMachine.move(strategy, to, decision=Decision(actor, reason))` checks each transition's gate before it asks, then moves only if the strategy is still where it was checked. The gates: the gauntlet's latest run (passed: SHADOW; failed: REJECTED); `shadow_min_sessions` sessions, live-vs-backtest agreement of at least 80% and no infeasible signal (SHADOW -> PAPER); `paper_min_trades` trades and an expectancy of at least `paper_min_expectancy_r`, never zero or below (PAPER -> AWAITING_APPROVAL - the drawdown has no configured limit and is shown to the approver); the approver role's approval of the exact document (-> ACTIVE); the degradation monitor's verdict, or a person, to degrade; the monitor's verdict alone to restore; a person to retire (or the monitor, from DEGRADED); anyone, with a reason, to quarantine. Shadow sessions (E12-S09) and the paper record and degradation (E12-S10) have no producer yet, so those promotions are refused, naming what is missing.
+**As built (E12-S02, 9 Dec 2026).** The transitions above are held twice and kept equal, pair by pair: in the database, whose trigger refuses any other change of state for every writer - the application, a script, the owner's own hand - and in `strategy/lifecycle.py` (`TRANSITIONS`). A strategy is born DRAFT; REJECTED and RETIRED lead nowhere; QUARANTINED leads only to RETIRED (a sound strategy returns as a new version, through validation). Every change carries its reason and is recorded by the database in `strategy_state_change` in the statement that makes it - from, to, why, when (the database's clock), and the role and login that made it; the application may add to that history, never alter it. `LifecycleMachine.move(strategy, to, decision=Decision(actor, reason))` checks each transition's gate before it asks, then moves only if the strategy is still where it was checked. The gates: the gauntlet's latest run (passed: SHADOW; failed: REJECTED); `shadow_min_sessions` sessions, live-vs-backtest agreement of at least 80% and no infeasible signal (SHADOW -> PAPER); `paper_min_trades` trades and an expectancy of at least `paper_min_expectancy_r`, never zero or below (PAPER -> AWAITING_APPROVAL - the drawdown has no configured limit and is shown to the approver); the approver role's approval of the exact document (-> ACTIVE); the degradation monitor's verdict, or a person, to degrade; the monitor's verdict alone to restore; a person to retire (or the monitor, from DEGRADED); anyone, with a reason, to quarantine. Shadow sessions (E12-S09) have no producer yet, so SHADOW -> PAPER is refused, naming what is missing. The paper record and the degradation verdict are read from the order book since E12-S10 (`strategy.monitor.MeasuredEvidence`, §8.4): the paper gate counts the closed trades opened while the strategy was PAPER, its expectancy and drawdown in R net of charges; a closed trade the book cannot account for refuses the gate rather than being left out.
 
 **SHADOW is the most underrated state.** A strategy in shadow mode consumes live market data and records every signal it would have generated, with the price and time — but places no orders. This catches the class of failure a backtest cannot: signals that fire at prices you could never actually get, signals that fire after the move already happened, and signals whose live frequency differs wildly from backtest frequency. It costs nothing and runs in parallel with everything else.
 
@@ -442,6 +442,18 @@ This mirrors the autonomy ladder's auto-demotion rule (MVP doc §3.2) — the sa
 
 For every ACTIVE strategy, the system continuously compares realized statistics against the validated backtest: win rate, average R, trade frequency, average holding time, slippage versus modelled. **Divergence in trade frequency is the earliest warning sign** — it usually means market conditions have shifted out of the strategy's applicable regime before the P&L has degraded enough to notice.
 
+### 8.4 As built (E12-S10, 10 Dec 2026)
+
+`strategy/degradation.py` judges; `strategy/monitor.py` acts; `execution/strategy_record.py` reads the order book for them. `DegradationMonitor(database_units(factory), promotion=, degradation=, alerts=).run(as_of)` runs once an evening, after end of day (scheduling it is E23-S08).
+
+- **The record.** A strategy's trades are its closed positions, each priced as the end-of-day statistics price it (`day_ledger.round_trips`, `day_stats.r_multiple`): net of charges, in R of its initial risk. Each trade belongs to the state its strategy was in when it OPENED, read from `strategy_state_change`. One closed position the book cannot price makes the whole record unknown - never a shorter, cleaner one.
+- **The baseline** is the strategy's latest validation run: `observed_sharpe` (per trade, of net R - not annualised), `win_rate` and `max_drawdown_r`. `strategy_validation` is append-only for the application since E12-S10, and a run is recorded only while its strategy is VALIDATING, for every writer (a trigger, reading the strategy FOR SHARE against a concurrent move) - append-only alone still let a newer, weaker run be added to a live strategy and become its baseline (QA-SEC-51). A missing figure is a gap, never a zero.
+- **ACTIVE** is judged on its last `rolling_window_trades` live trades. Any of: `consecutive_losses` losses in a row (the loss latch's own count, `common/trades.losing_streak`); a drawdown in this spell (since it last became ACTIVE) deeper than the validated maximum - the deepest fall from a best point, the validation's own measure, so a fall that came back before the evening still counts; once the window is full, a Sharpe below `sharpe_below_pct_of_backtest`% of the validated one, or a win rate below `win_rate_below_pct_of_backtest`% of it -> **DEGRADED** (half size, `DEGRADED_SIZE_FACTOR`). A gap (no validation run, a figure missing, a trade unpriceable) also degrades: a live strategy that cannot be judged keeps trading at half size, never at full.
+- **DEGRADED** is judged only on the trades since its demotion. After `continued_degrade_after_trades`, a trigger still firing -> **RETIRED**; after `rolling_window_trades` with none firing -> **ACTIVE** again (the "recovers" arrow, the monitor's verdict alone - a person cannot restore). With a gap it is not moved either way, and an alert says why.
+- **Every move goes through `LifecycleMachine`** as the actor `monitor`, a name that cannot approve anything (`Decision.NOT_PEOPLE`), and the gate re-reads the record itself: the monitor cannot move a strategy by asserting a verdict. Each strategy is its own transaction; its figures go to `strategy_performance` (one row a day; a re-run that evening replaces it); its alert is sent after the commit; one strategy's failure is alerted and the rest are still judged.
+- **Not built:** `regime_no_longer_applicable` needs the market context (E09); `Applicability` already refuses entries in a regime the strategy does not declare. The monitor never promotes: PAPER's figures are recorded and its promotion waits for a person to ask.
+- **What would make this wrong:** a strategy whose trades are not closed positions with an initial risk (a basket, a pair), or a validation run whose Sharpe is annualised - the ratio would then compare unlike numbers. E12-S05..S08 must write the three figures as defined here.
+
 ---
 
 ## 9. Runtime Integration
@@ -522,10 +534,12 @@ CREATE TABLE strategy_validation (
     trial_count_at_run  INTEGER     NOT NULL,   -- the DSR denominator, recorded
     trade_count         INTEGER,
     max_drawdown_pct    NUMERIC(6,3),
+    win_rate            NUMERIC(5,4),           -- 0..1; E12-S10's baseline
+    max_drawdown_r      NUMERIC(8,4),           -- >= 0, in R; E12-S10's baseline
     regimes_covered     TEXT[],
     holdout_result      JSONB,
     equity_curve        JSONB
-);
+);  -- append-only for the application, and written only while the strategy is VALIDATING (E12-S10)
 
 CREATE TABLE strategy_performance (          -- rolling live/paper/shadow stats
     strategy_id         VARCHAR(64) NOT NULL REFERENCES strategy(id),
@@ -538,7 +552,7 @@ CREATE TABLE strategy_performance (          -- rolling live/paper/shadow stats
     realized_sharpe     NUMERIC(8,4),
     vs_backtest_ratio   NUMERIC(6,3),        -- realized ÷ validated — the key number
     PRIMARY KEY (strategy_id, as_of)
-);
+);  -- CHECK trades >= 0 and 0 <= wins <= trades (E12-S10); written by the monitor
 
 CREATE TABLE shadow_signal (                 -- SHADOW-state signals, never executed
     id                  BIGSERIAL PRIMARY KEY,
@@ -648,10 +662,10 @@ strategy_engine:
     sharpe_below_pct_of_backtest: 50
     consecutive_losses: 6
     win_rate_below_pct_of_backtest: 60
-    on_degrade: reduce_size
-    on_continued_degrade: retire
-    continued_degrade_after_trades: 15
+    continued_degrade_after_trades: 15     # <= rolling_window_trades
 ```
+
+As built (E12-S10) the five numbers are `strategy_engine.degradation` in `system.yaml`, each bounded in `StrategyDegradationConfig`. The actions are not configuration: degrading reduces size and continued degradation retires, in code - a key that could say `on_degrade: none` would be a switch that turns the monitor off.
 
 **Hard-coded bounds (config cannot exceed these — LLD §10.11 pattern):** `min_trades ≥ 50`, `max_pbo ≤ 0.6`, `max_active ≤ 12`, `require_human_approval` is not overridable, and `require_hypothesis` is not overridable.
 
