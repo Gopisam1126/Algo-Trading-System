@@ -102,7 +102,7 @@ Multiply by 1.5 if you are learning the domain as you go.
 
 **Carried debt from Phase 0:**
 - `nse_holidays.yaml` incomplete — see E04-S07
-- Docker topology written but never started — see E23-S03
+- Docker topology written but never started — see E23-S03. **First started 10 Dec 2026 (E23-S08)**: neither datastore could start under it until then
 
 ---
 ---
@@ -2843,11 +2843,13 @@ IP and fail from elsewhere.
 `P0` `Phase 7` `🔴` `OPS` · **1.5 days** · deps: E23-S01
 
 **Tasks**
-- [ ] First actual run of the topology
-- [ ] Verify `core` network has no internet access
+- [x] First actual run of the topology — locally, by E23-S08 (10 Dec 2026). It found the datastores could not start (`cap_drop: ALL` on root-entrypoint images), Prometheus had no config, and the refusals restart-looped; all three fixed there
+- [x] Verify `core` network has no internet access — locally, by attempt with a control (E23-S08); repeat on the production host
 - [ ] Verify egress allowlists hold
-- [ ] Startup ordering and health gates
+- [ ] Startup ordering and health gates — the datastores' health gates hold (E23-S08); the image `HEALTHCHECK` still only imports the package
 - [ ] Resource limits tuned
+- [ ] A published port on a `core`-only service is unreachable (Grafana 3000, Prometheus 9090, api 8080 - found by E23-S08): choose a proxy on both networks, or egress rules
+- [ ] Migrations from the host cannot reach the database (internal network, no port): a one-shot migration job on `core`
 
 **Acceptance**
 - 🔴 A container on `core` cannot reach the internet (verified by attempt)
@@ -2882,6 +2884,28 @@ triggered · restore from backup · daily operational checklist.
 `P2` `Phase 8` `🔴` `SEC` · **1 day**
 
 SOPS+age → Vault when a second host appears.
+
+---
+
+### E23-S08 · Process entrypoints and a first local run of the stack
+`P0` `Phase 5` `🔴` `OPS` · **2.5 days** · deps: E15-S13, E15-S10, E20-S05, E12-S01, E13-S01
+
+- [x] One composition root per service from validated config - `execution/composition.py` + `execution/__main__.py`; every other service refuses, naming its story (`common/entrypoint.py`, exit 69)
+- [x] LIVE refuses while a safety dependency is missing (the Kite credentials, a broker session the process can reach - E02-S01); a wiring error exits non-zero (78 refused, 70 wiring)
+- [x] READY only when ready - `ExecutionService.beat()` after the book is restored and a cycle has reconciled
+- [x] `docker compose up` locally with health gates; `core` has no internet, by attempt with a control
+- [x] E2E through the production wiring with the paper broker: a Recommendation on `stream:signals` ends as a paper order with its stop
+- [x] `test_service_commands` PENDING replaced by COMPOSED / NOT_BUILT; DEPLOYMENT §6, Code/README, MASTER_REFERENCE §2 corrected
+
+### E23-S09 · The orchestrator: the trading day's scheduler
+`P0` `Phase 5` `🔴` `OPS` · raised by E23-S08
+
+Starts the pre-market pipeline (E11), the daily broker re-auth (E02-S02) and the evening degradation monitor (E12-S10) at their times; the image `CMD`.
+
+### E23-S10 · The feed and signal-engine processes
+`P0` `Phase 5` `🔴` `OPS` · raised by E23-S08
+
+`market-ingest` needs the day's broker token (E02-S01); `signal-engine` reads the locked plan, and `tests/security/test_signal_isolation.py` keeps the database out of `signals/` - a boundary to decide before its root is written.
 
 ---
 ---

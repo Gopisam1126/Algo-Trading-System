@@ -1,0 +1,17 @@
+# Prometheus for the stack (E23-S08).
+#
+# Until E23-S08 this directory was empty and untracked, so the container had no
+# configuration and exited at start ("open /etc/prometheus/prometheus.yml: no
+# such file or directory") - on a fresh clone the directory did not exist at all.
+#
+# Nothing in the system serves /metrics yet: common/metrics.py registers the
+# counters (E20-S01), and exposing them from each service and listing those
+# targets here is E20-S01's remaining work. Until then Prometheus scrapes only
+# itself, so the container starts and its own health is visible.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

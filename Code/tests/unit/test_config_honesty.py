@@ -38,6 +38,9 @@ CODE = Path(__file__).resolve().parents[2]
 #: leaf -> the file that reads it. The test checks the file names the leaf.
 WIRED: dict[str, str] = {
     "system.mode": "src/algotrader/execution/service.py",
+    # E23-S08: the composition root and its entrypoint.
+    "system.log_level": "src/algotrader/execution/__main__.py",
+    "broker.auth.daily_reauth_time": "src/algotrader/execution/composition.py",
     "universe.base": "src/algotrader/premarket/universe.py",
     "universe.custom_symbols": "src/algotrader/premarket/universe.py",
     "universe.scoring_weights.trend_alignment": "src/algotrader/premarket/scoring.py",
@@ -126,9 +129,8 @@ WIRED: dict[str, str] = {
 #: today: either the feature is unbuilt (and the level or path that would use
 #: it refuses), or the value is informational.
 RESERVED: dict[str, str] = {
-    "system.log_level": "E23-S03 - the entrypoints configure logging",
-    "redis.default_stream_maxlen": "E23-S03 - the composition root passes it to the publishers",
-    "broker.auth.": "E02-S02 / E23-S03 - the composition root passes the re-auth time to KiteAuth",
+    "redis.default_stream_maxlen": "E23-S10 - the signal-engine root passes it to the publishers",
+    "broker.auth.": "E02-S01 / E02-S02 - the login flow and its daily re-auth (E23-S09 schedules)",
     "universe.": "E04 surveillance + E11 pre-market selection",
     "execution.interval_": "E20-S02 - latency profiler and adaptive interval",
     "execution.latency_headroom_multiplier": "E20-S02",

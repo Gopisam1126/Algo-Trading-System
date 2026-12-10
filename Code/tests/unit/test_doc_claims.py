@@ -153,3 +153,40 @@ def test_the_empty_packages_named_are_the_empty_packages(doc: Path) -> None:
     actual = empty_packages()
     assert actual, "control: five packages are still empty (E23-S03, E10, ...)"
     assert named_empty(doc) == actual
+
+
+def refusing_packages() -> set[str]:
+    """Packages whose one module is a ``__main__`` that refuses to start because
+    the service is not built (E23-S08: ``common.entrypoint.not_built``). Not empty
+    - ``python -m`` runs and exits 69, naming the story - and not built either."""
+    found = set()
+    for p in PACKAGES.iterdir():
+        modules = {f.name for f in p.rglob("*.py") if f.name != "__init__.py"}
+        main = p / "__main__.py"
+        if modules == {"__main__.py"} and "not_built(" in main.read_text(encoding="utf-8"):
+            found.add(p.name)
+    return found
+
+
+#: "| `macro/` `orchestrator/` ... | **Entrypoint only** |" (MASTER_REFERENCE §2.2).
+REFUSING_ROW = re.compile(r"^\|((?: `\w+/`)+) \| \*\*Entrypoint only\*\* \|", re.M)
+
+
+def named_refusing(doc: Path) -> set[str]:
+    text = doc.read_text(encoding="utf-8")
+    if doc == CODE / "README.md":
+        return set(re.findall(r"^  (\w+)/ .*\[entrypoint only - refuses\]\s*$", text, re.M))
+    row = REFUSING_ROW.search(text)
+    assert row, f"{doc.name} has an Empty row and no Entrypoint only row"
+    return set(re.findall(r"`(\w+)/`", row.group(1)))
+
+
+@pytest.mark.parametrize("doc", STATUS_DOCS, ids=[str(p.relative_to(ROOT)) for p in STATUS_DOCS])
+def test_the_packages_that_only_refuse_are_named_as_such(doc: Path) -> None:
+    """E23-S08: a package whose whole content is a refusing entrypoint is neither
+    built nor empty, and the status documents say which ones those are - both
+    ways, as for the empty ones."""
+    actual = refusing_packages()
+    assert actual, "control: four packages only refuse (orchestrator, api, notifier, macro)"
+    assert named_refusing(doc) == actual
+    assert not actual & empty_packages()

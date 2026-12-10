@@ -209,24 +209,47 @@ originate from a whitelisted address.
 So today "the QA environment" is the container stack, run wherever you are
 running it.
 
-> **The stack does not run the system yet (audit ENG-015, ARC-001).** No
-> package has a `__main__`, so the nine application containers - and the image's
-> own `CMD`, `python -m algotrader.orchestrator` - exit at start, and
-> `strategy-svc` names a module that does not exist (`algotrader.strategy.service`).
-> The image `HEALTHCHECK` only imports the package, so it cannot tell. What the
-> commands below give you is Redis, TimescaleDB, Prometheus and Grafana, a
-> migrated schema and a doctor report. The entrypoints are E23-S03;
-> `tests/unit/test_service_commands.py` lists the commands that cannot start
-> yet and fails when one can, so this paragraph is updated in the same change.
+> **What the stack runs (E23-S08, first run 10 Dec 2026).** One application
+> service runs: `execution-svc` (`python -m algotrader.execution`) builds the
+> execution service from `config/system.yaml`, beats READY to
+> `control:health:execution-svc`, consumes `stream:signals` and trades the paper
+> broker. It refuses LIVE, naming what is missing: the `KITE_*` credentials and a
+> broker session the process can reach (E02-S01). The other eight - and the
+> image's own `CMD` - exit with **69** and one line naming the story that builds
+> them; they are `restart: "no"`, so `docker compose ps -a` shows
+> `Exited (69)`. A refusal is **78** (configuration, database login, Redis
+> policy, an unreadable paper account), a wiring fault **70**.
+> `tests/unit/test_service_commands.py` classifies every command and fails when
+> one changes kind, so this paragraph changes in the same commit.
+>
+> Nothing feeds it yet - no feed, no signal loop process (E23-S10), no
+> orchestrator (E23-S09) - and its health gate waits for six services that only
+> refuse, so every signal is rejected, by name. That is the honest state.
 
 ```bash
 cd Code
 cp .env.example .env        # fill in POSTGRES_PASSWORD, ALGOTRADER_APP_DB_PASSWORD
                             # (a DIFFERENT one) and GRAFANA_PASSWORD
-make up                     # or: docker compose --env-file .env -f ops/docker-compose.yml up -d
-make migrate                # apply the schema, as the OWNER, from the host
+docker compose --env-file .env -f ops/docker-compose.yml up -d redis timescaledb
+# migrate as the OWNER - NOT from the host: see "From the host" in section 9
+# the instrument master must hold instruments - execution refuses an empty one; the
+# sync (broker/kite/instruments.py, E02-S06) needs Kite credentials (B5)
+docker compose --env-file .env -f ops/docker-compose.yml up -d
 make doctor                 # config, compliance and datastore posture
 ```
+
+**What the first run found (E23-S08, 10 Dec 2026).** It was the first time
+anyone had run `docker compose up`, and nothing had been running the file:
+
+| Found | State |
+|---|---|
+| **Neither datastore could start.** The shared anchor's `cap_drop: ALL` reached the upstream Redis and PostgreSQL images, whose entrypoints start as root and switch to their own user: both restarted forever, since the first commit (4 Aug 2026). Every container-backed test ran the same images through testcontainers, which drops nothing | **Fixed:** exactly `DAC_OVERRIDE`, `SETGID`, `SETUID` back for those two, measured on a first start and a restart; the running servers hold none of them (CapEff 0, as uid 999 and 70). `tests/security/test_compose_capabilities.py` holds the policy; `tests/integration/test_compose_stack.py` starts and restarts both through the file |
+| **Prometheus had no configuration** - `ops/prometheus/` was an empty, untracked directory - and exited at start | **Fixed:** `ops/prometheus/prometheus.yml` scrapes Prometheus itself. No service serves `/metrics` yet (E20-S01's remaining work) |
+| **The refusals restarted every few seconds** under `restart: unless-stopped`, and mid-restart `ps` read exit 0 | **Fixed:** `restart: "no"` on each service not built, held to the command's kind by `test_service_commands.py` |
+| **A published port on a `core`-only service is unreachable from the host.** Grafana ran, and `127.0.0.1:3000` refused the connection; so would 9090 and 8080. Docker publishes no port from an `internal: true` network | **Open - E23-S03 / E17-S01.** Reaching the dashboard needs a container on a non-internal network, which also gives it the internet; the design has to choose (a proxy on both, or egress rules) |
+| **The core network has no internet, by attempt.** From a container on `core` alone: TCP to `1.1.1.1:443` *Network is unreachable*, `api.kite.trade` does not resolve, Redis and TimescaleDB reachable. The control, from `execution-svc`'s networks (`core` + `broker-egress`): connected, resolved | Holds (AC3) |
+| **The image `HEALTHCHECK` only imports the package**, so a refusing container reads "healthy" between restarts | **Open - E23-S03.** The heartbeat is the real signal |
+| `docker compose stop execution-svc` | Exit 0 in 10 s and 24 s on two runs - the loops finish their iteration - inside its 60 s grace, after judging the day's book flat |
 
 **Two database logins, on purpose (audit SEC-002, 18 Nov 2026).** The owner
 (`POSTGRES_USER`) initialises the database and runs `make migrate`; it can
@@ -391,6 +414,26 @@ cd Code && make migrate
 Run it *before* starting the services that depend on the new schema. When this
 becomes a real deployment rather than a local stack, that step needs to become
 a job in the pipeline with its own approval — not a thing someone remembers.
+
+**From the host, `make migrate` cannot reach the stack's database** (found by
+E23-S08's first local run, 10 Dec 2026). `timescaledb` sits only on `core`,
+which is `internal: true`, and publishes no port, so a host-side
+`DATABASE_URL` has nothing to connect to. That is the isolation working. The
+local run migrated through a throwaway proxy joined to `core` for the duration
+and removed afterwards:
+
+```bash
+docker run -d --name dbproxy -p 127.0.0.1:55432:5432 alpine/socat \
+  TCP-LISTEN:5432,fork,reuseaddr TCP:timescaledb:5432
+docker network connect <project>_core dbproxy
+DATABASE_URL="postgresql+psycopg://algotrader:<owner password>@127.0.0.1:55432/algotrader" \
+  python -m alembic upgrade head
+docker rm -f dbproxy
+```
+
+A real deployment needs a migration job instead: a one-shot container on
+`core`, built from the dev extra, holding the owner's password for the length
+of the job (E23-S03).
 
 ---
 

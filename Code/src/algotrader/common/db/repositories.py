@@ -180,6 +180,22 @@ class InstrumentRepository:
         self._by_id: dict[int, str] = {}
         self._tick_by_symbol: dict[str, Decimal] = {}
 
+    def with_session(self, session: AsyncSession) -> InstrumentRepository:
+        """The same cache over another session (E23-S08).
+
+        A service process commits each repository call in a transaction of its
+        own (``execution.composition``), so every call builds its repositories
+        over a fresh session - and the gateway's synchronous ``tick_size`` must
+        still answer from the cache loaded at start. The three dicts are
+        SHARED, not copied: a :meth:`refresh_cache` on any sibling, and a
+        miss filled by :meth:`symbol_id` on one, is seen by all of them.
+        """
+        sibling = InstrumentRepository(session)
+        sibling._by_symbol = self._by_symbol
+        sibling._by_id = self._by_id
+        sibling._tick_by_symbol = self._tick_by_symbol
+        return sibling
+
     async def refresh_cache(self) -> int:
         """Load every instrument into the cache. Returns how many.
 
@@ -212,9 +228,15 @@ class InstrumentRepository:
                 f"exchange (first: {twice[0][:32]!r}); symbol translation is not "
                 f"exchange-aware, so refusing to guess which is meant"
             )
-        self._by_symbol = {symbol: sid for sid, symbol, _ in triples}
-        self._by_id = {sid: symbol for sid, symbol, _ in triples}
-        self._tick_by_symbol = {symbol: tick for _, symbol, tick in triples}
+        # In place, never rebound: siblings from with_session() hold these
+        # same dicts. No await between the clears and the updates, so no
+        # other coroutine can see a half-loaded cache.
+        self._by_symbol.clear()
+        self._by_symbol.update({symbol: sid for sid, symbol, _ in triples})
+        self._by_id.clear()
+        self._by_id.update({sid: symbol for sid, symbol, _ in triples})
+        self._tick_by_symbol.clear()
+        self._tick_by_symbol.update({symbol: tick for _, symbol, tick in triples})
         return len(self._by_symbol)
 
     def tick_size(self, symbol: str) -> Decimal:

@@ -1,41 +1,54 @@
-"""Every service command names a process that can start, or is listed as one that cannot yet.
+"""Every service command either runs its service or refuses, named (E23-S08).
 
 Audit ARC-001 / ENG-015 (10 Nov 2026): docker-compose and the image ran
 ``python -m algotrader.<pkg>`` against packages with no ``__main__`` - and one
-module that does not exist - while DEPLOYMENT.md presented ``make up`` as a
+module that did not exist - while DEPLOYMENT.md presented ``make up`` as a
 working stack, and the image HEALTHCHECK only imported the package, so nothing
-could tell. The entrypoints are E23-S03's to build.
+could tell. Until E23-S08 this file held ``PENDING``: the commands that could
+not start.
 
-Until they exist this file is the CHECKED form of "no service starts":
-``PENDING`` is exactly the commands that cannot start. A command that becomes
-runnable fails here, so the documents that say otherwise (DEPLOYMENT.md §6,
-Code/README.md, MASTER_REFERENCE.md §2) change in the same commit, and a new
-command that cannot start is refused unless it is listed with its story.
+Now every command starts, and is one of two kinds:
+
+* ``COMPOSED`` - a composition root that builds its service from config;
+* ``NOT_BUILT`` - a refusal that names the story building it and exits
+  ``EXIT_NOT_BUILT`` (``common/entrypoint.py``), run here as a process.
+
+A command that moves from one to the other fails here, so the documents that
+list them (DEPLOYMENT.md §6, Code/README.md, MASTER_REFERENCE.md §2) change in
+the same commit; a new command must be classified before it is accepted.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
+import yaml
+
+from algotrader.common.entrypoint import EXIT_NOT_BUILT, EXIT_REFUSED
 
 CODE = Path(__file__).resolve().parents[2]
 COMPOSE = CODE / "ops" / "docker-compose.yml"
 DOCKERFILE = CODE / "ops" / "Dockerfile"
 
-#: ``python -m`` targets that cannot start yet, and the story that makes each start.
-PENDING: dict[str, str] = {
-    "algotrader.orchestrator": "E23-S03",  # also the image CMD
-    "algotrader.api": "E23-S03",
-    "algotrader.notifier": "E23-S03",
-    "algotrader.ingest": "E23-S03",
-    "algotrader.signals": "E23-S03",
-    "algotrader.macro": "E23-S03",
-    "algotrader.execution": "E23-S03",
-    "algotrader.premarket": "E23-S03",
-    "algotrader.strategy.service": "E23-S03 (the module does not exist)",
+#: ``python -m`` targets that build and run their service.
+COMPOSED: dict[str, str] = {"algotrader.execution": "execution-svc"}
+
+#: ``python -m`` targets that refuse: the service each names, and its story.
+NOT_BUILT: dict[str, tuple[str, str]] = {
+    "algotrader.orchestrator": ("orchestrator", "E23-S09"),  # also the image CMD
+    "algotrader.api": ("api-server", "E17-S01"),
+    "algotrader.notifier": ("notifier", "E19-S01"),
+    "algotrader.ingest": ("market-ingest", "E23-S10"),
+    "algotrader.signals": ("signal-engine", "E23-S10"),
+    "algotrader.macro": ("macro-svc", "E09-S07"),
+    "algotrader.premarket": ("premarket-job", "E11-S02"),
+    "algotrader.strategy.service": ("strategy-svc", "E12-S05"),
 }
 
 
@@ -80,23 +93,79 @@ def test_the_parser_finds_every_service_command() -> None:
     assert "algotrader.orchestrator" in commands
 
 
+def test_every_command_is_classified_exactly_once() -> None:
+    assert not set(COMPOSED) & set(NOT_BUILT)
+    assert set(COMPOSED) | set(NOT_BUILT) == set(service_commands())
+
+
 @pytest.mark.parametrize("module", sorted(service_commands()))
-def test_every_command_starts_or_is_listed_pending(module: str) -> None:
-    assert can_start(module) or module in PENDING, (
-        f"{service_commands()[module]} runs `python -m {module}`, which cannot start "
-        "and is not in PENDING with the story that builds it"
+def test_every_command_starts(module: str) -> None:
+    assert can_start(module), f"{service_commands()[module]} runs `python -m {module}`"
+
+
+def _run(module: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", module],
+        cwd=CODE,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
     )
 
 
-@pytest.mark.parametrize("module", sorted(PENDING))
-def test_a_pending_command_really_cannot_start(module: str) -> None:
-    """When E23-S03 gives a service its entrypoint, this fails: remove it from
-    PENDING and correct DEPLOYMENT.md §6, Code/README.md and MASTER_REFERENCE §2."""
-    assert not can_start(module), f"{module} can start now - update PENDING and the docs"
+@pytest.mark.parametrize("module", sorted(NOT_BUILT))
+def test_a_command_not_built_refuses_naming_its_service_and_story(module: str) -> None:
+    """As a process, as compose runs it - not ``main()`` in this one, whose
+    conftest has already configured what a command must configure (SIT-011)."""
+    service, story = NOT_BUILT[module]
+    assert service_commands()[module] in (f"compose {service}", "image CMD")
+    done = _run(module, dict(os.environ))
+    assert done.returncode == EXIT_NOT_BUILT, done.stdout + done.stderr
+    lines = [line for line in (done.stdout + done.stderr).splitlines() if line.strip()]
+    assert len(lines) == 1, lines
+    assert lines[0].startswith(f"{service} is not built: ") and story in lines[0]
 
 
-def test_pending_names_only_commands_something_runs() -> None:
-    assert set(PENDING) <= set(service_commands())
+def test_the_composed_command_refuses_without_its_database() -> None:
+    """The execution root, as a process with no DATABASE_URL: refused with a
+    reason - not a traceback, not exit 0, not exit 1."""
+    env = {k: v for k, v in os.environ.items() if k not in ("DATABASE_URL", "POSTGRES_PASSWORD")}
+    done = _run("algotrader.execution", env)
+    assert done.returncode == EXIT_REFUSED, done.stdout + done.stderr
+    assert "execution-svc refused to start: set DATABASE_URL" in done.stdout + done.stderr
+    assert "Traceback" not in done.stdout + done.stderr
+
+
+def test_the_composed_command_refuses_a_missing_config() -> None:
+    done = _run("algotrader.execution", {**os.environ, "ALGOTRADER_CONFIG": "no/such.yaml"})
+    assert done.returncode == EXIT_REFUSED
+    assert "the configuration is refused: config file not found" in done.stdout + done.stderr
+
+
+def test_a_service_not_built_is_not_restarted_and_a_built_one_is() -> None:
+    """E23-S08's first local run: under ``restart: unless-stopped`` the eight
+    refusals restarted every few seconds - a refusal is permanent until the
+    service is built - and ``docker compose ps`` read "Restarting (69)" or,
+    mid-restart, exit 0. A service that becomes built must get its restarts
+    back in the same change; this fails until it does. The value is the STRING
+    "no": unquoted, YAML reads it as false."""
+    services = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"]
+    for service, _story in NOT_BUILT.values():
+        assert services[service].get("restart") == "no", service
+    for service in COMPOSED.values():
+        assert services[service].get("restart") == "unless-stopped", service
+
+
+def test_prometheus_has_its_configuration() -> None:
+    """It mounted ``ops/prometheus``, an empty directory git does not keep, and
+    exited at start for want of ``prometheus.yml`` (E23-S08's local run)."""
+    services = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"]
+    mounts = [v.split(":")[0] for v in services["prometheus"]["volumes"]]
+    assert "./prometheus" in mounts
+    config = yaml.safe_load((COMPOSE.parent / "prometheus" / "prometheus.yml").read_text("utf-8"))
+    assert config["scrape_configs"], "control: a scrape list, even if only itself"
 
 
 def test_the_probe_tells_an_entrypoint_from_a_package(

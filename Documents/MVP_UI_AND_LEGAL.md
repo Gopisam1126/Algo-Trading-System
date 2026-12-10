@@ -182,7 +182,7 @@ Brokerage, STT, GST on brokerage, exchange transaction charges, SEBI turnover fe
 
 ### 2.5 Compliance features (MVP)
 
-**State as of 21 Nov 2026** (audit ENG-016: this table listed every row as MVP scope with no word on which exist). "Built" means built and tested as a component; nothing runs as a process yet (no entrypoint, E23-S03).
+**State as of 21 Nov 2026** (audit ENG-016: this table listed every row as MVP scope with no word on which exist). "Built" means built and tested as a component; only the execution service runs as a process (paper, E23-S08); the others refuse at start, naming their story.
 
 | ID | Feature | Why | State |
 |---|---|---|---|

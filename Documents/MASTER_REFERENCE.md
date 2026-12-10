@@ -5,7 +5,7 @@
 this should understand what the system is, how it is built, why each significant
 decision was made, what exists today, what does not, and what to do next.
 
-**Version:** 1.4 · **Date:** 2026-11-16 · **Status:** see §2 — a rule-based engine, built as components; no entrypoint, no AI layer, nothing trades
+**Version:** 1.4 · **Date:** 2026-11-16 · **Status:** see §2 — a rule-based engine, built as components; one service composed (execution, paper), no AI layer, nothing trades
 **Repository:** github.com/Gopisam1126/Algo-Trading-System · Active branch: `DEV`
 
 ---
@@ -122,12 +122,18 @@ AI-004). The AI layer this document describes - pre-market synthesis, in-session
 review, news triage - is the design for E10/E11/E13-S03, and the anti-
 hallucination controls in §11 are its specification, not running code.
 
-**Nothing can start.** No package has a `__main__`, so every docker-compose
-service and the image `CMD` exit at once (audit ARC-001); the process
-entrypoints are E23-S03. The data -> decision -> order pipeline is connected
-only inside tests: nothing in `src` produces `stream:signals`, nothing consumes
-`stream:ticks`, and the feed, cleaning pipeline, signal loop and execution
-service are constructed only by tests (audit ARC-002).
+**One service runs (E23-S08, 10 Dec 2026).** `python -m algotrader.execution`
+builds the execution service from validated configuration
+(`execution/composition.py`) and consumes `stream:signals`. In PAPER it trades
+against the simulated broker. Its book survives a restart through
+`data/paper/account.json`. It refuses LIVE until a broker session can reach the
+process (the token hand-over is E02-S01's remaining task). Every other
+docker-compose service exits at start with code 69 and one line naming the story
+that builds it (`common/entrypoint.py`; the image `CMD`, the orchestrator, too).
+So the data -> decision -> order pipeline is still connected only inside tests:
+nothing in `src` produces `stream:signals`, and nothing runs the feed or the
+signal loop (E23-S10). The orchestrator that schedules the trading day is
+E23-S09.
 
 **Nothing has ever placed an order** — but the code that would is built: the
 order gateway calls the broker's `place_order`, and the execution service drives
@@ -146,12 +152,15 @@ refuses every entry at L0-L3 until the approval flow (E16-S03) and the envelope
 | `indicators/` | Components | incremental EMA/SMA/RSI/ATR/MACD/Bollinger/VWAP/VolumeRatio and ADX with +DI/-DI (E06-S02), each matched to TA-Lib, warm-up, multi-timeframe snapshot, levels, state publishing |
 | `strategy/` | Components | the DSL, 27 primitives and their evaluators, the tri-state runtime, the approval-gated registry, the lifecycle - only STRATEGY_ENGINE 4's transitions, each gate checked, for every writer (E12-S02); the degradation monitor - each evening a live strategy's closed trades, net R, against its latest validation run: a losing streak, a drawdown beyond the validated one, or Sharpe or win rate below their share of it degrades it to half size, and continued decline after 15 trades retires it; 30 clean trades restore it; a strategy it cannot judge is never left at full size (E12-S10) |
 | `signals/` | Components | the strategy loop and bar source (E13-S01); its LIVE/PAPER routes end at a port |
-| `execution/` | Components, composed in one service object | the 14-check risk engine, sizer, slots, halt latches and loss latch, order gateway and state machine, protective stops, position book, reconciliation, exit timer (time and target exits), autonomy gate, day ledger, end-of-day verdict and statistics, execution service |
+| `execution/` | **Composed** - `python -m algotrader.execution` | the 14-check risk engine, sizer, slots, halt latches and loss latch, order gateway and state machine, protective stops, position book, reconciliation, exit timer (time and target exits), autonomy gate, day ledger, end-of-day verdict and statistics, execution service |
 | `premarket/` | Components | the base universe (E07-S01): a Nifty 50/100/200/500 constituent file, the F&O stock universe or a custom list, resolved against the instrument master; the NSE bhavcopy as daily bars, archived and back-filled (E03-S01); the ASM, GSM and T2T flags per trade date from the last surveillance roster NSE wrote before that day (E04-S01, E04-S02); the F&O ban flag per trade date, for every active instrument, from NSE's ban list for that day (E04-S03); the CAS flag per trade date from the closing-auction column of the last security master NSE wrote before that day (E04-S05); the price band per trade date - a band, or NSE's "No Band" - from the last price-band list NSE wrote before that day (E04-S04); the stored daily bars checked after every sync against the calendar, the archived bhavcopy and NSE's band (E03-S04); each Nifty 500 constituent's sector - NSE's own, one of 22 - written into the instrument master, whose morning sync no longer erases it (E07-S07); NSE's index values per session from its all-indices file, and relative strength - a stock against its sector's NSE index and the sector against the Nifty 50 over 20 sessions, each ranked, scored 0-1, unknown named rather than guessed (E06-S07); the Tradeability Score - six components weighted by `universe.scoring_weights`, 0-100, with a breakdown per component, an input nobody has dropped and renormalised, one a candidate lacks scored 0 and named (E07-S03); the ranked shortlist - survivors by score, ties to fewer missing components then the symbol, the top `size` taken, a survivor with no score or no direction named and not ranked (E07-S04); the score's explanation - each component's points adding up to the score exactly, the stored breakdown read back and refused unless consistent, a score in words, and a day's ranks explained against the day before's (E07-S05); the pipeline's frame - stages with absolute deadlines, each output checkpointed and reused on a restart only while its inputs are unchanged, a required stage that fails stopping the day, one run per day, every unfinished stage named (E11-S01) - with no stage plugged into it yet |
-| `ai/` `macro/` `orchestrator/` `api/` `notifier/` | **Empty** | `__init__.py` only |
+| `ai/` | **Empty** | `__init__.py` only |
+| `macro/` `orchestrator/` `api/` `notifier/` | **Entrypoint only** | a `__main__` that exits 69 naming the story that builds it (E09-S07, E23-S09, E17-S01, E19-S01) |
 
 "Components" means built and tested on their own and against each other in
-integration tests; none of them runs as a process yet.
+integration tests. "Composed" means a process builds it from configuration and
+runs it. Only `execution/` is composed. `ingest/`, `signals/`, `premarket/` and
+`strategy/` have entrypoints that refuse the same way (E23-S10, E11-S02, E12-S05).
 
 ### 2.3 What stands between this and a paper session
 
@@ -161,7 +170,9 @@ locked plan (E11-S08); a news source (the shipped `orb_classic`, which now
 asks only for 15m/1h agreement - audit TRD-014 - enters only when no material
 news landed, and nothing reports news yet); the morning run that keeps daily
 bars current (E11-S02 - E03-S01 loads them from NSE's bhavcopy) and intraday
-history (E03-S03); and the entrypoints (E23-S03). The backlog tracker is the authority on each item's state.
+history (E03-S03); the feed and signal-engine processes (E23-S10) and the
+orchestrator that schedules the day (E23-S09). The execution process exists
+(E23-S08). The backlog tracker is the authority on each item's state.
 
 ### 2.4 The gap that had been invisible
 

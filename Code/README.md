@@ -6,8 +6,9 @@ technical indicators, a deterministic risk engine and an order gateway; the AI
 review layer is designed and not built.
 
 > **Status:** see [`MASTER_REFERENCE.md` §2](../Documents/MASTER_REFERENCE.md#2-current-status--what-exists-what-doesnt),
-> the one authoritative statement. Components are built and tested; no process
-> entrypoint exists yet, so nothing runs and **nothing has ever traded**. Test
+> the one authoritative statement. Components are built and tested; one service,
+> execution, runs as a process (paper only), the others refuse by name, and
+> **nothing has ever traded**. Test
 > counts are deliberately not written here: the latest CI run is the count.
 
 ---
@@ -98,15 +99,15 @@ src/algotrader/
   broker/                BrokerAdapter protocol (read-only vs trading split)
   ingest/                WebSocket ingestion, cleaning, bar construction
   indicators/            Incremental TI engine
-  macro/                 News + macro context (slow loop)      [empty - planned]
+  macro/                 News + macro context (slow loop)      [entrypoint only - refuses]
   premarket/             The daily preparation pipeline        [base universe, bhavcopy - E07-S01, E03-S01]
   signals/               Strategy evaluation loop (AI review: planned)
   strategy/              DSL, primitives, registry (gauntlet: planned)
   ai/                    Anthropic client, prompts, budget     [empty - planned]
-  execution/             Risk engine, sizing, orders, positions  ← risk/ and sizer.py: 100% lines, gated in CI (scripts/coverage_gate.py)
-  orchestrator/          Lifecycle and scheduling              [empty - planned]
-  api/                   FastAPI dashboard (localhost only)    [empty - planned]
-  notifier/              Telegram alerts (single recipient)    [empty - planned]
+  execution/             Risk engine, sizing, orders, positions  ← risk/ and sizer.py: 100% lines, gated in CI (scripts/coverage_gate.py); composed: python -m algotrader.execution
+  orchestrator/          Lifecycle and scheduling              [entrypoint only - refuses]
+  api/                   FastAPI dashboard (localhost only)    [entrypoint only - refuses]
+  notifier/              Telegram alerts (single recipient)    [entrypoint only - refuses]
 tests/
   unit/ property/ integration/ replay/ chaos/ security/
 ops/
@@ -128,7 +129,7 @@ scripts/
 | `make test-safety` | Verify the four invariants above still hold |
 | `make check` | Lint + types + tests (what CI runs) |
 | `make security` | Secret scan + dependency audit + safety tests |
-| `make up` / `make down` | Start / stop the compose stack - **only Redis, TimescaleDB, Prometheus and Grafana stay up today**: no application service has an entrypoint yet, so its nine containers exit at start (audit ARC-001, ENG-015; E23-S03) |
+| `make up` / `make down` | Start / stop the compose stack - **`execution-svc` is the one application service that runs** (paper; it refuses LIVE until a broker session can reach it, E02-S01); the other eight exit at start with code 69 and one line naming the story that builds them (E23-S08; `tests/unit/test_service_commands.py`) |
 
 ---
 

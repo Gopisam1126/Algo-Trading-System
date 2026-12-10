@@ -10,8 +10,8 @@ built** - no LLM is called anywhere.
 
 > **Status:** see [MASTER_REFERENCE.md §2](Documents/MASTER_REFERENCE.md#2-current-status--what-exists-what-doesnt),
 > the one place it is kept. In short: built and tested as components, not yet
-> runnable as a system - no process entrypoint exists - and **nothing has ever
-> traded**.
+> runnable as a system. One service, execution, runs as a process (paper only),
+> the others refuse at start by name, and **nothing has ever traded**.
 
 ---
 

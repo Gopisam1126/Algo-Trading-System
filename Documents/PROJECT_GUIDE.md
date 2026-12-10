@@ -117,8 +117,9 @@ documents. They are listed here so nothing is mistaken for optional.
 deterministic path runs from a tick to an approved, sized decision, through the
 order gateway to a broker order, with a protective stop, a position book,
 reconciliation, exits and an end-of-day verdict - all exercised against a strict
-fake Kite account and a paper broker. **Nothing has placed a real order**, and no
-package has a `__main__`, so no service runs as a process yet (E23-S03).
+fake Kite account and a paper broker. **Nothing has placed a real order.** One
+service runs as a process: `python -m algotrader.execution` trades paper and
+refuses LIVE (E23-S08); every other service exits at start, naming its story.
 
 | Package | State | What is there |
 |---|---|---|
@@ -128,9 +129,10 @@ package has a `__main__`, so no service runs as a process yet (E23-S03).
 | `indicators/` | Components | incremental indicators, warm-up, multi-timeframe snapshot, levels, state publishing |
 | `strategy/` | Components | the strategy language, 27 primitives and their evaluators, the approval-gated registry, the trial registry |
 | `signals/` | Components | the strategy loop and bar source; its LIVE/PAPER routes end at a port the AI review will fill |
-| `execution/` | Components, composed in one service object | 14-check risk engine, sizer, slots, halts and loss latch, order gateway and state machine, protective stops, position book, reconciliation, exit timer, autonomy gate, day ledger, end-of-day verdict and statistics, execution service |
+| `execution/` | **Composed** - `python -m algotrader.execution` | 14-check risk engine, sizer, slots, halts and loss latch, order gateway and state machine, protective stops, position book, reconciliation, exit timer, autonomy gate, day ledger, end-of-day verdict and statistics, execution service |
 | `premarket/` | Components | the base universe (Nifty 50/100/200/500, F&O stocks or a custom list); NSE's daily files - bhavcopy as daily bars, surveillance (ASM/GSM, T2T), F&O ban, closing-auction scope, price bands, index closes - each archived and loaded per trade date; the stored-bar check; sectors; relative strength; the Tradeability Score, the ranked shortlist and their explanation; the pipeline's frame - stages with deadlines that checkpoint and resume (E11-S01) - with no stage plugged in yet |
-| `ai/` `macro/` `orchestrator/` `api/` `notifier/` | **Empty** | `__init__.py` only |
+| `ai/` | **Empty** | `__init__.py` only |
+| `macro/` `orchestrator/` `api/` `notifier/` | **Entrypoint only** | a `__main__` that exits 69 naming the story that builds it |
 
 **What stands between this and a paper session:** the AI review and the
 `Recommendation` emitter (E13-S03/S04, which need the AI client, E10-S01); a
@@ -212,8 +214,9 @@ for them.
 
 ### 5.3 Services
 
-`ops/docker-compose.yml` defines thirteen containers on one host. None of the
-application services can run yet - they have no process entrypoint (E23-S03).
+`ops/docker-compose.yml` defines thirteen containers on one host. One
+application service runs: `execution-svc`, in paper (E23-S08). The other eight
+exit at start with code 69 and a line naming the story that builds them.
 
 | Service | Job | Trading credentials? | AI tier |
 |---|---|---|---|
