@@ -205,6 +205,8 @@ A stock failing *any* of these is removed from the day's universe entirely:
 | No earnings/major corporate action today | configurable | Binary-outcome event risk; a technical thesis is meaningless against an earnings gap. Optionally invert this into a dedicated event-driven strategy later. |
 | Bid-ask spread ≤ 0.05% (checked at pre-open) | configurable | Wide spreads silently eat intraday edge. |
 
+**Earnings and corporate actions, as built (E04-S06, 10 Dec 2026):** `premarket/corporate_events.py`, run by `scripts/sync_corporate_events.py`. Both come from NSE's daily "Bhavcopy (PR)" zip (`PR<DDMMYY>.zip`), written the evening of every session NSE holds, the Budget Sunday and Muhurat included. *Earnings:* a board meeting whose purpose mentions results makes `has_earnings_today` true on its own day's session, on the first `earnings_sessions_after` sessions after it (default 1: results announced after the close, or on a Saturday, gap the next session) and on the last `earnings_sessions_before` sessions before it (default 0), each 0-5. It is read from every file NSE wrote in the 70 days before T (2026's longest intimation lead was 63 days), closed days included, and written for every active instrument only from a complete window; a window with a missing file, or one reaching a year the holiday calendar does not cover, leaves the flag unknown, which is refused. *Corporate actions:* splits, bonuses, consolidations and dividends are written to `corporate_action` on the eve of their ex-date, from the last file NSE wrote before T opened, and the adjustment factors recomputed in the same transaction; a rights issue, demerger, merger, capital reduction, a bonus of preference shares, an action with no ex-date, an unreadable purpose or a ratio wider than 1:1000 is named and never written. The filter itself (`exclude_earnings_today`) is applied by the hard-filter stage (E07-S02); market cap, which the same zip carries, is E04-S12.
+
 ### 5.3 Composite scoring model (ranks what survives the filters)
 
 Each surviving stock receives a **0–100 Tradeability Score**, computed deterministically (no AI — this must be fast, explainable, and backtestable). Proposed components with default weights, all configurable:
@@ -374,6 +376,8 @@ universe:
     exclude_asm_gsm: true
     exclude_fno_ban: true
     exclude_earnings_today: true
+    earnings_sessions_before: 0  # sessions before a results meeting flagged (0-5)
+    earnings_sessions_after: 1   # sessions after it flagged (0-5): results land after the close
     min_circuit_band_pct: 10
     min_price: 100
     min_avg_volume_20d: 500000

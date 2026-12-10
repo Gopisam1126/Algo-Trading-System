@@ -596,10 +596,30 @@ the same credential dependency as the rest of E03.
 > is not invalidated by a binary event.
 
 **Tasks**
-- [ ] Fetch results calendar
-- [ ] Fetch dividend/split/bonus announcements
-- [ ] Mark `has_earnings_today`
-- [ ] Configurable exclusion window (before/after)
+- [x] Fetch results calendar - board meetings from NSE's daily PR file (`bm`)
+- [x] Fetch dividend/split/bonus announcements - the same file's `bc`, written
+  to `corporate_action` on the eve of each ex-date, factors recomputed
+- [x] Mark `has_earnings_today` - every active instrument, complete window only
+- [x] Configurable exclusion window (before/after) -
+  `universe.hard_filters.earnings_sessions_before` / `_after`
+
+**Acceptance**
+- 🔴 A corporate action is recorded on the eve of its ex-date and not before
+  (MCX's 1:5 split, ex 2 Jan 2026, from 1 Jan's file), its earlier bars
+  rescaled in the same transaction
+- 🔴 A revised ex-date comes from the eve file (AJMERA, ex 14 Jan 2026 -
+  never the 15 Jan an older file still listed)
+- 🔴 A bonus of preference shares is never an equity bonus (TVSHLTD,
+  "SCH AGMT-BONUS NCRPS 1:1", 3 Sep 2026)
+- 🔴 `has_earnings_today` is read from every file NSE wrote in the window -
+  the Budget Sunday's too - and written for every active instrument only from
+  a complete window; otherwise it stays unknown
+- An action a ratio cannot model, or that cannot be read, is named and never
+  written
+
+**As built (10 Dec 2026):** `premarket/corporate_events.py`,
+`scripts/sync_corporate_events.py`. Market cap from the same file's `mcap`
+member is **E04-S12**; NSE's move to `nseindia.in` is **E04-S13**.
 
 ---
 
@@ -619,6 +639,47 @@ the same credential dependency as the rest of E03.
 **Acceptance**
 - 🔴 `make doctor` reports the calendar as verified
 - Every holiday in the circular is excluded by `is_trading_day`
+
+---
+
+### E04-S12 · Market cap from NSE's PR file
+`P1` `Phase 1` `🟠` `FEAT` · **1 day** · deps: E04-S06 · raised 10 Dec 2026
+
+> As a system, I want each stock's market cap, so that `min_market_cap_cr`
+> filters on a number the exchange published instead of on nothing.
+
+The PR zip E04-S06 already fetches and archives carries an `mcap` member
+(NSE's market capitalisation per security, that session). Nothing reads it,
+and `universe.hard_filters.min_market_cap_cr` binds on nothing until it does.
+
+**Tasks**
+- [ ] Parse `mcap` by column name, strictly, from the archived PR files
+- [ ] Store it per instrument per session (a column or table - decide)
+- [ ] Hand it to the hard-filter stage (E07-S02)
+
+**Acceptance**
+- 🔴 A stock with no published market cap is unknown and refused, never 0
+
+---
+
+### E04-S13 · NSE's archive host is moving to nseindia.in
+`P1` `Phase 1` `🟠` `OPS` · **0.5 day** · deps: none · raised 10 Dec 2026
+
+> As a system, I want every NSE fetcher to follow the exchange's own host, so
+> that a retired domain does not stop every morning sync at once.
+
+`www.nseindia.com` answers 301 to `www.nseindia.in` (checked 10 Dec 2026),
+and NSE's archive index lists `nsearchives.nseindia.in`. The `.com` archive
+still serves every file, and every premarket fetcher pins it as its only
+origin.
+
+**Tasks**
+- [ ] Verify which host serves each fetcher's files, with matching bytes
+- [ ] Move each origin pin (or allow both) without widening it past NSE
+- [ ] `scripts/check_data_reachability.py` checks the host each fetcher uses
+
+**Acceptance**
+- 🔴 Every fetcher still refuses any origin that is not NSE's
 
 ---
 ---

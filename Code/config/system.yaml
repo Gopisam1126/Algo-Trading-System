@@ -91,6 +91,8 @@ universe:
     exclude_asm_gsm: true
     exclude_fno_ban: true
     exclude_earnings_today: true
+    earnings_sessions_before: 0     # sessions before a results meeting also flagged
+    earnings_sessions_after: 1      # and after it: results land after the close
     min_circuit_band_pct: 10
     min_price: 100
     min_avg_volume_20d: 500000
