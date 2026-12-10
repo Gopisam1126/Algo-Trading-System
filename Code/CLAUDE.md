@@ -161,12 +161,13 @@ order, because that needs credentials (B5), a static IP (B6) and two written
 answers - B1, the Algo-ID tagging (closed 9 Sep 2026 as not applicable,
 REOPENED 16 Nov 2026 by audit LEG-001), and B10, hosting (HAL-001); research
 on 21 Nov 2026 expects both to come back in this system's favour - and because the pieces around
-the gateway are unbuilt: no process entrypoint
-(`python -m algotrader.execution`, which docker-compose runs, has no
-`__main__` - no service does yet). Every live risk input now has a producer -
+the gateway are unbuilt. One process runs: `python -m algotrader.execution`
+(E23-S08) builds the execution service from validated configuration, trades
+paper, and refuses LIVE until a broker session can reach it (E02-S01). The
+other eight services exit at start, naming their story. Every live risk input now has a producer -
 health from heartbeats (E20-S05), ATR, margin and correlations (E15-S14) - but
-each reads a source nothing fills in production yet: heartbeats from seven
-services that have no process, and daily bars, which E03-S01 loads from NSE's
+each reads a source nothing fills in production yet: heartbeats from six
+services that only refuse, and daily bars, which E03-S01 loads from NSE's
 bhavcopy but nothing yet runs each morning (E11-S02). So the production engine
 still rejects every signal, now for reasons it names. Paper mode exists
 (E15-S10): a simulated Kite client behind the real adapter, so a paper session
@@ -174,7 +175,7 @@ runs the code that trades. Strategies persist (E12-S01): an immutable document
 per registered strategy, loaded and re-verified at start; only STRATEGY_ENGINE
 4's transitions move it (E12-S02), and a live one that decays is demoted and
 retired by the degradation monitor (E12-S10), which nothing schedules yet
-(E23-S08). **The strategy loop
+(E23-S09, the orchestrator). **The strategy loop
 exists (E13-S01)**: planned symbols' sealed bars folded once, state published,
 runnable strategies evaluated and routed by state - and its LIVE and PAPER
 routes end at a port, because the AI review that comes next (E13-S03) does
@@ -299,8 +300,9 @@ Built and tested as components (counts: the latest CI run; it must say
   reconciliation can find a stop it never saw placed. Mutation: 17 injected,
   17 killed.
 
-**Empty (`__init__.py` only):** `orchestrator/`, `api/`, `notifier/`, `ai/`,
-`macro/` - five of thirteen packages. `premarket/` holds the base universe
+**Empty (`__init__.py` only):** `ai/`. **Entrypoint only** - a `__main__`
+that exits 69 naming the story that builds it: `orchestrator/` (E23-S09),
+`api/` (E17-S01), `notifier/` (E19-S01), `macro/` (E09-S07). `premarket/` holds the base universe
 loader (E07-S01), the bhavcopy (E03-S01), the surveillance roster (E04-S01, S02) and
 the F&O ban list (E04-S03), the CAS scope (E04-S05), the price bands
 (E04-S04), the stored-bar check (E03-S04), the sector sync (E07-S07), the
@@ -309,13 +311,14 @@ index closes with relative strength (E06-S07), the Tradeability Score
 the pipeline's frame (E11-S01) with no stage plugged into it yet. `execution/` holds the
 whole order path: risk engine, sizer, slots, halt and loss latches, gateway and
 state machine, protective stop, position book, reconciliation, square-off,
-autonomy gate, day ledger, end-of-day verdict and the service that drives them. **Nothing composes
-it into a process yet** (no entrypoint, E23-S03).
+autonomy gate, day ledger, end-of-day verdict and the service that drives them,
+**composed into a process** by `execution/composition.py` (E23-S08).
 
 ### The architectural fact to keep in mind
 
-**Nothing composes the packages that are built.** No module in `src/` imports
-both `ingest` and `indicators`. The tests are claims about *components*;
+**Nothing composes the packages that are built, except execution.** No module
+in `src/` imports both `ingest` and `indicators`, and no process runs the feed
+or the signal loop (E23-S10). The tests are claims about *components*;
 there is exactly one test of the *system*, `tests/integration/test_tick_to_trigger.py`,
 written deliberately to find what component tests cannot — and it found a
 HIGH-severity defect on its first run. Assembly is E11 and E13. Until it
@@ -1140,7 +1143,7 @@ Recorded because each was believed, written down, and wrong.
 - **E12-S10 the degradation monitor** — `strategy/degradation.py` (pure: the
   verdict), `strategy/monitor.py` (`DegradationMonitor(database_units(factory),
   promotion=, degradation=, alerts=).run(as_of)`, once an evening after end of
-  day - nothing schedules it yet, E23-S08) and `execution/strategy_record.py`
+  day - nothing schedules it yet, E23-S09) and `execution/strategy_record.py`
   (a strategy's closed trades from the order book, net R as `day_stats` prices
   them; one it cannot price makes the record unknown). ACTIVE on its last 30
   live trades: a losing streak (`common/trades.losing_streak`, the loss
@@ -1176,6 +1179,61 @@ Recorded because each was believed, written down, and wrong.
   probation was judged early (QA-E12-17). Where two clocks meet - a trade's
   `opened_at` and a change's `changed_at` - a test must take each from the
   clock that writes it in production.
+
+- **E23-S08 the first process** — `execution/composition.py`
+  (`build_execution(config, factory=, redis=, quotes=, calendar=, secrets=,
+  data_dir=)` -> `ExecutionProcess`) and `execution/__main__.py`: the
+  execution service over validated configuration, the services' login
+  (`DATABASE_URL`), `trading_client` choosing the broker. Every repository
+  call is its own committed transaction (`CommittedOrders`,
+  `CommittedPositions`, `CommittedReads` over `unit_of_work`/`read_only`),
+  so an order is on record before the broker is asked to place it; the
+  instrument cache is shared across those sessions
+  (`InstrumentRepository.with_session`). PAPER keeps its account in
+  `data/paper/account.json`, written atomically on every change and read
+  back only for the same IST trade date; an unreadable file refuses the
+  start. LIVE refuses, naming every missing dependency - the `KITE_*`
+  credentials and the session hand-over (E02-S01). `common/entrypoint.py`:
+  every other service's `__main__` exits `EXIT_NOT_BUILT` (69) with one
+  redacted line naming its story; a refusal exits 78, a wiring fault 70.
+
+- **"The service's tests compose it the way production will."** The E15 SIT
+  built the execution service over ONE session that never committed - and
+  repositories never commit. In production that makes the gateway's
+  record-before-send an uncommitted row at the moment of sending, so a crash
+  after the broker accepts an order leaves no record that it was sent, which
+  is the duplicate E15-S02 exists to prevent. The composition commits per
+  call; the AC2 test reads the orders from ANOTHER session, which is how a
+  restarted process would see them (E23-S08).
+- **"A paper book survives a restart."** It is the simulated broker's
+  memory. Without the account file, a restart restored an OPEN position from
+  the database, the fresh paper broker held nothing, and reconciliation
+  halted the day as POSITION_NOT_HELD - correctly. The control test deletes
+  the file and asserts that halt (E23-S08).
+- **"`cap_drop: ALL` is free hardening."** It stopped the stack from ever
+  starting. The anchor every service merges dropped every capability from
+  the upstream Redis and PostgreSQL images too, whose entrypoints start as
+  root and switch to their own user: both restarted forever, from the first
+  commit (4 Aug 2026) until E23-S08 ran `docker compose up` for the first
+  time - while DEPLOYMENT.md said `make up` gave you both. Every
+  container-backed test passed throughout: testcontainers runs the same
+  images and drops nothing. The three capabilities they need back were
+  measured on a first start AND a restart - without DAC_OVERRIDE each starts
+  once and fails on its own data directory the next time.
+  `tests/integration/test_compose_stack.py` now starts and restarts both
+  through the file itself. *A test of the image is not a test of how the
+  file runs it.*
+- **"`127.0.0.1:3000:3000` puts the dashboard on the host's loopback."** Not
+  from an `internal: true` network: Docker publishes no port from one, and
+  Grafana, running, refused the host's connection - as Prometheus's 9090 and
+  the API's 8080 would. The isolation and the dashboard's access path
+  contradict each other; reaching it needs a non-internal network, which also
+  gives the container the internet. Open, E23-S03 (QA-E23-06).
+- **"A refusal will be retried until it works."** Under `unless-stopped` the
+  eight services that are not built restarted every few seconds, and between
+  restarts `docker compose ps` showed exit 0. A refusal is permanent until the
+  service is built: they are `restart: "no"`, and `test_service_commands.py`
+  makes a story that builds one give its restarts back.
 
 - **"BR-5 keeps unapproved strategies off live capital."** It kept them out
   of ACTIVE. DEGRADED places live orders too, and `UPDATE strategy SET state
@@ -1570,8 +1628,9 @@ Anthropic client, E10-S01 - and E13-S04 emission), a market context with a
 regime (E09), the day's locked plan (E11-S08), a news source (the shipped
 `orb_classic` enters only when no material news landed, so it never fires until
 one reports), the morning run that keeps daily bars current (E11-S02 -
-E03-S01 loads them) and intraday history (E03-S03), and the process
-entrypoints (E23-S03). That vertical slice is the first thing that would be
+E03-S01 loads them) and intraday history (E03-S03), the feed and
+signal-engine processes (E23-S10) and the orchestrator (E23-S09); the
+execution process exists (E23-S08). That vertical slice is the first thing that would be
 evidence about the system rather than its parts.
 
 ### How to do the work

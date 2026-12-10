@@ -20,8 +20,9 @@
 #
 # Kite has NO data-only API scope: any access token places orders.  So the
 # feed (market-ingest) and the pre-market history (premarket-job) receive no
-# Kite credential here, and how the daily token reaches them is decided with
-# the process entrypoints (E23-S03) - not granted here by default.
+# Kite credential here.  How the day's token reaches a service is E02-S01's
+# remaining task; until it is built execution-svc refuses LIVE, naming it
+# (E23-S08), and market-ingest is not built.
 #
 # The dashboard binds to 127.0.0.1 only.  Reach it over WireGuard or an SSH
 # tunnel — a dashboard not reachable from the internet cannot be attacked
@@ -37,6 +38,22 @@ x-common: &common
   logging:
     driver: json-file
     options: {max-size: "50m", max-file: "5"}
+
+# The upstream Redis and PostgreSQL images start as root, look through their
+# data directory and then drop to their own user (setpriv / gosu).  Under
+# `cap_drop: ALL` neither can: both datastores restarted forever ("setresuid
+# failed", "find: Permission denied"), so this stack had never come up since the
+# first commit (4 Aug 2026; found by E23-S08's first local run).  The tests run
+# the same images through testcontainers, which drops nothing, so none of them
+# could see it.  These three are what both entrypoints need, measured on a first
+# start AND a restart - without DAC_OVERRIDE each starts once and then fails on
+# its own data directory.  CHOWN is left out: the named volumes inherit the
+# images' ownership, and a volume owned by anyone else stops the datastore at
+# start, loudly.  Nothing else gets any back: every app image starts as its
+# non-root user, and Prometheus and Grafana run as theirs.
+# tests/security/test_compose_capabilities.py holds the policy, and
+# tests/integration/test_compose_stack.py starts and restarts both under it.
+x-drops-to-its-own-user: &drops-to-its-own-user [DAC_OVERRIDE, SETGID, SETUID]
 
 # What EVERY app service receives.  A service adds its own credentials with
 # `environment: {<<: *app-env, NAME: ...}` - never with a bare `environment:`,
@@ -58,6 +75,11 @@ x-app-env: &app-env
 
 x-app: &app
   <<: *common
+  # A service that is not built yet overrides this with `restart: "no"`: its
+  # refusal is permanent until it is built, and under `unless-stopped` the
+  # eight refusals restarted every few seconds and buried every other line in
+  # `docker compose ps` (E23-S08's first local run).  tests/unit/
+  # test_service_commands.py holds each service's policy to whether it is built.
   build:
     context: ..
     dockerfile: ops/Dockerfile
@@ -78,6 +100,7 @@ services:
   # ---------------------------------------------------------------- data ---
   redis:
     <<: *common
+    cap_add: *drops-to-its-own-user
     image: redis:7.4-alpine
     command: >
       redis-server --appendonly yes --appendfsync everysec
@@ -92,6 +115,7 @@ services:
 
   timescaledb:
     <<: *common
+    cap_add: *drops-to-its-own-user
     image: timescale/timescaledb:2.17.2-pg16
     environment:
       # The OWNER: initialises the database and runs the migrations.
@@ -115,17 +139,20 @@ services:
   orchestrator:
     <<: *app
     command: python -m algotrader.orchestrator
+    restart: "no"                      # not built: exits 69 naming its story (E23-S08)
     networks: [core]
 
   api-server:
     <<: *app
     command: python -m algotrader.api
+    restart: "no"                      # not built: exits 69 naming its story (E23-S08)
     networks: [core]
     ports: ["127.0.0.1:8080:8080"]       # localhost ONLY — never 0.0.0.0
 
   notifier:
     <<: *app
     command: python -m algotrader.notifier
+    restart: "no"                      # not built: exits 69 naming its story (E23-S08)
     networks: [core, notify-egress]
     environment:
       <<: *app-env
@@ -136,6 +163,7 @@ services:
   market-ingest:
     <<: *app
     command: python -m algotrader.ingest
+    restart: "no"                      # not built: exits 69 naming its story (E23-S08)
     networks: [core, broker-egress]
     environment:
       <<: *app-env
@@ -149,6 +177,7 @@ services:
   signal-engine:
     <<: *app
     command: python -m algotrader.signals
+    restart: "no"                      # not built: exits 69 naming its story (E23-S08)
     networks: [core, ai-egress]
     environment:
       <<: *app-env
@@ -158,6 +187,7 @@ services:
   macro-svc:
     <<: *app
     command: python -m algotrader.macro
+    restart: "no"                      # not built: exits 69 naming its story (E23-S08)
     networks: [core, ai-egress, data-egress]
     environment:
       <<: *app-env
@@ -169,6 +199,10 @@ services:
   execution-svc:
     <<: *app
     command: python -m algotrader.execution
+    # A stop lets each loop finish its iteration - a reconciliation cycle
+    # sleeps 30 s between runs - rather than ending in SIGKILL at Docker's
+    # default 10 s (common/entrypoint.py, E23-S08).
+    stop_grace_period: 60s
     networks: [core, broker-egress]
     environment:
       <<: *app-env
@@ -183,6 +217,7 @@ services:
   premarket-job:
     <<: *app
     command: python -m algotrader.premarket
+    restart: "no"                      # not built: exits 69 naming its story (E23-S08)
     networks: [core, ai-egress, data-egress, broker-egress]
     environment:
       <<: *app-env
@@ -195,6 +230,7 @@ services:
   strategy-svc:
     <<: *app
     command: python -m algotrader.strategy.service
+    restart: "no"                      # not built: exits 69 naming its story (E23-S08)
     networks: [core, ai-egress]
     deploy:
       resources:

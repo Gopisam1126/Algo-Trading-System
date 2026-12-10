@@ -48,6 +48,10 @@ CONTAINER_FIXTURES = (
     # Constructing one needs Docker just the same.
     "PostgresContainer(",
     "RedisContainer(",
+    # Or drive the docker CLI itself: test_compose_stack.py brings the
+    # datastores up through ops/docker-compose.yml, as an operator does
+    # (E23-S08) - the one way to test what the file does to the images.
+    'shutil.which("docker")',
 )
 
 
