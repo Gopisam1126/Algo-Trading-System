@@ -35,6 +35,8 @@ from algotrader.execution.risk.context import RiskContext
 
 CODE = Path(__file__).resolve().parents[2]
 
+_CORPORATE_EVENTS = "src/algotrader/premarket/corporate_events.py"
+
 #: leaf -> the file that reads it. The test checks the file names the leaf.
 WIRED: dict[str, str] = {
     "system.mode": "src/algotrader/execution/service.py",
@@ -43,6 +45,9 @@ WIRED: dict[str, str] = {
     "broker.auth.daily_reauth_time": "src/algotrader/execution/composition.py",
     "universe.base": "src/algotrader/premarket/universe.py",
     "universe.custom_symbols": "src/algotrader/premarket/universe.py",
+    # E04-S06: the earnings window the producer writes has_earnings_today with.
+    "universe.hard_filters.earnings_sessions_before": _CORPORATE_EVENTS,
+    "universe.hard_filters.earnings_sessions_after": _CORPORATE_EVENTS,
     "universe.scoring_weights.trend_alignment": "src/algotrader/premarket/scoring.py",
     "universe.scoring_weights.relative_strength": "src/algotrader/premarket/scoring.py",
     "universe.scoring_weights.volatility_fitness": "src/algotrader/premarket/scoring.py",

@@ -1,7 +1,9 @@
 """QA-SEC-45: a CSV the ``csv`` module cannot read is refused, never a crash.
 
-``csv`` raises ``csv.Error`` - not a ``ValueError`` - for an unterminated quote
-or a field over its 128 KiB limit. Three parsers of files from the internet
+``csv`` raises ``csv.Error`` - not a ``ValueError`` - for a field over its
+128 KiB limit, which an unterminated quote in a real-sized file produces (a
+short one is not an error - the row's width check refuses it; QA-E04-33). Three
+parsers of files from the internet
 (the bhavcopy, the index constituents, the surveillance roster) each caught
 only their own refusal type, so such a file escaped as an exception: a
 backfill aborted where it should have named one day REFUSED. Found by E04-S01's
@@ -110,3 +112,12 @@ def test_the_index_file_refuses_it() -> None:
     raw = (FIXTURES / "indices" / "ind_close_all_02122026.csv").read_bytes()
     with pytest.raises(IndexCloseError, match="not well-formed CSV"):
         parse_index_closes(raw + OVERSIZED + b"\n", day=dt.date(2026, 12, 2))
+
+
+def test_the_pr_file_refuses_it() -> None:
+    from algotrader.premarket.corporate_events import PrFileError, parse_pr_file
+    from tests.pr_files import make_zip
+
+    day = dt.date(2026, 1, 1)
+    with pytest.raises(PrFileError, match="bc of 2026-01-01 is not well-formed CSV"):
+        parse_pr_file(make_zip(day, bc=[OVERSIZED.decode()]), session=day)

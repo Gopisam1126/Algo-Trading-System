@@ -24,6 +24,7 @@ import pytest
 from algotrader.premarket import (
     bhavcopy,
     cas,
+    corporate_events,
     fno_ban,
     index_closes,
     price_bands,
@@ -44,6 +45,7 @@ FETCHERS: dict[str, tuple[Callable[..., object], tuple[object, ...], type[ValueE
     "security master": (cas.fetch_master, (DAY,), cas.MasterError),
     "price-band list": (price_bands.fetch_band_list, (DAY,), price_bands.BandListError),
     "index closes": (index_closes.fetch_index_closes, (DAY,), index_closes.IndexCloseError),
+    "PR file": (corporate_events.fetch_pr_file, (DAY,), corporate_events.PrFileError),
 }
 
 #: A ``fetch_*`` that opens nothing itself: it reaches the network only through

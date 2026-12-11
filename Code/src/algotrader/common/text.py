@@ -31,9 +31,12 @@ class MalformedCsvError(ValueError):
 def csv_rows(text: str) -> list[list[str]]:
     """Every row of ``text`` read as CSV, or :class:`MalformedCsvError`.
 
-    ``csv`` raises ``csv.Error`` - not a ``ValueError`` - for an unterminated
-    quote or a field over its 128 KiB limit, so a parser that catches only its
-    own refusal type let a damaged or hostile file escape as a crash: the
+    ``csv`` raises ``csv.Error`` - not a ``ValueError`` - for a field over its
+    128 KiB limit, which is what an unterminated quote in a real-sized file
+    produces (a short one is no error: the rest of the file becomes one field,
+    and the caller's width check refuses the row - QA-E04-33). A parser that
+    caught only its own refusal type let a damaged or hostile file escape as a
+    crash: the
     bhavcopy, the index constituents and the surveillance roster all did, each
     documented as refusing a bad file (QA-SEC-45, found in E04-S01's STRIDE
     pass). Every CSV in ``src`` is read through here

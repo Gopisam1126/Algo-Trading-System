@@ -305,7 +305,8 @@ that exits 69 naming the story that builds it: `orchestrator/` (E23-S09),
 `api/` (E17-S01), `notifier/` (E19-S01), `macro/` (E09-S07). `premarket/` holds the base universe
 loader (E07-S01), the bhavcopy (E03-S01), the surveillance roster (E04-S01, S02) and
 the F&O ban list (E04-S03), the CAS scope (E04-S05), the price bands
-(E04-S04), the stored-bar check (E03-S04), the sector sync (E07-S07), the
+(E04-S04), the corporate actions and earnings flag (E04-S06), the stored-bar
+check (E03-S04), the sector sync (E07-S07), the
 index closes with relative strength (E06-S07), the Tradeability Score
 (E07-S03), the ranked shortlist (E07-S04) and its explanation (E07-S05), and
 the pipeline's frame (E11-S01) with no stage plugged into it yet. `execution/` holds the
@@ -783,6 +784,60 @@ Recorded because each was believed, written down, and wrong.
 - **"The limit is the close plus or minus the band."** For 300 of 2,926 banded
   securities on 30 Nov it was not: NSE's base is not always the close, and SME
   ranges round to 0.05. Read the exchange's number; do not recompute it.
+
+- **E04-S06 corporate actions and earnings** — `premarket/corporate_events.py`
+  and `scripts/sync_corporate_events.py` (`--date | --start/--end`,
+  `--offline`; `algotrader_svc` only), from NSE's daily "Bhavcopy (PR)" zip
+  (`nsearchives.nseindia.com/archives/equities/bhavcopy/pr/PR<DDMMYY>.zip`;
+  `bc` = corporate actions, `bm` = board meetings), written the evening of
+  every session NSE holds. Actions: from the EVE file (the last NSE wrote
+  before T opened), each EQUITY-series action of an active instrument with
+  ex-date <= T - split and consolidation as the face values new:old (exact),
+  a bonus through `bonus_ratio`, dividends summed per day - upserted to
+  `corporate_action` (`source` = `nse:PR<DDMMYY>`) with `recompute_all` over
+  the touched symbols in ONE transaction. Rights, demergers, mergers, capital
+  reductions, a preference-share bonus, no ex-date, an unreadable purpose, two
+  ratios for one day or one wider than 1:1000 are named, never written.
+  Earnings: `has_earnings_today` from results meetings in EVERY file of the 70
+  days before T, closed days probed (a 404 is an absence only once the day is
+  over, recorded `.absent`), on the meeting's session, the
+  `earnings_sessions_after` sessions after it and the `_before` sessions
+  before it; written for every active instrument from a complete window only
+  - a missing file or an uncovered year leaves it NULL.
+
+- **"An action is due when NSE announces it."** It is due when the market
+  changes basis. Written a day early, a split rescales the history while the
+  stock still trades on the old basis; and an older file can still list a
+  superseded ex-date - AJMERA's split was listed ex 15 Jan 2026 until 15 Jan
+  became a closure, then ex 14 Jan. T writes only ex <= T, and only from its
+  eve file (E04-S06).
+- **"A bonus is a bonus."** TVSHLTD's "SCH AGMT-BONUS NCRPS 1:1" is a bonus of
+  non-convertible preference shares; read as an equity bonus it halves the
+  history. A preference purpose is refused before any ratio is read (E04-S06).
+- **"A closed day has no file."** NSE wrote a PR file on Budget Sunday (1 Feb
+  2026) holding 170 board-meeting intimations that neither neighbouring
+  file repeats - skip it and those stocks read as not reporting. The second
+  closed-day file after E04-S02's roster: every reader of an exchange file
+  probes the closed days.
+- **"`match=` checks the refusal's reason."** Not when it is empty - pytest
+  warns that `match=""` always passes, and that test's `\n` in an unquoted
+  CSV cell split the row, so the field count refused it, not the symbol
+  check it named. Run new tests with `-W error` (E04-S06).
+- **"nseindia.com is NSE."** Its site answers 301 to `nseindia.in` (10 Dec
+  2026); the archive host still serves the old name, and every fetcher pins
+  it. E04-S13.
+- **"A report's list is its findings."** `QualityReport` keeps 50 findings
+  of each kind and COUNTS them all. The E04-S06 SIT compared the list before
+  the sync with the list after it and reported six "new" level shifts that
+  had been there all along - cut from a list of 91. Compare counts, or ask
+  for every finding (`keep`) and assert the list's length is the count.
+- **"`csv` refuses an unterminated quote."** Only when it makes a field past
+  128 KiB. A short one swallows the rest of the file into one field without
+  an error; each parser's width check is what refuses it (E04-S06).
+- **"A line coverage marks unrun did not run."** Coverage 7.15 does not
+  record lines run after an exception reaches a coroutine from
+  `asyncio.to_thread`; `sys.settrace` shows them run. Check with a trace
+  before writing a test for a line a test already reaches (E04-S06).
 
 - **E03-S04 stored-bar check** — `premarket/bar_quality.py`: after every sync
   (`scripts/backfill_bhavcopy.py` runs it over the range it synced) and on

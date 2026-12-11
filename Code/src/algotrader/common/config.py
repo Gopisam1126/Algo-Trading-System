@@ -370,6 +370,12 @@ class HardFilters(_Model):
     exclude_asm_gsm: bool = True
     exclude_fno_ban: bool = True
     exclude_earnings_today: bool = True
+    #: The sessions around a results meeting that ``has_earnings_today`` is
+    #: true for (premarket/corporate_events.py, E04-S06): the meeting's own,
+    #: ``after`` sessions after it - results land after the close, and a
+    #: Saturday meeting gaps the Monday - and ``before`` sessions before it.
+    earnings_sessions_before: int = Field(default=0, ge=0, le=5)
+    earnings_sessions_after: int = Field(default=1, ge=0, le=5)
     min_circuit_band_pct: Decimal = Decimal("10")
     min_price: Decimal = Decimal("100")
     min_avg_volume_20d: int = 500_000
