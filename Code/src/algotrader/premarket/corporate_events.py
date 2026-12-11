@@ -126,6 +126,7 @@ import email.utils
 import http.client
 import io
 import logging
+import os
 import re
 import time
 import urllib.error
@@ -786,7 +787,7 @@ def check_written(last_modified: dt.datetime | None, *, session: dt.date, before
     """NSE must have written ``session``'s file after that session ended and
     before ``before`` opened."""
     if last_modified is None:
-        raise _refuse(f"NSE gave no Last-Modified for the {session} PR file")
+        raise _refuse(f"no Last-Modified is known for the {session} PR file")
     ended = _session_end(session)
     opens = dt.datetime.combine(before, MARKET_OPEN, tzinfo=IST)
     if not ended < last_modified < opens:
@@ -799,10 +800,45 @@ def check_written(last_modified: dt.datetime | None, *, session: dt.date, before
 
 class PrArchive(RosterArchive):
     """The raw PR files under ``root/YYYY/``, written only once one has
-    parsed, with an ``.absent`` marker for a closed day NSE wrote none for."""
+    parsed, each with when NSE wrote it (``.written``: its Last-Modified), and
+    an ``.absent`` marker for a closed day NSE wrote none for.
+
+    One file serves many trade dates - the eve of one, in the earnings window
+    of fifty - and whether it may is a question about each of them: NSE
+    rewrote 1 Jun 2026's file at 15:48 IST on 2 Jun, after 2 Jun opened. So
+    the archive keeps the time and every trade date judges it, online or
+    offline; an archive of files accepted for SOME date would let an offline
+    re-run of 2 Jun read a file written after it opened (SIT-015).
+    """
 
     def path(self, day: dt.date) -> Path:
         return self._root / f"{day.year:04d}" / f"PR{day:%d%m%y}.zip"
+
+    def written_path(self, day: dt.date) -> Path:
+        return self.path(day).with_suffix(".written")
+
+    def keep(self, day: dt.date, raw: bytes, *, written: dt.datetime) -> Path:
+        """``day``'s file and when NSE wrote it - the time first, so the file
+        is never on disk without one."""
+        if written.tzinfo is None:
+            raise ValueError("a written time must be timezone-aware")
+        marker = self.written_path(day)
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        partial = marker.with_name(marker.name + ".partial")
+        partial.write_text(written.astimezone(dt.UTC).isoformat() + "\n", encoding="utf-8")
+        os.replace(partial, marker)
+        return self.write(day, raw)
+
+    def written(self, day: dt.date) -> dt.datetime | None:
+        """When NSE wrote the archived file, or ``None`` if that is not known."""
+        marker = self.written_path(day)
+        if not marker.is_file():
+            return None
+        try:
+            value = dt.datetime.fromisoformat(marker.read_text(encoding="utf-8").strip())
+        except ValueError:
+            return None
+        return value if value.tzinfo is not None else None
 
 
 # ---------------------------------------------------------------------------
@@ -900,8 +936,9 @@ class CorporateEventSync:
         self._last_fetch: float | None = None
         #: Requests sent to NSE, 404s included - what ``fetched`` reports.
         self._requests = 0
-        #: Parsed files by session, so a range reads each one once.
-        self._parsed: dict[dt.date, PrFile] = {}
+        #: Parsed files by session with when NSE wrote each, so a range reads
+        #: each one once - and judges its time for every trade date.
+        self._parsed: dict[dt.date, tuple[PrFile, dt.datetime | None]] = {}
 
     async def _polite_fetch(self, day: dt.date) -> Fetched:
         if self._last_fetch is not None:
@@ -916,11 +953,28 @@ class CorporateEventSync:
 
     async def _file(self, day: dt.date, trade_date: dt.date) -> PrFile | None:
         """``day``'s file, or ``None`` when NSE wrote none for a closed day.
-        Raises :class:`_WindowIncompleteError`."""
-        if day in self._parsed:
-            return self._parsed[day]
+        Raises :class:`_WindowIncompleteError`.
+
+        Whether ``trade_date`` may read it is judged here every time - fetched,
+        archived or already parsed - by when NSE wrote it (SIT-015)."""
+        held = self._parsed.get(day)
+        if held is None:
+            held = await self._load(day)
+            if held is None:
+                return None
+        parsed, written = held
+        try:
+            check_written(written, session=day, before=trade_date)
+        except PrFileError as exc:
+            raise _WindowIncompleteError(SyncOutcome.REFUSED, str(exc)) from None
+        return parsed
+
+    async def _load(self, day: dt.date) -> tuple[PrFile, dt.datetime | None] | None:
+        """``day``'s file parsed, with when NSE wrote it - from the archive, or
+        fetched and archived; ``None`` for a closed day NSE wrote none for."""
         session = self._calendar.is_trading_day(day)
         raw = self._archive.read(day)
+        written = self._archive.written(day)
         fetched = False
         if raw is None:
             if not session and self._archive.is_absent(day):
@@ -934,7 +988,6 @@ class CorporateEventSync:
                 )
             try:
                 got = await self._polite_fetch(day)
-                check_written(got.last_modified, session=day, before=trade_date)
             except PrFileMissingError as exc:
                 if session:
                     raise _WindowIncompleteError(SyncOutcome.MISSING, str(exc)) from None
@@ -949,17 +1002,18 @@ class CorporateEventSync:
                 return None
             except PrFileError as exc:
                 raise _WindowIncompleteError(SyncOutcome.REFUSED, str(exc)) from None
-            raw, fetched = got.body, True
+            raw, written, fetched = got.body, got.last_modified, True
         try:
             parsed = parse_pr_file(raw, session=day)
         except PrFileError as exc:
             raise _WindowIncompleteError(SyncOutcome.REFUSED, str(exc)) from None
-        if fetched:
-            self._archive.write(day, raw)
+        if fetched and written is not None:
+            # Kept even if THIS trade date may not read it: a later one may.
+            self._archive.keep(day, raw, written=written)
         if not session:
             log.warning("NSE wrote a PR file for %s, a day the calendar has no session on", day)
-        self._parsed[day] = parsed
-        return parsed
+        self._parsed[day] = (parsed, written)
+        return parsed, written
 
     async def _window_files(self, trade_date: dt.date) -> dict[dt.date, PrFile]:
         """Every file NSE wrote in the ``LOOKBACK_DAYS`` before ``trade_date``."""

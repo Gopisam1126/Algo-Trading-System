@@ -803,7 +803,10 @@ Recorded because each was believed, written down, and wrong.
   over, recorded `.absent`), on the meeting's session, the
   `earnings_sessions_after` sessions after it and the `_before` sessions
   before it; written for every active instrument from a complete window only
-  - a missing file or an uncovered year leaves it NULL.
+  - a missing file or an uncovered year leaves it NULL. Every file is judged
+  for EACH trade date by when NSE wrote it (after its session ended, before T
+  opened), fetched, archived or cached alike: the archive keeps the
+  Last-Modified beside the zip (`.written`), and one with none is refused.
 
 - **"An action is due when NSE announces it."** It is due when the market
   changes basis. Written a day early, a split rescales the history while the
@@ -826,6 +829,14 @@ Recorded because each was believed, written down, and wrong.
 - **"nseindia.com is NSE."** Its site answers 301 to `nseindia.in` (10 Dec
   2026); the archive host still serves the old name, and every fetcher pins
   it. E04-S13.
+- **"An archive of accepted files can be trusted."** Only for the question
+  each was accepted for. One PR file serves fifty trade dates, and NSE
+  rewrote two of 2026's after the next session opened (1 Jun's at 15:48 IST
+  on 2 Jun, 15 Jun's at 10:27 on 17 Jun). Online, the dates they postdate
+  refused them; archived for the later dates that could read them, they
+  would have been read by an offline re-run of those very dates, and a
+  "re-run that changes nothing" changed them (SIT-015, found by the SIT
+  fetching the year live - every earlier run had read a seeded archive).
 - **"A report's list is its findings."** `QualityReport` keeps 50 findings
   of each kind and COUNTS them all. The E04-S06 SIT compared the list before
   the sync with the list after it and reported six "new" level shifts that
