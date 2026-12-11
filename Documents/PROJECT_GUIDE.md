@@ -723,19 +723,20 @@ Today's key settings: paper mode; ₹5,00,000 capital; 5 slots; 1% risk per trad
 
 ## 14. What is left, in numbers
 
-From the tracker on 10 Dec 2026 (after the 23 Nov story review, E03-S01 -
+From the tracker on 11 Dec 2026 (after the 23 Nov story review, E03-S01 -
 which raised E04-S09 - E04-S01, which raised E04-S10, E04-S02, which raised
 E04-S11, E04-S03, E04-S05, E04-S04, which raised E14-S14, E03-S04, E07-S07,
 which raised E01-S11, E03-S05, E06-S02, which raised E12-S14, E06-S07,
-E07-S03, E07-S04, E07-S05, E11-S01, which raised E11-S09, and E23-S08, which raised
-E23-S09, E23-S10 and E20-S07), each open story
+E07-S03, E07-S04, E07-S05, E11-S01, which raised E11-S09, E23-S08, which raised
+E23-S09, E23-S10 and E20-S07, and E04-S06, which raised E04-S12 and E04-S13
+and closed E03-S02), each open story
 classified by what it needs:
 
 | | Stories | Est. days |
 |---|---|---|
-| Done (QA-Success or Closed) | 99 of 227 | - |
+| Done (QA-Success or Closed) | 101 of 229 | - |
 | Removed (E21-S01, cancelled - the broker applies the generic algo ID) | 1 | - |
-| Can be **completed now**, with nothing from the owner | 77 | ~100 |
+| Can be **completed now**, with nothing from the owner | 77 | ~98.5 |
 | Can be **built now**; one real-world check needs an owner item | 30 | ~44.5 |
 | **Needs an owner item to start** (12 of them wait only on decisions about news sources) | 20 | ~25.5 |
 
@@ -744,6 +745,10 @@ entrypoints and a first local run of the stack)**, is done (10 Dec 2026): the
 execution service runs as a process over the paper broker, and the stack starts
 on the development machine. Its SIT raised E20-S07 (SIT-014: the execution
 service's heartbeat said READY with its database stopped, after the close).
+**E04-S06 (corporate actions and the earnings flag)** is done (11 Dec 2026),
+and with it E03-S02, whose producer it is: its SIT, fetching 2026's files
+live, found that NSE rewrote two of them after the next session opened
+(SIT-015, fixed - each trade date now judges a file by when NSE wrote it).
 
 From this host the NSE files the data stories need are reachable (bhavcopy,
 surveillance lists, price bands, index closes, the F&O ban list, corporate
