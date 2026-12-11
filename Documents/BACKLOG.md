@@ -616,10 +616,17 @@ the same credential dependency as the rest of E03.
   a complete window; otherwise it stays unknown
 - An action a ratio cannot model, or that cannot be read, is named and never
   written
+- 🔴 A file is read for a trade date only if NSE wrote it after its session
+  ended and before that date opened - online and offline alike, so a re-run
+  from the archive answers exactly as the run that filled it (SIT-015)
 
 **As built (10 Dec 2026):** `premarket/corporate_events.py`,
 `scripts/sync_corporate_events.py`. Market cap from the same file's `mcap`
-member is **E04-S12**; NSE's move to `nseindia.in` is **E04-S13**.
+member is **E04-S12**; NSE's move to `nseindia.in` is **E04-S13**. The archive
+keeps each file's Last-Modified beside it (`.written`): NSE rewrote 1 Jun
+2026's file on 2 Jun and 15 Jun's on 17 Jun, so 2 and 16 Jun's actions and
+2, 16 and 17 Jun's earnings flags are refused by name, never read from a file
+written after the day opened.
 
 ---
 

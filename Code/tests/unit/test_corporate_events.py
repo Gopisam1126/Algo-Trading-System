@@ -777,6 +777,21 @@ class TestTheSync:
         assert result.earnings is SyncOutcome.REFUSED and T not in store.flags
         assert not PrArchive(tmp_path).read(bad)  # never archived
 
+    def test_a_fetch_nse_refuses_refuses_the_day_by_name(self, tmp_path: Path) -> None:
+        files = window_of(T, CAL)
+        busy = CAL.previous_trading_day(T - dt.timedelta(days=30))
+
+        def fetch(day: dt.date) -> Fetched:
+            if day == busy:
+                raise PrFileError(f"NSE answered HTTP 503 for the {day} PR file")
+            return Exchange(files)(day)
+
+        syncer, store = sync(tmp_path, fetch)
+        result = asyncio.run(syncer.sync_day(T))
+        assert result.actions is SyncOutcome.STORED
+        assert result.earnings is SyncOutcome.REFUSED and "HTTP 503" in result.detail
+        assert T not in store.flags and not PrArchive(tmp_path).read(busy)
+
     def test_a_file_written_outside_its_evening_is_refused(self, tmp_path: Path) -> None:
         eve = CAL.previous_trading_day(T)
 
@@ -879,6 +894,59 @@ class TestTheSync:
         )
         result = asyncio.run(syncer.sync_day(T))
         assert result.fetched > 60 and slept == []
+
+    def test_a_file_nse_rewrote_after_t_opened_is_refused_alike_online_and_offline(
+        self, tmp_path: Path
+    ) -> None:
+        """NSE rewrote 15 Jun 2026's file at 10:27 IST on 17 Jun. Neither 16
+        Jun (its eve) nor 17 Jun (in its window) may read it, 18 Jun may - and
+        an offline re-run from the archive the online run left answers exactly
+        the same (SIT-015: it read the archived file for every date)."""
+        days = [dt.date(2026, 6, 16), dt.date(2026, 6, 17), dt.date(2026, 6, 18)]
+        rewritten, late = dt.date(2026, 6, 15), dt.datetime(2026, 6, 17, 10, 27, tzinfo=IST)
+        files = window_of(days[0], CAL) | window_of(days[-1], CAL)
+
+        class Rewriting(Exchange):
+            def __call__(self, day: dt.date) -> Fetched:
+                got = super().__call__(day)
+                return Fetched(got.body, late) if day == rewritten else got
+
+        online, _ = sync(tmp_path, Rewriting(files))
+        first = asyncio.run(online.backfill(days[0], days[-1]))
+        outcomes = [(r.trade_date, r.actions, r.earnings) for r in first.results]
+        assert outcomes == [
+            (days[0], SyncOutcome.REFUSED, SyncOutcome.REFUSED),
+            (days[1], SyncOutcome.STORED, SyncOutcome.REFUSED),
+            (days[2], SyncOutcome.STORED, SyncOutcome.STORED),
+        ]
+        assert "written 2026-06-17 10:27 IST" in first.results[0].detail
+        # Archived once, with its time, for the dates that may read it.
+        assert PrArchive(tmp_path).written(rewritten) == late
+        offline, _ = sync(tmp_path, Exchange({}), offline=True)
+        again = asyncio.run(offline.backfill(days[0], days[-1]))
+        assert [(r.trade_date, r.actions, r.earnings) for r in again.results] == outcomes
+
+    def test_an_archived_file_with_no_written_time_is_refused(self, tmp_path: Path) -> None:
+        archive = PrArchive(tmp_path)
+        fill_archive(archive, T, CAL, window_of(T, CAL))
+        archive.written_path(CAL.previous_trading_day(T)).unlink()
+        syncer, store = sync(tmp_path, Exchange({}), offline=True)
+        result = asyncio.run(syncer.sync_day(T))
+        assert result.actions is SyncOutcome.REFUSED
+        assert "no Last-Modified is known" in result.detail
+        assert not store.actions and T not in store.flags
+
+    def test_the_archive_keeps_when_nse_wrote_each_file(self, tmp_path: Path) -> None:
+        archive = PrArchive(tmp_path)
+        day = dt.date(2026, 6, 15)
+        archive.keep(day, b"PK", written=dt.datetime(2026, 6, 15, 16, 40, tzinfo=IST))
+        assert archive.read(day) == b"PK"
+        assert archive.written(day) == dt.datetime(2026, 6, 15, 11, 10, tzinfo=dt.UTC)
+        for text in ("not a time", "2026-06-15T16:40:00"):  # unreadable; no zone
+            archive.written_path(day).write_text(text, encoding="utf-8")
+            assert archive.written(day) is None
+        with pytest.raises(ValueError, match="timezone-aware"):
+            archive.keep(day, b"PK", written=dt.datetime(2026, 6, 15, 16, 40))
 
     def test_fetches_are_a_second_apart(self, tmp_path: Path) -> None:
         """A cold window is ~70 requests, and each starts a full second after

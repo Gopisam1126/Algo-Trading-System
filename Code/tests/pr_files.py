@@ -79,11 +79,12 @@ def fill_archive(
     files: Mapping[dt.date, bytes],
 ) -> None:
     """What a completed online run leaves for T: every file NSE wrote in the
-    window, and an absence for each other day - so ``--offline`` can run."""
+    window, each written that evening, and an absence for each other day - so
+    ``--offline`` can run."""
     day = trade_date - dt.timedelta(days=LOOKBACK_DAYS)
     while day < trade_date:
         if day in files:
-            archive.write(day, files[day])
+            archive.keep(day, files[day], written=evening(day))
         else:
             assert not calendar.is_trading_day(day), f"no file for the session {day}"
             archive.mark_absent(day, at=dt.datetime.combine(day, dt.time(23, 59), tzinfo=IST))

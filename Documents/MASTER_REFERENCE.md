@@ -1464,7 +1464,11 @@ over 2026 (2 Jan to 10 Dec, SIT) it recorded 61 splits, 46 bonuses and 1,824
 dividends for active instruments and named 146 actions it does not model; the
 stored year's level shifts fell from 91 to 9, none new and none on a recorded
 split or bonus ex-date - among the nine, rights issues and a consolidation NSE
-listed with no ex-date, which it names and does not write. NSE's site now answers from `nseindia.in`; the
+listed with no ex-date, which it names and does not write. NSE rewrote two
+of the year's files after the next session opened (1 Jun's on 2 Jun, 15
+Jun's on 17 Jun); a day may read a file only if NSE wrote it before that day
+opened, so those days are refused by name - online and offline alike, since
+the archive keeps when NSE wrote each file. NSE's site now answers from `nseindia.in`; the
 archive host still serves the old name (E04-S13).
 
 E03-S04 (2 Dec 2026) reads the stored daily bars back after every sync and
