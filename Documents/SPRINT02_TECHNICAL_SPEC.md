@@ -142,6 +142,9 @@ min_avg_volume_20d   = 500_000
 `min_avg_volume_20d` is computable from bhavcopy once `E03-S01` lands.
 **`min_market_cap_cr` is not** — market capitalisation appears nowhere in the
 `instruments` table and no story in E03 or E04 fetches it.
+*(Resolved 11 Dec 2026: E04-S12 stores NSE's own figure, from the PR file's
+`mcap` member, in `instrument_daily_status.market_cap_rs`; the filter is
+E07-S02's.)*
 
 So a hard filter that config presents as active is, today, unenforceable. That
 is worse than not having it: it reads as a safety control and is not one.

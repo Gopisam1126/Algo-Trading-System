@@ -121,3 +121,21 @@ def test_the_pr_file_refuses_it() -> None:
     day = dt.date(2026, 1, 1)
     with pytest.raises(PrFileError, match="bc of 2026-01-01 is not well-formed CSV"):
         parse_pr_file(make_zip(day, bc=[OVERSIZED.decode()]), session=day)
+
+
+def test_the_pr_files_market_caps_refuse_it_alone() -> None:
+    """E04-S12: an mcap member csv cannot read refuses the market cap - not
+    the file, whose actions are another member's - and echoes none of it."""
+    from algotrader.premarket.corporate_events import MarketCapsRefused, parse_pr_file
+    from tests.pr_files import bc_row, make_zip, mcap_member
+
+    day = dt.date(2026, 1, 1)
+    action = bc_row("ACME", "2026-01-02", "DIVIDEND - RS 1 PER SHARE")
+    mcap = mcap_member(day) + OVERSIZED.decode() + "\n"
+    parsed = parse_pr_file(make_zip(day, bc=[action], mcap=mcap), session=day)
+    assert isinstance(parsed.market_caps, MarketCapsRefused)
+    assert parsed.market_caps.reason.startswith(
+        "market cap refused: mcap of 2026-01-01 is not well-formed CSV"
+    )
+    assert "AAAA" not in parsed.market_caps.reason
+    assert [a.symbol for a in parsed.actions] == ["ACME"]

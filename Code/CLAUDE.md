@@ -850,6 +850,35 @@ Recorded because each was believed, written down, and wrong.
   `asyncio.to_thread`; `sys.settrace` shows them run. Check with a trace
   before writing a test for a line a test already reaches (E04-S06).
 
+- **E04-S12 market cap** — the same eve file's `mcap` member (every listed
+  and permitted security's market capitalisation at the close, in rupees,
+  closed by NSE's Listed, Permitted and Total lines) into
+  `instrument_daily_status.market_cap_rs` (rupees; the config floor is in
+  crores) for each active instrument it prices. NULL is unknown; a CHECK
+  refuses zero or below; a row NSE prices at zero stays unknown. Read whole:
+  exact header, every row dated the session, at least 1,000 rows, each
+  category adding up to NSE's totals within a paisa a row - or the day's
+  market cap is REFUSED and its actions and earnings are not. The filter is
+  E07-S02's.
+
+- **"Market cap is issue size times close."** Not NSE's: the two differ by
+  more than ten paise on a third of 2026's rows and by 5% or more on 871.
+  Store the exchange's number (E04-S12), as with the price bands.
+- **"No rows means unknown."** An E04-S06 test asserted T had no status rows
+  as its proof that every earnings flag was unknown. It held until a second
+  writer (market cap, from the eve file alone) wrote T's rows. Assert the
+  property - every flag NULL - not a proxy for it (E04-S12).
+- **"A refusal helper's prefix is a label."** `_refuse` says "PR file
+  refused", and a market-cap-only refusal inherited it, telling an operator
+  the whole file was refused while its actions were being written. A part
+  refused alone says which part (E04-S12, found writing the security test).
+- **"The schema comparison covers the CHECKs."** By name only: Alembic's
+  comparator never reads a CHECK's expression, so a model saying `> 0` beside
+  a migration saying `>= 0` passed everything - for all 63 CHECKs, not just
+  E04-S12's. `test_schema_matches_models.py` now adds each model CHECK to a
+  scratch copy of its table and compares PostgreSQL's own definitions (found
+  by a surviving mutation; no existing drift).
+
 - **E03-S04 stored-bar check** — `premarket/bar_quality.py`: after every sync
   (`scripts/backfill_bhavcopy.py` runs it over the range it synced) and on
   demand (`scripts/validate_bars.py --date D | --start/--end`, `algotrader_svc`

@@ -660,12 +660,26 @@ The PR zip E04-S06 already fetches and archives carries an `mcap` member
 and `universe.hard_filters.min_market_cap_cr` binds on nothing until it does.
 
 **Tasks**
-- [ ] Parse `mcap` by column name, strictly, from the archived PR files
-- [ ] Store it per instrument per session (a column or table - decide)
-- [ ] Hand it to the hard-filter stage (E07-S02)
+- [x] Parse `mcap` by column name, strictly, from the archived PR files
+- [x] Store it per instrument per session (a column or table - decide)
+- [ ] Hand it to the hard-filter stage (E07-S02) - the filter is E07-S02's;
+  it reads `market_cap_rs` (rupees) against `min_market_cap_cr` (crores)
 
 **Acceptance**
 - 🔴 A stock with no published market cap is unknown and refused, never 0
+- The figure is NSE's own, never issue size x close
+- A member that is not NSE's whole list refuses the day's market cap, and
+  only the market cap
+
+**As built (11 Dec 2026):** `premarket/corporate_events.py` reads the eve
+file's `mcap` member into `instrument_daily_status.market_cap_rs`
+(NUMERIC(18,2), rupees; migration `b8d5e2f4a9c1`), for each active instrument
+it prices. Unknown is NULL, and a CHECK refuses zero or below, so "no market
+cap" cannot be stored as one. Issue size x close differs from NSE's figure by
+more than ten paise on a third of 2026's rows. The member must carry NSE's
+exact header, every row dated the session, at least 1,000 rows, and each
+category adding up to NSE's own total lines within a paisa a row; otherwise
+the day's market cap is REFUSED and its actions and earnings are not.
 
 ---
 

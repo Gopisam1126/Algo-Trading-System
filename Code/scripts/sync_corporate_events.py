@@ -1,6 +1,6 @@
 #!/usr/bin/env python
-"""Record a trade date's corporate actions and earnings flags from NSE's PR
-file (E04-S06).
+"""Record a trade date's corporate actions, earnings flags and market caps
+from NSE's PR file (E04-S06, E04-S12).
 
     python scripts/sync_corporate_events.py --date 2026-12-11
     python scripts/sync_corporate_events.py --start 2026-01-02 --end 2026-12-11
@@ -26,6 +26,10 @@ decides which days are traded):
   sessions before T or ``earnings_sessions_after`` after; the flag is written
   for EVERY active instrument, and only from a complete window - otherwise it
   stays unknown, and unknown is refused at entry.
+* **``market_cap_rs``** (rupees) comes from the eve file's ``mcap`` member:
+  NSE's own figure for every active instrument it prices, checked against
+  NSE's totals. One it does not price stays unknown. A bad or missing ``mcap``
+  refuses the market caps alone, never the actions or the earnings flags.
 
 Files are read from the archive if there, otherwise from NSE at most once a
 second, checked (written that evening, before T opened; whole; strictly
@@ -36,8 +40,8 @@ The database URL comes from ``--database-url`` or ``DATABASE_URL``, and must be
 the services' login (``algotrader_svc``). A login that could rewrite the audit
 trail is refused before anything is fetched (audit SEC-002).
 
-Exit 0 when every session's actions and flags were written; 1 when any part
-was missing or refused (each is named); 2 on a usage error, a configuration
+Exit 0 when every session's actions, flags and market caps were written; 1
+when any part was missing or refused (each is named); 2 on a usage error, a configuration
 that does not load, a login that could rewrite the record, or a date whose eve
 is in a year the holiday list does not cover.
 """
@@ -106,13 +110,16 @@ async def _run(args: argparse.Namespace, window: EarningsWindow) -> int:
         def show(r: CorporateEventsResult) -> None:
             line = (
                 f"  {r.trade_date}  actions={r.actions.value:<17} earnings={r.earnings.value:<17} "
+                f"market_cap={r.market_cap.value:<17} "
                 f"eve={r.eve or '-'} recorded={r.recorded} not_recorded={len(r.unrecorded)} "
-                f"written={r.written} flagged={r.flagged} files={r.files_read} "
-                f"fetched={r.fetched}"
+                f"written={r.written} flagged={r.flagged} capped={r.capped} "
+                f"files={r.files_read} fetched={r.fetched}"
             )
             if r.detail:
                 line += f"  {r.detail}"
             print(line, flush=True)
+            if r.market_cap_detail and r.market_cap_detail != r.detail:
+                print(f"      MARKET CAP: {r.market_cap_detail}", flush=True)
             for unrecorded in r.unrecorded:
                 print(f"      NOT RECORDED: {unrecorded}", flush=True)
 
@@ -134,9 +141,13 @@ async def _run(args: argparse.Namespace, window: EarningsWindow) -> int:
         f"{count('actions', SyncOutcome.REFUSED)} refused; earnings: "
         f"{count('earnings', SyncOutcome.STORED)} stored, "
         f"{count('earnings', SyncOutcome.MISSING)} missing, "
-        f"{count('earnings', SyncOutcome.REFUSED)} refused; "
-        f"{sum(r.recorded for r in report.results)} action row(s) and "
-        f"{sum(r.written for r in report.results)} earnings flag(s) written; "
+        f"{count('earnings', SyncOutcome.REFUSED)} refused; market cap: "
+        f"{count('market_cap', SyncOutcome.STORED)} stored, "
+        f"{count('market_cap', SyncOutcome.MISSING)} missing, "
+        f"{count('market_cap', SyncOutcome.REFUSED)} refused; "
+        f"{sum(r.recorded for r in report.results)} action row(s), "
+        f"{sum(r.written for r in report.results)} earnings flag(s) and "
+        f"{sum(r.capped for r in report.results)} market cap(s) written; "
         f"{sum(len(r.unrecorded) for r in report.results)} action(s) not recorded"
     )
     return 0 if report.ok else 1

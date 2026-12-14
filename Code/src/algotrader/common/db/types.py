@@ -31,6 +31,11 @@ Charge = Numeric(10, 2)
 #: Realised P&L — two places is enough, and matches contract-note rounding.
 Pnl = Numeric(14, 2)
 
+#: A company's market capitalisation in RUPEES, as NSE publishes it (two
+#: places). Money's 10 integer digits stop at Rs 10^10; the largest Indian
+#: company is ~Rs 2 x 10^13 and the whole market ~Rs 5 x 10^14 (Dec 2026).
+MarketCapRs = Numeric(18, 2)
+
 #: Percentages: circuit bands, drawdown, gap.
 Pct5 = Numeric(5, 2)
 Pct6 = Numeric(6, 3)

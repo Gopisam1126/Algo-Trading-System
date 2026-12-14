@@ -56,6 +56,7 @@ from algotrader.common.db.base import Base
 from algotrader.common.db.types import (
     AdjFactor,
     Charge,
+    MarketCapRs,
     Money,
     Pct5,
     Pct6,
@@ -274,10 +275,20 @@ class InstrumentDailyStatus(Base):
     upper_circuit: Mapped[Decimal | None] = mapped_column(Money)
     lower_circuit: Mapped[Decimal | None] = mapped_column(Money)
     has_earnings_today: Mapped[bool | None] = mapped_column(Boolean)
+    #: NSE's market capitalisation in RUPEES (E04-S12), from the ``mcap``
+    #: member of the last PR file NSE wrote before the trade date opened - the
+    #: previous session's close. NULL: not published for the instrument, or
+    #: not reported - unknown, which the market-cap filter refuses. Never 0:
+    #: zero is not a market capitalisation, and the CHECK refuses it. The unit
+    #: is in the name because the filter's floor is in crores (10^7 rupees).
+    market_cap_rs: Mapped[Decimal | None] = mapped_column(MarketCapRs)
     prev_close: Mapped[Decimal | None] = mapped_column(Money)
     fetched_at: Mapped[dt.datetime] = mapped_column(Ts, nullable=False, server_default=func.now())
 
-    __table_args__ = (Index("ix_ids_date", "trade_date"),)
+    __table_args__ = (
+        Index("ix_ids_date", "trade_date"),
+        CheckConstraint("market_cap_rs IS NULL OR market_cap_rs > 0", name="market_cap_positive"),
+    )
 
 
 # ---------------------------------------------------------------------------
