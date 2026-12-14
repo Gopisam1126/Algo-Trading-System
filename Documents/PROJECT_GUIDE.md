@@ -150,7 +150,7 @@ All times IST. The right-hand column is today's state.
 | Time | Step | What happens | State |
 |---|---|---|---|
 | 05:30 | Data sync | Instrument master; bhavcopy (end-of-day prices); corporate actions; hazard lists - ASM/GSM surveillance, T2T, F&O ban, circuit bands, CAS scope | instrument sync ✅ · bhavcopy ✅ (E03-S01) · ASM/GSM and T2T ✅ (E04-S01, E04-S02) · F&O ban ✅ (E04-S03) · CAS scope ✅ (E04-S05) · price bands ✅ (E04-S04) · index closes ✅ (E06-S07) · corporate actions and earnings ✅ (E04-S06) · market cap ✅ (E04-S12) · the 05:30 schedule ⬜ (E11-S02) |
-| 06:30 | Universe | The base universe (Nifty 200 by default), then hard filters (T2T, surveillance, bans, bands, price, volume, market cap, range, spread) | base universe ✅ (E07-S01) · filters ⬜ (E07-S02) |
+| 06:30 | Universe | The base universe (Nifty 200 by default), then hard filters (T2T, surveillance, bans, bands, price, volume, market cap, range, spread) | base universe ✅ (E07-S01) · hard filters ✅ (E07-S02; the spread is judged at the pre-open, E11-S07) · the 06:30 stage ⬜ (E11-S03) |
 | 07:00 | Broker login | The owner logs in to Zerodha once a day, by hand - an exchange rule; the system cannot do it unattended | auth code 🟡 · login helper ⬜ |
 | 07:30 | Multi-timeframe analysis | Weekly, daily and hourly indicators for the eligible universe | ⬜ (E11-S04) |
 | 08:00 | Scoring | Tradeability score, ranked shortlist (top 15) | score ✅ (E07-S03) · ranked shortlist ✅ (E07-S04) · explained ✅ (E07-S05) |
@@ -729,14 +729,14 @@ E04-S11, E04-S03, E04-S05, E04-S04, which raised E14-S14, E03-S04, E07-S07,
 which raised E01-S11, E03-S05, E06-S02, which raised E12-S14, E06-S07,
 E07-S03, E07-S04, E07-S05, E11-S01, which raised E11-S09, E23-S08, which raised
 E23-S09, E23-S10 and E20-S07, E04-S06, which raised E04-S12 and E04-S13
-and closed E03-S02, and E04-S12), each open story
+and closed E03-S02, E04-S12 and E07-S02), each open story
 classified by what it needs:
 
 | | Stories | Est. days |
 |---|---|---|
-| Done (QA-Success or Closed) | 102 of 229 | - |
+| Done (QA-Success or Closed) | 103 of 229 | - |
 | Removed (E21-S01, cancelled - the broker applies the generic algo ID) | 1 | - |
-| Can be **completed now**, with nothing from the owner | 76 | ~97.5 |
+| Can be **completed now**, with nothing from the owner | 75 | ~96.0 |
 | Can be **built now**; one real-world check needs an owner item | 30 | ~44.5 |
 | **Needs an owner item to start** (12 of them wait only on decisions about news sources) | 20 | ~25.5 |
 
@@ -753,6 +753,13 @@ live, found that NSE rewrote two of them after the next session opened
 same file's mcap member, stored per instrument per session in rupees, unknown
 never 0. Its SIT priced all of the Nifty 200 on 10 Dec and found no defect;
 the floor's crores-vs-rupees comparison is handed to E07-S02 (QA-SEC-60).
+**E07-S02 (the hard filters)** is done (14 Dec 2026): every configured filter
+judged for every stock of the base universe, every failure stored with its
+reason and queryable (`scripts/filter_universe.py --why`), unknown excluded,
+the spread left pending until the pre-open. Its SIT judged the Nifty 200 for
+14 Dec: 157 survive (the F&O ban 3, price 9, volume 30, range 1), every
+verdict agreeing with an independent oracle and with execution's own entry
+check.
 
 From this host the NSE files the data stories need are reachable (bhavcopy,
 surveillance lists, price bands, index closes, the F&O ban list, corporate
