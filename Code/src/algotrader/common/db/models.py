@@ -550,6 +550,56 @@ class PremarketCheckpoint(Base):
     )
 
 
+#: The hard filters' names (``premarket.hard_filters.FILTERS``, which a test
+#: holds this to): the only words ``universe_filter`` stores. Spelled out
+#: here because a model may not import the premarket layer.
+UNIVERSE_FILTERS: tuple[str, ...] = (
+    "exclude_t2t",
+    "exclude_asm_gsm",
+    "exclude_fno_ban",
+    "exclude_earnings_today",
+    "min_circuit_band_pct",
+    "min_market_cap_cr",
+    "min_price",
+    "min_avg_volume_20d",
+    "min_avg_daily_range_pct",
+    "max_spread_pct",
+)
+_FILTER_ARRAY = "ARRAY[" + ", ".join(f"'{n}'" for n in UNIVERSE_FILTERS) + "]::varchar[]"
+
+
+class UniverseFilter(Base):
+    """The hard filters' verdict on one base-universe stock for one trade date
+    (E07-S02): every filter it failed (``excluded_by``, in the filters' order)
+    with a reason each, and the filters not yet applied (``pending``: the
+    spread, until the pre-open). A stock is in the day's universe exactly when
+    both are empty. "Why was this excluded" is one row.
+
+    The day's rows are REPLACED when the filters run again (a changed
+    configuration, the pre-open's spread): the verdict is the latest run's,
+    stamped ``decided_at`` by the database."""
+
+    __tablename__ = "universe_filter"
+
+    trade_date: Mapped[dt.date] = mapped_column(Date, primary_key=True)
+    symbol_id: Mapped[int] = mapped_column(Integer, ForeignKey("instruments.id"), primary_key=True)
+    excluded_by: Mapped[list[str]] = mapped_column(ARRAY(String(32)), nullable=False)
+    reasons: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
+    pending: Mapped[list[str]] = mapped_column(ARRAY(String(32)), nullable=False)
+    decided_at: Mapped[dt.datetime] = mapped_column(Ts, nullable=False, server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint(f"excluded_by <@ {_FILTER_ARRAY}", name="excluded_by_known"),
+        CheckConstraint(f"pending <@ {_FILTER_ARRAY}", name="pending_known"),
+        CheckConstraint("cardinality(reasons) = cardinality(excluded_by)", name="a_reason_each"),
+        CheckConstraint("NOT (excluded_by && pending)", name="excluded_or_pending"),
+        CheckConstraint(
+            "array_position(reasons, NULL) IS NULL AND array_position(reasons, '') IS NULL",
+            name="reasons_said",
+        ),
+    )
+
+
 # ---------------------------------------------------------------------------
 # Orders, fills, positions
 # ---------------------------------------------------------------------------
@@ -1124,6 +1174,7 @@ MUTABLE_TABLES: tuple[str, ...] = (
     "plan_candidate",
     "premarket_run",
     "premarket_checkpoint",
+    "universe_filter",
     "orders",
     "order_fills",
     "positions",

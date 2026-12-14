@@ -38,6 +38,7 @@ from sqlalchemy import (
     Table,
     and_,
     column,
+    delete,
     func,
     or_,
     select,
@@ -67,6 +68,7 @@ from algotrader.common.db.models import (
     StrategyStateChange,
     StrategyTrial,
     StrategyValidation,
+    UniverseFilter,
 )
 from algotrader.common.enums import (
     Exchange,
@@ -1212,32 +1214,28 @@ class DailyStatusRepository:
                 )
             )
         ).scalar_one_or_none()
-        if row is None:
-            return None
-        return {
-            "symbol": symbol,
-            "trade_date": row.trade_date,
-            "is_t2t": row.is_t2t,
-            "is_asm": row.is_asm,
-            "is_gsm": row.is_gsm,
-            # Detail behind the booleans. GSM stage drives how severe the
-            # restriction is (stage 1 is a price band; stage 4 is trade-for-trade
-            # with 100% margin), and the ASM category separates short- from
-            # long-term. Both are exposed here so the exclusion logic can explain
-            # *why* a symbol was skipped rather than only that it was.
-            "gsm_stage": row.gsm_stage,
-            "asm_category": row.asm_category,
-            "is_fno_ban": row.is_fno_ban,
-            "is_cas_stock": row.is_cas_stock,
-            "has_circuit_band": row.has_circuit_band,
-            "circuit_band_pct": row.circuit_band_pct,
-            "upper_circuit": row.upper_circuit,
-            "lower_circuit": row.lower_circuit,
-            "has_earnings_today": row.has_earnings_today,
-            # Rupees; None is unknown (E04-S12) - the market-cap filter refuses it.
-            "market_cap_rs": row.market_cap_rs,
-            "prev_close": row.prev_close,
-        }
+        return None if row is None else _status_to_dict(row, symbol)
+
+    async def for_symbols(
+        self, symbols: Iterable[str], trade_date: dt.date
+    ) -> dict[str, dict[str, Any]]:
+        """:meth:`for_symbol` for many symbols in ONE query (E07-S02: the hard
+        filters read the whole base universe). A symbol with no row for the day
+        is absent - never a row of defaults: absent is unknown, and refused."""
+        names = sorted(set(symbols))
+        if not names:
+            return {}
+        rows = (
+            await self._session.execute(
+                select(Instrument.tradingsymbol, InstrumentDailyStatus)
+                .join(Instrument, Instrument.id == InstrumentDailyStatus.symbol_id)
+                .where(
+                    InstrumentDailyStatus.trade_date == trade_date,
+                    Instrument.tradingsymbol.in_(names),
+                )
+            )
+        ).all()
+        return {str(name): _status_to_dict(row, str(name)) for name, row in rows}
 
     async def cas_classification(self, trade_date: dt.date) -> dict[str, bool]:
         """Each instrument's CAS flag for ``trade_date``, by tradingsymbol - the
@@ -1255,6 +1253,109 @@ class DailyStatusRepository:
             )
         ).all()
         return {str(name): bool(flag) for name, flag in rows}
+
+
+def _status_to_dict(row: InstrumentDailyStatus, symbol: str) -> dict[str, Any]:
+    """The one shape a status row leaves the repository in."""
+    return {
+        "symbol": symbol,
+        "trade_date": row.trade_date,
+        "is_t2t": row.is_t2t,
+        "is_asm": row.is_asm,
+        "is_gsm": row.is_gsm,
+        # Detail behind the booleans. GSM stage drives how severe the
+        # restriction is (stage 1 is a price band; stage 4 is trade-for-trade
+        # with 100% margin), and the ASM category separates short- from
+        # long-term. Both are exposed here so the exclusion logic can explain
+        # *why* a symbol was skipped rather than only that it was.
+        "gsm_stage": row.gsm_stage,
+        "asm_category": row.asm_category,
+        "is_fno_ban": row.is_fno_ban,
+        "is_cas_stock": row.is_cas_stock,
+        "has_circuit_band": row.has_circuit_band,
+        "circuit_band_pct": row.circuit_band_pct,
+        "upper_circuit": row.upper_circuit,
+        "lower_circuit": row.lower_circuit,
+        "has_earnings_today": row.has_earnings_today,
+        # Rupees; None is unknown (E04-S12) - the market-cap filter refuses it.
+        "market_cap_rs": row.market_cap_rs,
+        "prev_close": row.prev_close,
+    }
+
+
+class UniverseFilterRepository:
+    """The hard filters' verdicts (E07-S02), one ``universe_filter`` row per
+    base-universe stock per trade date. "Why was X excluded on D" is
+    :meth:`why`; the day's whole answer is :meth:`for_day`."""
+
+    def __init__(self, session: AsyncSession, instruments: InstrumentRepository) -> None:
+        self._session = session
+        self._instruments = instruments
+
+    async def replace_day(self, trade_date: dt.date, verdicts: Sequence[Mapping[str, Any]]) -> int:
+        """Replace ``trade_date``'s verdicts with ``verdicts`` - each a
+        ``symbol`` with its ``excluded_by``, ``reasons`` and ``pending`` - in
+        the caller's transaction, so a reader sees the old day or the new one,
+        never half of each. Counted from ``RETURNING``."""
+        rows = [
+            {
+                "trade_date": trade_date,
+                "symbol_id": await self._instruments.symbol_id(v["symbol"]),
+                "excluded_by": list(v["excluded_by"]),
+                "reasons": list(v["reasons"]),
+                "pending": list(v["pending"]),
+            }
+            for v in verdicts
+        ]
+        await self._session.execute(
+            delete(UniverseFilter).where(UniverseFilter.trade_date == trade_date)
+        )
+        written = 0
+        per_statement = max(1, _PG_MAX_BIND_PARAMS // 5)
+        for start in range(0, len(rows), per_statement):
+            insert = (
+                pg_insert(UniverseFilter)
+                .values(rows[start : start + per_statement])
+                .returning(UniverseFilter.symbol_id)
+            )
+            written += len((await self._session.execute(insert)).all())
+        return written
+
+    async def for_day(self, trade_date: dt.date) -> dict[str, dict[str, Any]]:
+        """Every verdict for ``trade_date``, by tradingsymbol."""
+        rows = (
+            await self._session.execute(
+                select(Instrument.tradingsymbol, UniverseFilter)
+                .join(Instrument, Instrument.id == UniverseFilter.symbol_id)
+                .where(UniverseFilter.trade_date == trade_date)
+            )
+        ).all()
+        return {str(name): _verdict_to_dict(row, str(name)) for name, row in rows}
+
+    async def why(self, symbol: str, trade_date: dt.date) -> dict[str, Any] | None:
+        """``symbol``'s verdict for ``trade_date``, or ``None`` when the filters
+        never judged it that day (it was not in the base universe, or the
+        filters did not run)."""
+        sid = await self._instruments.symbol_id(symbol)
+        row = (
+            await self._session.execute(
+                select(UniverseFilter).where(
+                    UniverseFilter.trade_date == trade_date, UniverseFilter.symbol_id == sid
+                )
+            )
+        ).scalar_one_or_none()
+        return None if row is None else _verdict_to_dict(row, symbol)
+
+
+def _verdict_to_dict(row: UniverseFilter, symbol: str) -> dict[str, Any]:
+    return {
+        "symbol": symbol,
+        "trade_date": row.trade_date,
+        "excluded_by": tuple(row.excluded_by),
+        "reasons": tuple(row.reasons),
+        "pending": tuple(row.pending),
+        "decided_at": row.decided_at,
+    }
 
 
 # ---------------------------------------------------------------------------

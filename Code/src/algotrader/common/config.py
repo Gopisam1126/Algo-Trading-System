@@ -376,12 +376,14 @@ class HardFilters(_Model):
     #: Saturday meeting gaps the Monday - and ``before`` sessions before it.
     earnings_sessions_before: int = Field(default=0, ge=0, le=5)
     earnings_sessions_after: int = Field(default=1, ge=0, le=5)
-    min_circuit_band_pct: Decimal = Decimal("10")
-    min_price: Decimal = Decimal("100")
-    min_avg_volume_20d: int = 500_000
-    min_market_cap_cr: Decimal = Decimal("5000")
-    min_avg_daily_range_pct: Decimal = Decimal("1.5")
-    max_spread_pct: Decimal = Decimal("0.05")
+    #: Each floor and the ceiling is 0 or more: a negative one reads as a
+    #: control and binds nothing (E07-S02, as ``ScoringWeights``' terms).
+    min_circuit_band_pct: Decimal = Field(default=Decimal("10"), ge=0)
+    min_price: Decimal = Field(default=Decimal("100"), ge=0)
+    min_avg_volume_20d: int = Field(default=500_000, ge=0)
+    min_market_cap_cr: Decimal = Field(default=Decimal("5000"), ge=0)
+    min_avg_daily_range_pct: Decimal = Field(default=Decimal("1.5"), ge=0)
+    max_spread_pct: Decimal = Field(default=Decimal("0.05"), ge=0)
 
     @model_validator(mode="after")
     def _t2t_cannot_be_disabled(self) -> Self:

@@ -662,8 +662,9 @@ and `universe.hard_filters.min_market_cap_cr` binds on nothing until it does.
 **Tasks**
 - [x] Parse `mcap` by column name, strictly, from the archived PR files
 - [x] Store it per instrument per session (a column or table - decide)
-- [ ] Hand it to the hard-filter stage (E07-S02) - the filter is E07-S02's;
+- [x] Hand it to the hard-filter stage (E07-S02) - the filter is E07-S02's;
   it reads `market_cap_rs` (rupees) against `min_market_cap_cr` (crores)
+  (done 14 Dec 2026: `market_cap_rs >= min_market_cap_cr x 10^7`)
 
 **Acceptance**
 - 🔴 A stock with no published market cap is unknown and refused, never 0
@@ -977,11 +978,22 @@ Flags, triangles, double tops/bottoms; TA-Lib candlestick recognition.
 > As a trader, I want structurally untradeable stocks removed before scoring, so
 > that no ineligible name can reach an order.
 
+*Dependencies corrected 14 Dec 2026:* the build dependencies are the producers
+of the facts it reads - E04-S01..S06, E04-S12 and E07-S01, all QA-Success.
+E04-S10 (ESM, insolvency) is runtime wiring: its columns do not exist, and
+`STATUS_READ`/`STATUS_NOT_READ` fail a test until a new status column is read
+by a filter or named as not one. E04-S07, S09, S11 and S13 are not inputs.
+
 **Tasks**
-- [ ] Apply all 10 filters in order (cheapest first)
-- [ ] Record which filter excluded each symbol
-- [ ] **Live preview**: how many survive each filter today
-- [ ] Alert if the surviving universe is implausibly small
+- [x] Apply all 10 filters in order (cheapest first) - every one evaluated for
+  every stock and every failure recorded; the order is the funnel's and the
+  reasons', never a short-circuit (`premarket/hard_filters.py`)
+- [x] Record which filter excluded each symbol - `universe_filter`, every
+  filter with its reason; `scripts/filter_universe.py --why SYMBOL`
+- [x] **Live preview**: how many survive each filter today - the funnel the
+  command prints, the spread PENDING until the pre-open (E11-S07)
+- [x] Alert if the surviving universe is implausibly small - fewer than a
+  quarter of the base universe: ALERT, exit 1, the verdicts still stored
 
 **Acceptance**
 - 🔴 Every filter in config is applied; none can be silently skipped

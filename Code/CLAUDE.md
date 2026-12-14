@@ -307,8 +307,8 @@ loader (E07-S01), the bhavcopy (E03-S01), the surveillance roster (E04-S01, S02)
 the F&O ban list (E04-S03), the CAS scope (E04-S05), the price bands
 (E04-S04), the corporate actions and earnings flag (E04-S06), the stored-bar
 check (E03-S04), the sector sync (E07-S07), the
-index closes with relative strength (E06-S07), the Tradeability Score
-(E07-S03), the ranked shortlist (E07-S04) and its explanation (E07-S05), and
+index closes with relative strength (E06-S07), the hard filters (E07-S02),
+the Tradeability Score (E07-S03), the ranked shortlist (E07-S04) and its explanation (E07-S05), and
 the pipeline's frame (E11-S01) with no stage plugged into it yet. `execution/` holds the
 whole order path: risk engine, sizer, slots, halt and loss latches, gateway and
 state machine, protective stop, position book, reconciliation, square-off,
@@ -1073,6 +1073,50 @@ Recorded because each was believed, written down, and wrong.
   (`common/db/premarket_runs.py`). Stages see earlier outputs in their STORED
   form (`common/jsonb.as_jsonb_returns`, now shared with the audit chain). No
   stage is plugged in: E11-S02..S09.
+
+- **E07-S02 the hard filters** — `premarket/hard_filters.py`:
+  `HardFilterReader(factory, calendar, filters).read(symbols, trade_date=T)`
+  evaluates every enabled filter of `universe.hard_filters` (`FILTERS`,
+  checked against `HardFilters`'s fields at import) for every stock and
+  records EVERY failure with its reason, in `FILTERS` order - never the first
+  only. Unknown excludes: no status row for T, a NULL flag, a stored number
+  that is not finite, no bar on the last session, fewer than 20 sessions.
+  Price, volume and range from the ADJUSTED daily bars of the 20 sessions
+  before T (`warm_up_batch(..., before=T 00:00 IST)`); market cap is rupees
+  against `min_market_cap_cr` x 10^7; "No Band" passes; a flag fails on
+  anything but False - `restrictions_from`'s rule, held to the same answers by
+  `tests/security/test_universe_filters.py`. The spread is PENDING until
+  `apply_spreads` at the pre-open (E11-S07). A session the store lacks raises
+  `StoreGapError`; fewer survivors than `MIN_SURVIVOR_SHARE` of the base is an
+  ALERT, the verdicts still stored. `universe_filter`
+  (`UniverseFilterRepository.replace_day/for_day/why`) holds each verdict;
+  `scripts/filter_universe.py --date T [--file] [--why SYMBOL]`,
+  `algotrader_svc` only. A new `instrument_daily_status` column fails
+  `STATUS_READ`/`STATUS_NOT_READ`'s test until a filter reads it or it is
+  named as not one (E04-S10's ESM flags). The 06:30 stage is E11-S03.
+
+- **"A NaN is not a number, so the schema refuses it."** PostgreSQL's
+  `numeric` holds NaN, and there NaN sorts above every number, so
+  `market_cap_rs > 0` admits it - and Python's Decimal raises on `<` and `>=`,
+  so one NaN in one stock's row crashed the whole day's filters. A numeric
+  with a precision refuses Infinity (measured, not assumed: half of the first
+  probe's premise was wrong), but an in-memory infinite market cap passed its
+  floor. Every producer admits only digits; the reader reads a non-finite
+  number as unknown, for that stock alone (QA-SEC-62).
+- **"A report of nothing is an answer."** A base universe of which the master
+  held no symbol would have stored zero verdicts - REPLACING the day's - and
+  printed "0 of 0 survive", exit 0. Refused, and a `FilterReport` cannot be
+  built empty (QA-SEC-64): E03-S05's lesson, at the writing end this time.
+- **"A floor is a floor."** `min_market_cap_cr: -1` validated, and so did
+  every other negative floor: a filter configured and binding on nothing,
+  `ScoringWeights`' shape again (QA-SEC-63). Each is `ge=0` now.
+- **"A test that X is ignored proves X is ignored."** Only if X would matter
+  if read. The window test's bar from outside the window had no volume and
+  the window's own range, so summing it in moved no average past a floor, and
+  a mutation that read it survived; so did one dividing the spread by the ask,
+  because every test quote was too tight for the two to disagree. Make the
+  ignored input hostile, and put a case on the boundary where the wrong
+  formula gives the other answer (E07-S02, 72/74 then 74/74).
 
 - **"A weight that sums to one is a weight."** `ScoringWeights` checked only
   the sum, so 1.10 and -0.10 passed: a component's reward turned into a

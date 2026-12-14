@@ -36,6 +36,7 @@ from algotrader.execution.risk.context import RiskContext
 CODE = Path(__file__).resolve().parents[2]
 
 _CORPORATE_EVENTS = "src/algotrader/premarket/corporate_events.py"
+_HARD_FILTERS = "src/algotrader/premarket/hard_filters.py"
 
 #: leaf -> the file that reads it. The test checks the file names the leaf.
 WIRED: dict[str, str] = {
@@ -48,6 +49,17 @@ WIRED: dict[str, str] = {
     # E04-S06: the earnings window the producer writes has_earnings_today with.
     "universe.hard_filters.earnings_sessions_before": _CORPORATE_EVENTS,
     "universe.hard_filters.earnings_sessions_after": _CORPORATE_EVENTS,
+    # E07-S02: every filter, each by its own check (the spread's at the pre-open).
+    "universe.hard_filters.exclude_t2t": _HARD_FILTERS,
+    "universe.hard_filters.exclude_asm_gsm": _HARD_FILTERS,
+    "universe.hard_filters.exclude_fno_ban": _HARD_FILTERS,
+    "universe.hard_filters.exclude_earnings_today": _HARD_FILTERS,
+    "universe.hard_filters.min_circuit_band_pct": _HARD_FILTERS,
+    "universe.hard_filters.min_market_cap_cr": _HARD_FILTERS,
+    "universe.hard_filters.min_price": _HARD_FILTERS,
+    "universe.hard_filters.min_avg_volume_20d": _HARD_FILTERS,
+    "universe.hard_filters.min_avg_daily_range_pct": _HARD_FILTERS,
+    "universe.hard_filters.max_spread_pct": _HARD_FILTERS,
     "universe.scoring_weights.trend_alignment": "src/algotrader/premarket/scoring.py",
     "universe.scoring_weights.relative_strength": "src/algotrader/premarket/scoring.py",
     "universe.scoring_weights.volatility_fitness": "src/algotrader/premarket/scoring.py",
