@@ -1133,6 +1133,7 @@ STATUS_COLUMNS = frozenset(
         "upper_circuit",
         "lower_circuit",
         "has_earnings_today",
+        "market_cap_rs",
         "prev_close",
     }
 )
@@ -1233,6 +1234,8 @@ class DailyStatusRepository:
             "upper_circuit": row.upper_circuit,
             "lower_circuit": row.lower_circuit,
             "has_earnings_today": row.has_earnings_today,
+            # Rupees; None is unknown (E04-S12) - the market-cap filter refuses it.
+            "market_cap_rs": row.market_cap_rs,
             "prev_close": row.prev_close,
         }
 

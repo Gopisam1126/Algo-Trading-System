@@ -152,6 +152,93 @@ def test_the_comparator_reports_a_constraint_the_database_lacks(migrated_databas
     assert any("uq_open_slot" in repr(d) for d in diff), diff
 
 
+def _check_drift(conn: sa.Connection) -> list[str]:
+    """Every model CHECK whose expression the database does not enforce.
+
+    Alembic's comparator matches a CHECK by NAME and never reads its
+    expression, so a model saying ``> 0`` beside a migration saying ``>= 0``
+    passed every test (found by E04-S12's mutation run). Each model CHECK is
+    added to a scratch copy of its table, so PostgreSQL normalises it exactly
+    as it normalised the migrated one, and the two definitions are compared.
+    The caller rolls the transaction back.
+    """
+    from sqlalchemy.dialects import postgresql
+
+    dialect = postgresql.dialect()
+    ddl = dialect.ddl_compiler(dialect, None)
+    drift: list[str] = []
+    for table in Base.metadata.sorted_tables:
+        checks = [c for c in table.constraints if isinstance(c, sa.CheckConstraint)]
+        if not checks:
+            continue
+        enforced = set(
+            conn.execute(
+                sa.text(
+                    "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                    "WHERE contype = 'c' AND conrelid = CAST(:t AS regclass)"
+                ),
+                {"t": table.name},
+            ).scalars()
+        )
+        for check in checks:
+            # As the DDL compiler renders a CHECK: unqualified, values inline.
+            sql = ddl.sql_compiler.process(check.sqltext, include_table=False, literal_binds=True)
+            conn.execute(sa.text(f'CREATE TEMP TABLE probe_check (LIKE "{table.name}")'))
+            conn.execute(
+                sa.text(f"ALTER TABLE probe_check ADD CONSTRAINT probe_check_ck CHECK ({sql})")
+            )
+            modelled = conn.execute(
+                sa.text(
+                    "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                    "WHERE conname = 'probe_check_ck'"
+                )
+            ).scalar_one()
+            conn.execute(sa.text("DROP TABLE probe_check"))
+            if modelled not in enforced:
+                drift.append(f"{table.name}.{check.name}: the models say {modelled}")
+    return drift
+
+
+def _drift_on(migrated_database: str, before: str | None = None) -> tuple[list[str], int]:
+    engine = sa.create_engine(migrated_database)
+    try:
+        with engine.connect() as conn:
+            transaction = conn.begin()
+            try:
+                if before:
+                    conn.execute(sa.text(before))
+                count = sum(
+                    isinstance(c, sa.CheckConstraint)
+                    for table in Base.metadata.sorted_tables
+                    for c in table.constraints
+                )
+                return _check_drift(conn), count
+            finally:
+                transaction.rollback()
+    finally:
+        engine.dispose()
+
+
+def test_every_model_check_says_what_the_database_enforces(migrated_database: str) -> None:
+    drift, compared = _drift_on(migrated_database)
+    assert compared > 20, "too few CHECKs found; the probe is not measuring anything"
+    assert drift == []
+
+
+def test_the_check_comparison_reports_an_expression_that_moved(migrated_database: str) -> None:
+    """The control: the database's ``market_cap_positive`` loosened to admit
+    zero, inside a rolled-back transaction, must be named."""
+    drift, _ = _drift_on(
+        migrated_database,
+        "ALTER TABLE instrument_daily_status "
+        "DROP CONSTRAINT ck_instrument_daily_status_market_cap_positive; "
+        "ALTER TABLE instrument_daily_status "
+        "ADD CONSTRAINT ck_instrument_daily_status_market_cap_positive "
+        "CHECK (market_cap_rs IS NULL OR market_cap_rs >= 0)",
+    )
+    assert any("market_cap_positive" in d for d in drift), drift
+
+
 def test_every_index_declared_in_the_models_is_in_the_metadata() -> None:
     """The blind spot the comparison above cannot cover.
 

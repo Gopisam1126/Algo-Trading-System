@@ -99,20 +99,44 @@ every EMA and ATR across it is wrong, and the sizer sizes from that ATR; a
 preference-share bonus that halves a history that never changed; a stock
 traded into its results; a missing intimation read as no meeting.
 
+**Market capitalisation: the eve file's ``mcap``, and NSE's number (E04-S12).**
+The same zip's ``mcap<DDMMYYYY>.csv`` gives every security's market
+capitalisation at the session's close, in rupees to the paisa, closed by three
+total lines (Listed, Permitted, Total). T's figure comes from the eve file, as
+its actions do, and is written to ``instrument_daily_status.market_cap_rs``
+for every active instrument the member prices; one it does not price stays
+NULL - unknown, which the market-cap filter (E07-S02) refuses. The figure is
+NSE's, never recomputed: issue size x close differs from it by more than ten
+paise on a third of 2026's rows, and by 5% or more on 871 (sub-rupee stocks).
+A stock that did not trade is priced by NSE at its last close (629 rows of
+2026 more than a year old); that is still NSE's figure, and the volume filter
+is what refuses an idle stock. A row NSE prices at zero is no market cap and
+is left unknown. **The member is checked whole and alone:** the exact header,
+every row dated the file's session, a symbol, a series, NSE's two categories,
+rupees to two places, no security twice, at least ``MIN_MARKET_CAP_ROWS``
+rows (2,777 to 3,263 in 2026) - and the rows of each category, and all of
+them, add up to NSE's own total lines within a paisa a row (2026's worst:
+Rs 1.24 on ~3,000 rows; its smallest row is Rs 199,794, so a missing row
+cannot hide). A member that fails refuses MARKET CAP for T and nothing else:
+the actions and earnings flags come from ``bc`` and ``bm``, and a change to
+one member must not stop the others.
+
 **What would make this wrong.** NSE dropping or renaming a member, or its
-columns (refused). A new spelling of a split (reported as UNRECOGNISED and,
-being unrecorded, shown by the stored-bar check as a level shift - never
-silently applied). An ex-date revised AFTER the eve file (none in 2026). A
-results meeting intimated more than 70 days ahead (none in 2026; the longest was
-63) or intimated late, after its own date (140 in 2026, read as soon as listed).
+columns (refused). NSE moving ``mcap`` to another unit or to free-float
+capitalisation under the same header (the floor would bind on a different
+number; the header names rupees, and the trailer check would still pass). A
+new spelling of a split (reported as UNRECOGNISED and, being unrecorded,
+shown by the stored-bar check as a level shift - never silently applied). An
+ex-date revised AFTER the eve file (none in 2026). A results meeting intimated
+more than 70 days ahead (none in 2026; the longest was 63) or intimated late,
+after its own date (140 in 2026, read as soon as listed).
 NSE retiring ``nsearchives.nseindia.com``: its index already lists every file
 under ``nsearchives.nseindia.in`` (Dec 2026), and the move is E04-S13's.
 
 ## What is deliberately not here
 
-* **Market capitalisation** - the same zip's ``mcap`` member; E04-S12.
-* **Filtering on the flag** - ``hard_filters.exclude_earnings_today`` is
-  E07-S02's. This module writes the fact.
+* **Filtering** - ``hard_filters.exclude_earnings_today`` and
+  ``min_market_cap_cr`` are E07-S02's. This module writes the facts.
 * **Factors for the unmodelled actions** - a demerger needs the parent's
   cost split, a rights issue its price; named, not guessed.
 * **Scheduling** - the data-sync stage's (E11-S02).
@@ -138,6 +162,7 @@ from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Final, Protocol
 
 from algotrader.common.calendar import (
@@ -169,6 +194,8 @@ __all__ = [
     "EarningsWindow",
     "EventStore",
     "ListedAction",
+    "MarketCaps",
+    "MarketCapsRefused",
     "PrArchive",
     "PrFile",
     "PrFileError",
@@ -213,6 +240,31 @@ BC_HEADER: Final = (
 )
 #: NSE's ``bm`` header, whitespace collapsed.
 BM_HEADER: Final = "COMPANY NAME SYMBOL : BM DATE : BM PURPOSE"
+#: NSE's ``mcap`` header, exactly (every file of 2026).
+MCAP_HEADER: Final = (
+    "Trade Date",
+    "Symbol",
+    "Series",
+    "Security Name",
+    "Category",
+    "Last Trade Date",
+    "Face Value(Rs.)",
+    "Issue Size",
+    "Close Price/Paid up value(Rs.)",
+    "Market Cap(Rs.)",
+)
+#: The categories ``mcap`` lists, and the total lines that close it, in order.
+MCAP_CATEGORIES: Final = ("Listed", "Permitted")
+MCAP_TOTALS: Final = (*MCAP_CATEGORIES, "Total")
+#: 2,777 to 3,263 securities a file in 2026: fewer is not the list.
+MIN_MARKET_CAP_ROWS: Final = 1_000
+#: Each row is rounded to the paisa, so its total may differ by half a paisa a
+#: row; allowed a whole one (2026's worst: Rs 1.24 on ~3,000 rows).
+_ROUNDING_PER_ROW: Final = Decimal("0.01")
+_MCAP_DATE: Final = re.compile(r"(?P<day>\d{2}) (?P<month>[A-Za-z]{3}) (?P<year>\d{4})")
+_RUPEES: Final = re.compile(r"\d{1,16}\.\d{2}")
+#: NSE's series codes are two characters (EQ, BE, SM, IV, RR, X1, ...).
+_SERIES: Final = re.compile(r"[A-Z][A-Z0-9]")
 _BM_RECORD: Final = re.compile(
     r"^(?P<name>.*\S)\s+(?P<symbol>\S+)\s+:\s+(?P<date>\d{2}-[A-Za-z]{3}-\d{4})\s+:\s*(?P<purpose>.*)$"
 )
@@ -239,9 +291,12 @@ class PrFileMissingError(PrFileError):
     """NSE has no PR file for that day (HTTP 404) - yet, or at all."""
 
 
+_REFUSED = "PR file refused: "
+
+
 def _refuse(why: str) -> PrFileError:
     """One line, escaped and bounded: parts of it come from the file."""
-    return PrFileError(one_safe_line(f"PR file refused: {why}"))
+    return PrFileError(one_safe_line(f"{_REFUSED}{why}"))
 
 
 # ---------------------------------------------------------------------------
@@ -425,10 +480,36 @@ class BoardMeeting:
 
 
 @dataclass(frozen=True, slots=True)
+class MarketCaps:
+    """``mcap``: NSE's market capitalisation of each security at ``session``'s
+    close, in rupees, by Kite tradingsymbol - every one above zero."""
+
+    session: dt.date
+    values: Mapping[str, Decimal]
+    #: Securities NSE listed at zero: no market cap, so left unknown.
+    unpriced: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        # A frozen dataclass freezes the binding, not the dict (QA-SEC-32).
+        object.__setattr__(self, "values", MappingProxyType(dict(self.values)))
+        if any(value <= 0 for value in self.values.values()):
+            raise ValueError("a market cap is above zero; zero is no market cap")
+
+
+@dataclass(frozen=True, slots=True)
+class MarketCapsRefused:
+    """Why a file's ``mcap`` could not be used. It refuses market cap alone:
+    the actions and earnings come from the other members."""
+
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
 class PrFile:
     session: dt.date
     actions: tuple[ListedAction, ...]
     meetings: tuple[BoardMeeting, ...]
+    market_caps: MarketCaps | MarketCapsRefused
 
 
 def _member(archive: zipfile.ZipFile, name: str, session: dt.date) -> str:
@@ -530,9 +611,121 @@ def _parse_bm(text: str, session: dt.date) -> tuple[BoardMeeting, ...]:
     return tuple(BoardMeeting(symbol, when, purpose) for symbol, when, purpose in records)
 
 
+def _mcap_cells(row: Sequence[str], *, line: int, session: dt.date) -> dict[str, str]:
+    if len(row) != len(MCAP_HEADER):
+        raise _refuse(f"mcap line {line} of {session} has {len(row)} fields, not 10")
+    cells = dict(zip(MCAP_HEADER, (cell.strip() for cell in row), strict=True))
+    when = _MCAP_DATE.fullmatch(cells["Trade Date"])
+    number = _MONTHS.get(when["month"].upper()) if when else None
+    try:
+        if when is None or number is None:
+            raise ValueError(cells["Trade Date"])
+        dated = dt.date(int(when["year"]), number, int(when["day"]))
+    except ValueError:
+        raise _refuse(
+            f"mcap line {line} of {session}: {cells['Trade Date'][:16]!r} is not a date"
+        ) from None
+    if dated != session:
+        # Every row is the session the file is named for, or the file is not.
+        raise _refuse(f"mcap line {line} of {session} is dated {dated}")
+    return cells
+
+
+def _rupees(text: str, *, line: int, session: dt.date) -> Decimal:
+    if _RUPEES.fullmatch(text) is None:
+        raise _refuse(f"mcap line {line} of {session}: {text[:24]!r} is not rupees to the paisa")
+    return Decimal(text)
+
+
+def _parse_mcap(text: str, session: dt.date) -> MarketCaps:
+    try:
+        table = csv_rows(text)
+    except MalformedCsvError as exc:
+        raise _refuse(f"mcap of {session} is {exc}") from None
+    while table and not table[-1]:
+        table.pop()
+    if not table or tuple(cell.strip() for cell in table[0]) != MCAP_HEADER:
+        raise _refuse(f"mcap of {session} does not begin with NSE's ten-column header")
+    body = table[1:]
+    first_total = len(body) - len(MCAP_TOTALS)
+    if first_total < MIN_MARKET_CAP_ROWS:
+        raise _refuse(
+            f"mcap of {session} prices {max(first_total, 0)} securities, fewer than "
+            f"{MIN_MARKET_CAP_ROWS}: not the whole list"
+        )
+    totals: dict[str, Decimal] = {}
+    for offset, (name, row) in enumerate(zip(MCAP_TOTALS, body[first_total:], strict=True)):
+        line = first_total + offset + 2
+        cells = _mcap_cells(row, line=line, session=session)
+        if cells["Symbol"] != name or cells["Series"]:
+            raise _refuse(
+                f"mcap of {session} does not end with NSE's Listed, Permitted and Total lines"
+            )
+        totals[name] = _rupees(cells["Market Cap(Rs.)"], line=line, session=session)
+    values: dict[str, Decimal] = {}
+    unpriced: list[str] = []
+    seen: set[str] = set()
+    sums = dict.fromkeys(MCAP_CATEGORIES, Decimal(0))
+    counts = dict.fromkeys(MCAP_CATEGORIES, 0)
+    for line, row in enumerate(body[:first_total], start=2):
+        cells = _mcap_cells(row, line=line, session=session)
+        try:
+            _validate_symbol(cells["Symbol"])
+        except ValueError:
+            raise _refuse(
+                f"mcap line {line} of {session}: {cells['Symbol'][:24]!r} is not a symbol"
+            ) from None
+        if _SERIES.fullmatch(cells["Series"]) is None:
+            raise _refuse(f"mcap line {line} of {session}: {cells['Series'][:8]!r} is not a series")
+        category = cells["Category"]
+        if category not in MCAP_CATEGORIES:
+            raise _refuse(
+                f"mcap line {line} of {session}: {category[:16]!r} is not Listed or Permitted"
+            )
+        value = _rupees(cells["Market Cap(Rs.)"], line=line, session=session)
+        name = kite_tradingsymbol(cells["Symbol"], cells["Series"])
+        if name in seen:
+            raise _refuse(f"mcap of {session} prices {name} twice")
+        seen.add(name)
+        sums[category] += value
+        counts[category] += 1
+        if value:
+            values[name] = value
+        else:
+            unpriced.append(name)
+    # A list that adds up to NSE's own totals is the whole list.
+    for name, total, rows in (
+        *((c, sums[c], counts[c]) for c in MCAP_CATEGORIES),
+        ("Total", sum(sums.values(), Decimal(0)), first_total),
+    ):
+        if abs(totals[name] - total) > _ROUNDING_PER_ROW * (rows + 1):
+            raise _refuse(
+                f"mcap of {session}: the {name} rows add up to {total}, not NSE's {totals[name]}"
+            )
+    return MarketCaps(session=session, values=values, unpriced=tuple(unpriced))
+
+
+def _caps_refused(exc: PrFileError) -> MarketCapsRefused:
+    """The member's refusal, said as the market cap's: the file itself was
+    not refused, and an operator reading "PR file refused" would look for
+    missing actions that were written."""
+    why = str(exc).removeprefix(_REFUSED)
+    return MarketCapsRefused(one_safe_line(f"market cap refused: {why}"))
+
+
+def _market_caps(member: str | PrFileError, session: dt.date) -> MarketCaps | MarketCapsRefused:
+    if isinstance(member, PrFileError):
+        return _caps_refused(member)
+    try:
+        return _parse_mcap(member, session)
+    except PrFileError as exc:
+        return _caps_refused(exc)
+
+
 def parse_pr_file(raw: bytes, *, session: dt.date) -> PrFile:
-    """The equity actions and board meetings of ``session``'s PR file, or
-    :class:`PrFileError` for the whole file."""
+    """The equity actions, board meetings and market caps of ``session``'s
+    PR file, or :class:`PrFileError` for the whole file. A bad or missing
+    ``mcap`` member refuses only the market caps (``MarketCapsRefused``)."""
     if len(raw) > MAX_FILE_BYTES:
         raise _refuse(f"the {session} PR file exceeds {MAX_FILE_BYTES} bytes")
     stamp = f"{session:%d%m%Y}"
@@ -540,13 +733,23 @@ def parse_pr_file(raw: bytes, *, session: dt.date) -> PrFile:
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             bc = _member(archive, f"bc{stamp}.csv", session)
             bm = _member(archive, f"bm{stamp}.txt", session)
+            try:
+                mcap: str | PrFileError = _member(archive, f"mcap{stamp}.csv", session)
+            except PrFileError as exc:
+                mcap = exc
     except PrFileError:
         raise
     except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, ValueError) as exc:
         # A CRC that does not match is BadZipFile on read: a cut or damaged
-        # member is refused whole, never read as a shorter list.
+        # member is refused whole, never read as a shorter list - ``mcap``'s
+        # too, since damage to one member says nothing good about the zip.
         raise _refuse(f"the {session} PR file is not a whole zip ({type(exc).__name__})") from None
-    return PrFile(session=session, actions=_parse_bc(bc, session), meetings=_parse_bm(bm, session))
+    return PrFile(
+        session=session,
+        actions=_parse_bc(bc, session),
+        meetings=_parse_bm(bm, session),
+        market_caps=_market_caps(mcap, session),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -855,6 +1058,8 @@ class EventStore(Protocol):
 
     async def write_earnings(self, trade_date: dt.date, flags: Mapping[str, bool]) -> int: ...
 
+    async def write_market_caps(self, trade_date: dt.date, caps: Mapping[str, Decimal]) -> int: ...
+
 
 @dataclass(frozen=True)
 class CorporateEventsResult:
@@ -880,6 +1085,12 @@ class CorporateEventsResult:
     #: trade date (404s included, the eve's too).
     files_read: int = 0
     fetched: int = 0
+    #: ``market_cap_rs`` (E04-S12): STORED when the eve file's ``mcap`` was
+    #: whole and written; its own detail, since it fails alone.
+    market_cap: SyncOutcome = SyncOutcome.MISSING
+    market_cap_detail: str = ""
+    #: Active instruments written with a market cap.
+    capped: int = 0
 
 
 @dataclass
@@ -888,9 +1099,11 @@ class CorporateEventsReport:
 
     @property
     def ok(self) -> bool:
-        """Every trade date's actions and earnings flags written."""
+        """Every trade date's actions, earnings flags and market caps written."""
         good = (SyncOutcome.STORED, SyncOutcome.NOT_A_TRADING_DAY)
-        return all(r.actions in good and r.earnings in good for r in self.results)
+        return all(
+            r.actions in good and r.earnings in good and r.market_cap in good for r in self.results
+        )
 
 
 class _WindowIncompleteError(Exception):
@@ -1052,26 +1265,63 @@ class CorporateEventSync:
         # so the loop returns or raises by ``regular``.
         raise AssertionError("unreachable: a session has no absence")  # pragma: no cover
 
+    async def _write_market_caps(
+        self, trade_date: dt.date, eve: PrFile, master: frozenset[str]
+    ) -> tuple[SyncOutcome, int, str]:
+        """T's market caps from the eve file's ``mcap``: every active
+        instrument it prices; the rest stay unknown."""
+        caps = eve.market_caps
+        if isinstance(caps, MarketCapsRefused):
+            return SyncOutcome.REFUSED, 0, caps.reason
+        values = {name: value for name, value in caps.values.items() if name in master}
+        if not values:
+            return (
+                SyncOutcome.REFUSED,
+                0,
+                f"the {caps.session} market caps price none of the {len(master)} active "
+                f"instruments",
+            )
+        zero = sorted(name for name in caps.unpriced if name in master)
+        if zero:
+            log.warning(
+                "NSE priced %d active instrument(s) at zero on %s; their market cap for %s "
+                "stays unknown: %s",
+                len(zero),
+                caps.session,
+                trade_date,
+                ", ".join(zero[:8]),
+            )
+        return SyncOutcome.STORED, await self._store.write_market_caps(trade_date, values), ""
+
     async def sync_day(
         self, trade_date: dt.date, *, master: frozenset[str] | None = None
     ) -> CorporateEventsResult:
-        """Trade date T's due actions and earnings flags. Never raises for a
-        bad or missing file - the result says what happened, and a part that
-        is not STORED wrote nothing. Raises ``HolidayDataError`` when the
-        eve file's session is in a year the calendar does not cover; a
-        window that reaches one refuses the earnings flags alone."""
+        """Trade date T's due actions, earnings flags and market caps. Never
+        raises for a bad or missing file - the result says what happened, and a
+        part that is not STORED wrote nothing. Raises ``HolidayDataError`` when
+        the eve file's session is in a year the calendar does not cover; a
+        window that reaches one refuses the earnings flags alone, and a bad
+        ``mcap`` member refuses the market caps alone."""
         if not self._calendar.is_trading_day(trade_date):
             return CorporateEventsResult(
-                trade_date, SyncOutcome.NOT_A_TRADING_DAY, SyncOutcome.NOT_A_TRADING_DAY
+                trade_date,
+                SyncOutcome.NOT_A_TRADING_DAY,
+                SyncOutcome.NOT_A_TRADING_DAY,
+                market_cap=SyncOutcome.NOT_A_TRADING_DAY,
             )
         requests = self._requests
         symbols = master if master is not None else await self._store.active_symbols()
         if not symbols:
             detail = "the instrument master is empty, so there is nothing to write"
             return CorporateEventsResult(
-                trade_date, SyncOutcome.REFUSED, SyncOutcome.REFUSED, detail
+                trade_date,
+                SyncOutcome.REFUSED,
+                SyncOutcome.REFUSED,
+                detail,
+                market_cap=SyncOutcome.REFUSED,
+                market_cap_detail=detail,
             )
-        # The corporate actions need only the eve file.
+        # The corporate actions and market caps need only the eve file.
         try:
             eve = await self._eve(trade_date)
         except _WindowIncompleteError as exc:
@@ -1081,6 +1331,8 @@ class CorporateEventSync:
                 exc.outcome,
                 exc.detail,
                 fetched=self._requests - requests,
+                market_cap=exc.outcome,
+                market_cap_detail=exc.detail,
             )
         due = actions_due(eve, trade_date, master=symbols)
         recorded = await self._store.record_actions(
@@ -1100,6 +1352,9 @@ class CorporateEventSync:
                 len(unrecorded) - MAX_UNRECORDED_LOGGED,
                 trade_date,
             )
+        market_cap, capped, market_cap_detail = await self._write_market_caps(
+            trade_date, eve, symbols
+        )
         actions_done = CorporateEventsResult(
             trade_date,
             SyncOutcome.STORED,
@@ -1108,6 +1363,9 @@ class CorporateEventSync:
             recorded=recorded,
             unrecorded=unrecorded,
             not_in_master=due.not_in_master,
+            market_cap=market_cap,
+            market_cap_detail=market_cap_detail,
+            capped=capped,
         )
         try:
             window = await self._window_files(trade_date)
@@ -1156,15 +1414,13 @@ class CorporateEventSync:
         for day in days:
             result = await self.sync_day(day, master=master)
             report.results.append(result)
-            for part, outcome in (("actions", result.actions), ("earnings", result.earnings)):
+            for part, outcome, detail in (
+                ("actions", result.actions, result.detail),
+                ("earnings", result.earnings, result.detail),
+                ("market cap", result.market_cap, result.market_cap_detail),
+            ):
                 if outcome not in (SyncOutcome.STORED, SyncOutcome.NOT_A_TRADING_DAY):
-                    log.error(
-                        "corporate events %s (%s): %s - %s",
-                        day,
-                        part,
-                        outcome.value,
-                        result.detail,
-                    )
+                    log.error("corporate events %s (%s): %s - %s", day, part, outcome.value, detail)
             if progress is not None:
                 progress(result)
             # Keep only what a later day's window can still reach.
@@ -1226,6 +1482,27 @@ class RepositoryEventStore:
                     "has_earnings_today": flagged,
                 }
                 for name, flagged in sorted(flags.items())
+            ]
+            return await DailyStatusRepository(session, instruments).upsert(records)
+
+    async def write_market_caps(self, trade_date: dt.date, caps: Mapping[str, Decimal]) -> int:
+        """``market_cap_rs`` for each instrument in ``caps`` - and no other
+        column, and no other instrument: one NSE did not price stays NULL."""
+        from algotrader.common.db.engine import unit_of_work
+        from algotrader.common.db.repositories import DailyStatusRepository, InstrumentRepository
+
+        if not caps:
+            return 0
+        async with unit_of_work(self._factory) as session:
+            instruments = InstrumentRepository(session)
+            await instruments.refresh_cache()
+            records = [
+                {
+                    "symbol_id": await instruments.symbol_id(name),
+                    "trade_date": trade_date,
+                    "market_cap_rs": value,
+                }
+                for name, value in sorted(caps.items())
             ]
             return await DailyStatusRepository(session, instruments).upsert(records)
 

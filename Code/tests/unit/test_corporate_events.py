@@ -12,6 +12,9 @@ The fixtures under ``tests/fixtures/pr`` are NSE's own PR files for eleven
 * PR030926 - TVSHLTD's "SCH AGMT-BONUS NCRPS 1:1", a bonus of PREFERENCE shares.
 * PR081226, PR091226 - WOMANCART's "RIGHTS97:1000@PRMRS140/-".
 * PR101226 - MITTAL's consolidation, listed with no ex-date.
+
+PR010126 and PR091226 also keep NSE's ``mcap`` member whole (E04-S12): the
+market caps, whose rows must add up to NSE's own totals, cannot be reduced.
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import io
+import re
 import zipfile
 from collections.abc import Callable, Mapping, Sequence
 from decimal import Decimal
@@ -53,11 +57,14 @@ from algotrader.premarket.surveillance import Fetched, SyncOutcome
 from tests.pr_files import (
     BC_HEAD,
     FIXTURES,
+    MCAP_HEAD,
     bc_row,
     bm_row,
     evening,
     fill_archive,
     make_zip,
+    mcap_member,
+    mcap_row,
     real,
     window_of,
 )
@@ -386,6 +393,234 @@ class TestAFileThatIsNotWholeIsRefused:
 
 
 # ---------------------------------------------------------------------------
+# Market capitalisation: the mcap member (E04-S12)
+# ---------------------------------------------------------------------------
+
+D = dt.date(2026, 6, 15)
+#: The filler rows' sum: MIN_MARKET_CAP_ROWS of Rs 10 lakh.
+FILLED = Decimal(ce.MIN_MARKET_CAP_ROWS) * Decimal("1000000.00")
+
+
+def caps_of(member: str) -> ce.MarketCaps | ce.MarketCapsRefused:
+    return parse_pr_file(make_zip(D, mcap=member), session=D).market_caps
+
+
+class TestTheMarketCapIsNsesFigure:
+    def test_the_real_member_read_by_name(self) -> None:
+        caps = parsed("PR091226").market_caps
+        assert isinstance(caps, ce.MarketCaps) and caps.session == dt.date(2026, 12, 9)
+        # NSE's figure to the paisa - never issue size x close, which for
+        # 20MICRONS (35,286,502 x Rs 173.00) is Rs 6,104,564,846.00.
+        assert caps.values["20MICRONS"] == Decimal("6105270576.05")
+        assert caps.values["MCX"] == Decimal("1057425682030.50")
+        # Every series is its Kite name: trade-for-trade is SYMBOL-BE.
+        assert caps.values["21STCENMGM-BE"] == Decimal("496440000.00")
+        assert "21STCENMGM" not in caps.values
+        assert len(caps.values) == 3256 and not caps.unpriced
+
+    def test_the_rows_are_nses_whole_list(self) -> None:
+        """They add up to NSE's own Total line, within the paisa rounding."""
+        text = zipfile.ZipFile(io.BytesIO(real("PR091226"))).read("mcap09122026.csv")
+        total = Decimal(text.decode("latin-1").strip().splitlines()[-1].rsplit(",", 1)[1])
+        caps = parsed("PR091226").market_caps
+        assert isinstance(caps, ce.MarketCaps)
+        assert abs(total - sum(caps.values.values(), Decimal(0))) == Decimal("0.80")
+
+    def test_a_file_without_mcap_refuses_the_market_caps_and_nothing_else(self) -> None:
+        pr = parsed("PR300126")  # reduced to bc and bm
+        assert isinstance(pr.market_caps, ce.MarketCapsRefused)
+        assert "0 member(s) named mcap30012026.csv" in pr.market_caps.reason
+        assert pr.meetings  # the members that are there are read
+
+    def test_a_row_priced_at_zero_is_no_market_cap(self) -> None:
+        caps = caps_of(mcap_member(D, [mcap_row(D, "ACME", "0.00"), mcap_row(D, "BETA", "5.00")]))
+        assert isinstance(caps, ce.MarketCaps)
+        assert "ACME" not in caps.values and caps.unpriced == ("ACME",)
+        assert caps.values["BETA"] == Decimal("5.00")
+
+    def test_a_zero_cannot_be_held_as_a_market_cap(self) -> None:
+        with pytest.raises(ValueError, match="above zero"):
+            ce.MarketCaps(session=D, values={"ACME": Decimal(0)})
+        ce.MarketCaps(session=D, values={"ACME": Decimal("0.01")})  # control
+
+    def test_the_domain_model_holds_no_zero_either(self) -> None:
+        from pydantic import ValidationError
+
+        from algotrader.common.models.market import InstrumentDailyStatus
+
+        when = dt.datetime(2026, 6, 15, tzinfo=dt.UTC)
+        with pytest.raises(ValidationError, match="greater than 0"):
+            InstrumentDailyStatus(symbol="ACME", trade_date=when, market_cap_rs=Decimal(0))
+        assert InstrumentDailyStatus(symbol="ACME", trade_date=when).market_cap_rs is None
+        held = InstrumentDailyStatus(symbol="ACME", trade_date=when, market_cap_rs=Decimal("0.01"))
+        assert held.market_cap_rs == Decimal("0.01")
+
+    def test_the_values_cannot_be_changed_after_the_check(self) -> None:
+        held = {"ACME": Decimal(1)}
+        caps = ce.MarketCaps(session=D, values=held)
+        with pytest.raises(TypeError):
+            caps.values["ACME"] = Decimal(0)  # type: ignore[index]
+        held["ACME"] = Decimal(0)  # nor through the caller's dict
+        assert caps.values["ACME"] == 1
+
+    def test_the_same_symbol_in_two_series_is_two_instruments(self) -> None:
+        caps = caps_of(
+            mcap_member(D, [mcap_row(D, "ACME", "5.00"), mcap_row(D, "ACME", "6.00", series="BE")])
+        )
+        assert isinstance(caps, ce.MarketCaps)
+        assert (caps.values["ACME"], caps.values["ACME-BE"]) == (Decimal("5.00"), Decimal("6.00"))
+
+
+def _drop_row(member: str, symbol: str) -> str:
+    return "\n".join(line for line in member.split("\n") if f",{symbol}," not in line)
+
+
+def _swap_totals(member: str) -> str:
+    lines = member.rstrip("\n").split("\n")
+    lines[-3], lines[-2] = lines[-2], lines[-3]
+    return "\n".join(lines) + "\n"
+
+
+class TestAnMcapMemberThatIsNotNsesIsRefusedAlone:
+    """Each refuses the MARKET CAPS: the same file's actions are still read."""
+
+    @pytest.mark.parametrize(
+        ("member", "match"),
+        [
+            (mcap_member(D, head=MCAP_HEAD.replace("(Rs.)", "(Rs. Cr.)")), "header"),
+            (mcap_member(D, [mcap_row(D, "ACME", "5.00", dated=dt.date(2026, 6, 12))]), "dated"),
+            (
+                mcap_member(D, [mcap_row(D, "ACME", "5.00").replace("15 JUN 2026", "15-06-2026")]),
+                "is not a date",
+            ),
+            (mcap_member(D, [mcap_row(D, "ACME", "5.00").replace("JUN", "JNE")]), "not a date"),
+            (mcap_member(D, ["15 JUN 2026,ACME,EQ"]), "has 3 fields, not 10"),
+            (mcap_member(D, [mcap_row(D, "AC;ME", "5.00")]), "is not a symbol"),
+            (mcap_member(D, [mcap_row(D, "ACME", "5.00", series="EQUITY")]), "is not a series"),
+            (mcap_member(D, [mcap_row(D, "ACME", "5.00", series="")]), "is not a series"),
+            (mcap_member(D, [mcap_row(D, "ACME", "5.00", category="Suspended")]), "Listed or"),
+            (mcap_member(D, [mcap_row(D, "ACME", "5.0")]), "rupees to the paisa"),
+            (mcap_member(D, [mcap_row(D, "ACME", "-5.00")]), "rupees to the paisa"),
+            (mcap_member(D, [mcap_row(D, "ACME", "")]), "rupees to the paisa"),
+            (mcap_member(D, [mcap_row(D, "ACME", "5e3")]), "rupees to the paisa"),
+            (mcap_member(D, [mcap_row(D, "ACME", "5.00")] * 2), "prices ACME twice"),
+            (mcap_member(D, fill=ce.MIN_MARKET_CAP_ROWS - 1), "fewer than 1000"),
+            (_swap_totals(mcap_member(D)), "Listed, Permitted and Total"),
+            # NSE's total lines carry no series; a row that does is a security.
+            (
+                mcap_member(D).replace(f"{'Total':<10},  ,", f"{'Total':<10},EQ,"),
+                "Listed, Permitted and Total",
+            ),
+            # One row over the floor, so only the check named can refuse.
+            (
+                mcap_member(D, fill=ce.MIN_MARKET_CAP_ROWS + 1).rsplit("\n", 2)[0] + "\n",
+                "Listed, Permitted and Total",
+            ),
+            (mcap_member(D, totals={"Listed": "1.00"}), "Listed rows add up"),
+            (mcap_member(D, totals={"Permitted": "1.00"}), "Permitted rows add up"),
+            (mcap_member(D, totals={"Total": "1.00"}), "Total rows add up"),
+            # A row lost from the list: NSE's totals still count it.
+            (
+                _drop_row(
+                    mcap_member(D, [mcap_row(D, "ACME", "5000.00")], fill=ce.MIN_MARKET_CAP_ROWS),
+                    "ACME",
+                ),
+                "add up",
+            ),
+            ("", "header"),
+        ],
+        # A member is a thousand rows: name each case, not by its text.
+        ids=[
+            "header",
+            "another-day",
+            "dashed-date",
+            "bad-month",
+            "width",
+            "symbol",
+            "long-series",
+            "blank-series",
+            "category",
+            "one-place",
+            "negative",
+            "blank",
+            "exponent",
+            "twice",
+            "too-few",
+            "totals-swapped",
+            "trailer-series",
+            "no-total-line",
+            "listed-total",
+            "permitted-total",
+            "total",
+            "dropped-row",
+            "empty",
+        ],
+    )
+    def test_refused(self, member: str, match: str) -> None:
+        pr = parse_pr_file(
+            make_zip(D, bc=[bc_row("ACME", "2026-06-16", "BONUS 1:1")], mcap=member), session=D
+        )
+        assert isinstance(pr.market_caps, ce.MarketCapsRefused)
+        assert re.search(match, pr.market_caps.reason), pr.market_caps.reason
+        assert [a.symbol for a in pr.actions] == ["ACME"]
+
+    def test_the_rounding_allowed_is_a_paisa_a_row_and_no_more(self) -> None:
+        """The control for the totals: 1,000 rows may differ from NSE's line
+        by Rs 10.01 (a paisa a row, and one), not Rs 10.02."""
+        edge = str(FILLED + Decimal("10.01"))
+        held = caps_of(mcap_member(D, totals={"Listed": edge, "Total": edge}))
+        assert isinstance(held, ce.MarketCaps) and len(held.values) == ce.MIN_MARKET_CAP_ROWS
+        past = str(FILLED + Decimal("10.02"))
+        refused = caps_of(mcap_member(D, totals={"Listed": past, "Total": past}))
+        assert isinstance(refused, ce.MarketCapsRefused) and "add up" in refused.reason
+
+    def test_the_least_rows_a_list_may_have(self) -> None:
+        held = caps_of(mcap_member(D, fill=ce.MIN_MARKET_CAP_ROWS))
+        assert isinstance(held, ce.MarketCaps)
+
+    def test_a_member_named_for_another_day_is_refused(self) -> None:
+        pr = parse_pr_file(
+            make_zip(D, mcap=mcap_member(D), mcap_name="mcap12062026.csv"), session=D
+        )
+        assert isinstance(pr.market_caps, ce.MarketCapsRefused)
+        assert "0 member(s) named mcap15062026.csv" in pr.market_caps.reason
+
+    def test_a_member_past_its_bound_is_refused_alone(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        member = mcap_member(D)
+        monkeypatch.setattr(ce, "MAX_MEMBER_BYTES", len(member) - 1)
+        pr = parse_pr_file(make_zip(D, mcap=member), session=D)
+        assert isinstance(pr.market_caps, ce.MarketCapsRefused)
+        assert "inflates past" in pr.market_caps.reason
+
+    @pytest.mark.parametrize("damage", ["deflate", "crc"])
+    def test_a_damaged_mcap_member_refuses_the_whole_file(self, damage: str) -> None:
+        """Damage to one member says the zip is not whole: nothing in it is
+        read. Both shapes - a stream that does not inflate (zlib.error) and
+        one that inflates to the wrong bytes (BadZipFile, a CRC that fails)."""
+        raw = bytearray(make_zip(D, mcap=mcap_member(D)))
+        name = b"mcap15062026.csv"
+        if damage == "deflate":
+            info = zipfile.ZipFile(io.BytesIO(bytes(raw))).getinfo(name.decode())
+            raw[info.header_offset + 30 + len(info.filename) + 40] ^= 0xFF
+        else:
+            # The central directory's CRC-32 (offset 16) is the one checked on read.
+            entry = raw.find(b"PK\x01\x02", raw.rfind(name) - 46 - 16)
+            assert raw[entry + 46 : entry + 46 + len(name)] == name
+            raw[entry + 16] ^= 0xFF
+        with pytest.raises(PrFileError, match="not a whole zip"):
+            parse_pr_file(bytes(raw), session=D)
+
+    @pytest.mark.parametrize("breaker", ["\n", "\r", "\u2028", "\x85"])
+    def test_a_refusal_echoing_the_member_is_one_safe_line(self, breaker: str) -> None:
+        row = mcap_row(D, "ACME", "5.00").replace(",ACME,", f',"AC{breaker}CRITICAL forged",', 1)
+        caps = caps_of(mcap_member(D, [row]))
+        assert isinstance(caps, ce.MarketCapsRefused) and "is not a symbol" in caps.reason
+        assert not any(c in caps.reason for c in "\n\r\u2028\x85")
+
+
+# ---------------------------------------------------------------------------
 # What a trade date is owed
 # ---------------------------------------------------------------------------
 
@@ -626,6 +861,7 @@ class Store:
         self.master = master
         self.actions: list[tuple[ce.DueAction, str]] = []
         self.flags: dict[dt.date, Mapping[str, bool]] = {}
+        self.caps: dict[dt.date, Mapping[str, Decimal]] = {}
 
     async def active_symbols(self) -> frozenset[str]:
         return self.master
@@ -637,6 +873,10 @@ class Store:
     async def write_earnings(self, trade_date: dt.date, flags: Mapping[str, bool]) -> int:
         self.flags[trade_date] = dict(flags)
         return len(flags)
+
+    async def write_market_caps(self, trade_date: dt.date, caps: Mapping[str, Decimal]) -> int:
+        self.caps[trade_date] = dict(caps)
+        return len(caps)
 
 
 class Exchange:
@@ -859,7 +1099,9 @@ class TestTheSync:
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         archive = PrArchive(tmp_path)
-        fill_archive(archive, T, CAL, window_of(T, CAL))
+        eve = CAL.previous_trading_day(T)
+        priced = make_zip(eve, mcap=mcap_member(eve, [mcap_row(eve, "ACME", "5.00")]))
+        fill_archive(archive, T, CAL, window_of(T, CAL, {eve: priced}))
         archive.path(CAL.previous_trading_day(T - dt.timedelta(days=10))).unlink()
         syncer, _ = sync(tmp_path, Exchange({}), offline=True)
         seen: list[ce.CorporateEventsResult] = []
@@ -868,6 +1110,13 @@ class TestTheSync:
         assert [r.trade_date for r in seen] == [T] and not report.ok
         errors = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
         assert len(errors) == 1 and f"{T} (earnings): MISSING" in errors[0]
+        # The market caps fail on their own, with their own reason.
+        archive.keep(eve, make_zip(eve), written=evening(eve))
+        caplog.clear()
+        with caplog.at_level("ERROR", logger=ce.__name__):
+            asyncio.run(sync(tmp_path, Exchange({}), offline=True)[0].backfill(T, T))
+        errors = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+        assert any(f"{T} (market cap): REFUSED" in e and "mcap" in e for e in errors), errors
 
     def test_a_request_long_after_the_last_does_not_wait(self, tmp_path: Path) -> None:
         """Control for the pause below: it is measured, not a fixed sleep."""
@@ -993,13 +1242,123 @@ class TestTheSync:
 
     def test_a_backfill_reports_each_day_and_whether_all_went_through(self, tmp_path: Path) -> None:
         files = window_of(T, CAL) | window_of(T + dt.timedelta(days=1), CAL)
+        for eve in (CAL.previous_trading_day(T), T):
+            files[eve] = make_zip(eve, mcap=mcap_member(eve, [mcap_row(eve, "ACME", "5.00")]))
         syncer, _ = sync(tmp_path, Exchange(files))
         report = asyncio.run(syncer.backfill(T, T + dt.timedelta(days=1)))
         assert [r.trade_date for r in report.results] == [T, T + dt.timedelta(days=1)]
         assert report.ok
+        # Control: the same days with no mcap member are not all through.
+        bare = window_of(T, CAL) | window_of(T + dt.timedelta(days=1), CAL)
+        refused = asyncio.run(sync(tmp_path / "bare", Exchange(bare))[0].backfill(T, T))
+        assert not refused.ok and refused.results[0].market_cap is SyncOutcome.REFUSED
         files.pop(CAL.previous_trading_day(T - dt.timedelta(days=10)))
         syncer2, _ = sync(tmp_path / "gap", Exchange(files))
         assert not asyncio.run(syncer2.backfill(T, T)).ok
+
+
+class TestTheMarketCapOfTheTradeDate:
+    """T's market caps come from T's eve file, whatever else that day."""
+
+    EVE = CAL.previous_trading_day(T)
+
+    def files(self, member: str | None) -> dict[dt.date, bytes]:
+        return window_of(T, CAL, {self.EVE: make_zip(self.EVE, mcap=member)})
+
+    def test_every_active_instrument_the_eve_prices_is_written(self, tmp_path: Path) -> None:
+        member = mcap_member(
+            self.EVE,
+            [
+                mcap_row(self.EVE, "ACME", "123456789.05"),
+                mcap_row(self.EVE, "MCX", "1057425682030.50"),
+                mcap_row(self.EVE, "NOSUCHCO", "5.00"),  # not in the master
+            ],
+        )
+        syncer, store = sync(tmp_path, Exchange(self.files(member)))
+        result = asyncio.run(syncer.sync_day(T))
+        assert (result.actions, result.earnings, result.market_cap) == (SyncOutcome.STORED,) * 3
+        assert store.caps[T] == {
+            "ACME": Decimal("123456789.05"),
+            "MCX": Decimal("1057425682030.50"),
+        }
+        assert result.capped == 2 and result.market_cap_detail == ""
+
+    def test_an_instrument_nse_prices_at_zero_stays_unknown(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        member = mcap_member(
+            self.EVE, [mcap_row(self.EVE, "ACME", "0.00"), mcap_row(self.EVE, "MCX", "9.00")]
+        )
+        syncer, store = sync(tmp_path, Exchange(self.files(member)))
+        with caplog.at_level("WARNING", logger=ce.__name__):
+            result = asyncio.run(syncer.sync_day(T))
+        assert result.market_cap is SyncOutcome.STORED and store.caps[T] == {"MCX": Decimal(9)}
+        assert any("at zero" in r.getMessage() and "ACME" in r.getMessage() for r in caplog.records)
+
+    def test_an_eve_with_no_mcap_refuses_the_market_caps_alone(self, tmp_path: Path) -> None:
+        syncer, store = sync(tmp_path, Exchange(self.files(None)))
+        result = asyncio.run(syncer.sync_day(T))
+        assert (result.actions, result.earnings) == (SyncOutcome.STORED, SyncOutcome.STORED)
+        assert result.market_cap is SyncOutcome.REFUSED
+        assert "mcap15062026.csv" in result.market_cap_detail and result.detail == ""
+        assert T not in store.caps and result.capped == 0
+
+    def test_a_list_that_prices_no_active_instrument_is_refused(self, tmp_path: Path) -> None:
+        syncer, store = sync(tmp_path, Exchange(self.files(mcap_member(self.EVE))))
+        result = asyncio.run(syncer.sync_day(T))
+        assert result.market_cap is SyncOutcome.REFUSED and "price none" in result.market_cap_detail
+        assert T not in store.caps
+
+    def test_the_figure_is_the_eve_files_not_an_older_ones(self, tmp_path: Path) -> None:
+        older = CAL.previous_trading_day(self.EVE)
+        files = self.files(mcap_member(self.EVE, [mcap_row(self.EVE, "ACME", "200.00")]))
+        files[older] = make_zip(older, mcap=mcap_member(older, [mcap_row(older, "ACME", "100.00")]))
+        syncer, store = sync(tmp_path, Exchange(files))
+        asyncio.run(syncer.sync_day(T))
+        assert store.caps[T] == {"ACME": Decimal("200.00")}
+
+    def test_on_the_morning_after_the_budget_sunday_the_sundays_figure(
+        self, tmp_path: Path
+    ) -> None:
+        """NSE held a session on Sunday 1 Feb 2026 and wrote its file: 2 Feb
+        reads that one, though its earnings window reaches 2025 and refuses."""
+        friday, sunday, monday = dt.date(2026, 1, 30), dt.date(2026, 2, 1), dt.date(2026, 2, 2)
+        files = {
+            friday: make_zip(friday, mcap=mcap_member(friday, [mcap_row(friday, "ACME", "1.00")])),
+            sunday: make_zip(sunday, mcap=mcap_member(sunday, [mcap_row(sunday, "ACME", "2.00")])),
+        }
+        syncer, store = sync(tmp_path, Exchange(files))
+        result = asyncio.run(syncer.sync_day(monday))
+        assert result.eve == sunday and result.market_cap is SyncOutcome.STORED
+        assert result.earnings is SyncOutcome.REFUSED
+        assert store.caps[monday] == {"ACME": Decimal("2.00")}
+
+    def test_an_eve_that_cannot_be_read_writes_no_market_cap(self, tmp_path: Path) -> None:
+        member = mcap_member(self.EVE, [mcap_row(self.EVE, "ACME", "5.00")])
+        late = {self.EVE: make_zip(self.EVE, mcap=member)}
+
+        def rewritten(day: dt.date) -> Fetched:
+            # NSE rewrote the eve file after T opened (SIT-015's shape).
+            return Fetched(late[day], dt.datetime.combine(T, dt.time(10, 27), tzinfo=IST))
+
+        syncer, store = sync(tmp_path, rewritten)
+        result = asyncio.run(syncer.sync_day(T))
+        assert (
+            result.market_cap is SyncOutcome.REFUSED and str(self.EVE) in result.market_cap_detail
+        )
+        assert T not in store.caps
+        offline, _ = sync(tmp_path / "none", Exchange({}), offline=True)
+        missing = asyncio.run(offline.sync_day(T))
+        assert missing.market_cap is SyncOutcome.MISSING and "offline" in missing.market_cap_detail
+
+    def test_no_master_and_no_session(self, tmp_path: Path) -> None:
+        syncer, _ = sync(tmp_path, Exchange({}), store=Store(frozenset()))
+        empty = asyncio.run(syncer.sync_day(T))
+        assert (
+            empty.market_cap is SyncOutcome.REFUSED and "master is empty" in empty.market_cap_detail
+        )
+        sunday = asyncio.run(syncer.sync_day(dt.date(2026, 6, 14)))
+        assert sunday.market_cap is SyncOutcome.NOT_A_TRADING_DAY
 
 
 class TestTheStoreWritesOnlyWhatIsWhole:
@@ -1010,6 +1369,7 @@ class TestTheStoreWritesOnlyWhatIsWhole:
         store = ce.RepositoryEventStore(factory)
         assert asyncio.run(store.record_actions([], source="nse:PR010126")) == 0
         assert asyncio.run(store.write_earnings(T, {})) == 0
+        assert asyncio.run(store.write_market_caps(T, {})) == 0
 
     def test_a_ratio_the_table_would_refuse_is_refused_before_the_write(self) -> None:
         """A split that RAISES the face value is a consolidation spelled

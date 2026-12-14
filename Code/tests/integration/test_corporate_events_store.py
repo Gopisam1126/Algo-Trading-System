@@ -14,6 +14,9 @@ The unit tests prove the parse and the sync's decisions. This proves the seams:
 * The earnings flag written for every active instrument from a complete
   window, beside a roster flag it leaves alone; and left unknown - NULL - for
   a window with a missing session, or one reaching a year the calendar lacks.
+* The market caps (E04-S12): NSE's own figure from the real eve file in
+  ``market_cap_rs``, beside the columns other sources wrote; an instrument
+  the file does not price left unknown; and zero refused by the table itself.
 * The command, run as an operator runs it, under the services' login.
 
 The instruments, bars and rows this writes are committed (the store opens its
@@ -53,7 +56,17 @@ from algotrader.premarket.corporate_events import (
     RepositoryEventStore,
 )
 from algotrader.premarket.surveillance import Fetched, SyncOutcome
-from tests.pr_files import bc_row, bm_row, evening, fill_archive, make_zip, real, window_of
+from tests.pr_files import (
+    bc_row,
+    bm_row,
+    evening,
+    fill_archive,
+    make_zip,
+    mcap_member,
+    mcap_row,
+    real,
+    window_of,
+)
 
 pytestmark = [pytest.mark.integration]
 
@@ -64,18 +77,28 @@ EVE = dt.date(2026, 6, 15)
 DAYS = [JAN2, T]
 SYMBOLS = ("MCX", "MCX-BE", "EVACME", "EVBETA", "EVGAMMA")
 #: The eve of T: one action of each kind the seam has to treat differently.
+EVE_BC = [
+    bc_row("EVACME", T.isoformat(), "BONUS 1:1"),
+    bc_row("EVBETA", T.isoformat(), "INTDIV - RS 5 PER SH"),
+    bc_row("EVGAMMA", T.isoformat(), "SCH AGMT-BONUS NCRPS 1:1"),
+    bc_row("EVGAMMA", T.isoformat(), "RIGHTS 1:5 @PRM RS 100/-"),
+]
+EVE_BM = [
+    bm_row("EVACME", T),
+    bm_row("EVBETA", T, "Fund Raising/Other business matters"),
+]
 EVE_FILE = make_zip(
     EVE,
-    bc=[
-        bc_row("EVACME", T.isoformat(), "BONUS 1:1"),
-        bc_row("EVBETA", T.isoformat(), "INTDIV - RS 5 PER SH"),
-        bc_row("EVGAMMA", T.isoformat(), "SCH AGMT-BONUS NCRPS 1:1"),
-        bc_row("EVGAMMA", T.isoformat(), "RIGHTS 1:5 @PRM RS 100/-"),
-    ],
-    bm=[
-        bm_row("EVACME", T),
-        bm_row("EVBETA", T, "Fund Raising/Other business matters"),
-    ],
+    bc=EVE_BC,
+    bm=EVE_BM,
+    # EVGAMMA is not priced: its market cap must stay unknown.
+    mcap=mcap_member(
+        EVE,
+        [
+            mcap_row(EVE, "EVACME", "52345678901.25"),
+            mcap_row(EVE, "EVBETA", "1500000000.00", category="Permitted"),
+        ],
+    ),
 )
 
 
@@ -183,6 +206,19 @@ def _active(url: str) -> int:
         row = conn.execute("SELECT count(*) FROM instruments WHERE is_active").fetchone()
         assert row is not None
         return int(row[0])
+
+
+def _market_caps(url: str, day: dt.date) -> dict[str, Decimal | None]:
+    """``market_cap_rs`` by symbol for ``day``'s rows."""
+    with psycopg.connect(_owner(url)) as conn:
+        return {
+            str(r[0]): r[1]
+            for r in conn.execute(
+                "SELECT i.tradingsymbol, s.market_cap_rs FROM instrument_daily_status s "
+                "JOIN instruments i ON i.id = s.symbol_id WHERE s.trade_date = %s",
+                (day,),
+            ).fetchall()
+        }
 
 
 def _earnings_column(url: str, day: dt.date) -> tuple[int, int, int]:
@@ -321,11 +357,25 @@ class TestMcxSplitFromTheRealEveFile:
         await self._mcx(factory)
         sync = _sync(calendar, factory, tmp_path, {JAN1: real("PR010126")})
         await sync.sync_day(JAN2)
-        first = (_actions(seeded), _factors(seeded, "MCX"))
+        first = (_actions(seeded), _factors(seeded, "MCX"), _market_caps(seeded, JAN2))
         # From the archive the first run filled - and a fresh process.
         again = await _sync(calendar, factory, tmp_path, {}).sync_day(JAN2)
         assert again.actions is SyncOutcome.STORED and again.recorded == 2
-        assert (_actions(seeded), _factors(seeded, "MCX")) == first
+        assert again.market_cap is SyncOutcome.STORED
+        assert (_actions(seeded), _factors(seeded, "MCX"), _market_caps(seeded, JAN2)) == first
+
+    async def test_mcx_market_cap_is_nses_figure_from_the_same_eve_file(
+        self, seeded: str, factory, calendar, tmp_path
+    ) -> None:
+        """E04-S12 AC2: NSE's number for the session the file is named for,
+        written for the trade date it opens - and AC1: MCX-BE, which NSE's 1
+        Jan list does not price, has no market cap, not a zero."""
+        result = await _sync(calendar, factory, tmp_path, {JAN1: real("PR010126")}).sync_day(JAN2)
+        assert result.market_cap is SyncOutcome.STORED and result.capped == 1
+        assert _market_caps(seeded, JAN2) == {"MCX": Decimal("560421076941.00")}
+        mcx = await _status(factory, "MCX", JAN2)
+        assert mcx is not None and mcx["market_cap_rs"] == Decimal("560421076941.00")
+        assert await _status(factory, "MCX-BE", JAN2) is None
 
 
 class TestEachKindMeetsTheTableItsOwnWay:
@@ -363,6 +413,79 @@ class TestEachKindMeetsTheTableItsOwnWay:
 # ---------------------------------------------------------------------------
 
 
+class TestTheMarketCap:
+    async def test_written_beside_the_other_sources_and_only_where_priced(
+        self, seeded: str, factory, calendar, tmp_path
+    ) -> None:
+        with psycopg.connect(_owner(seeded), autocommit=True) as conn:
+            conn.execute(
+                "INSERT INTO instrument_daily_status (symbol_id, trade_date, is_asm) "
+                "SELECT id, %s, true FROM instruments WHERE tradingsymbol = 'EVBETA'",
+                (T,),
+            )
+        files = window_of(T, calendar, {EVE: EVE_FILE})
+        result = await _sync(calendar, factory, tmp_path, files).sync_day(T)
+        assert result.market_cap is SyncOutcome.STORED and result.capped == 2
+        caps = _market_caps(seeded, T)
+        assert caps["EVACME"] == Decimal("52345678901.25")
+        assert caps["EVBETA"] == Decimal("1500000000.00")
+        # EVGAMMA's row exists (its earnings flag was written) - with no market cap.
+        assert "EVGAMMA" in caps and caps["EVGAMMA"] is None
+        beta = await _status(factory, "EVBETA", T)
+        assert beta is not None and beta["is_asm"] is True  # left alone
+        # Read back as a reader (E07-S02) will read it: through the repository.
+        assert beta["market_cap_rs"] == Decimal("1500000000.00")
+        gamma = await _status(factory, "EVGAMMA", T)
+        assert gamma is not None and gamma["market_cap_rs"] is None
+
+    async def test_a_bad_mcap_leaves_every_market_cap_unknown(
+        self, seeded: str, factory, calendar, tmp_path
+    ) -> None:
+        bare = make_zip(EVE, bc=[bc_row("EVACME", T.isoformat(), "BONUS 1:1")])
+        files = window_of(T, calendar, {EVE: bare})
+        result = await _sync(calendar, factory, tmp_path, files).sync_day(T)
+        assert (result.actions, result.earnings) == (SyncOutcome.STORED, SyncOutcome.STORED)
+        assert result.market_cap is SyncOutcome.REFUSED
+        assert set(_market_caps(seeded, T).values()) == {None}
+
+    @pytest.mark.parametrize("value", ["0", "0.00", "-1.00"])
+    def test_the_table_refuses_a_market_cap_of_zero_or_below(self, seeded: str, value: str) -> None:
+        with psycopg.connect(_owner(seeded)) as conn:
+            try:
+                with pytest.raises(psycopg.errors.CheckViolation, match="market_cap_positive"):
+                    conn.execute(
+                        "INSERT INTO instrument_daily_status "
+                        "(symbol_id, trade_date, market_cap_rs) "
+                        "SELECT id, %s, %s FROM instruments WHERE tradingsymbol = 'EVACME'",
+                        (T, Decimal(value)),
+                    )
+            finally:
+                conn.rollback()
+
+    def test_the_table_holds_a_paisa_and_the_largest_company(self, seeded: str) -> None:
+        """The control: the smallest figure above zero, and one past any
+        company's (Rs 10^15), fit the column."""
+        with psycopg.connect(_owner(seeded)) as conn:
+            try:
+                for value in ("0.01", "999999999999999.99"):
+                    conn.execute(
+                        "INSERT INTO instrument_daily_status "
+                        "(symbol_id, trade_date, market_cap_rs) "
+                        "SELECT id, %s, %s FROM instruments WHERE tradingsymbol = 'EVACME' "
+                        "ON CONFLICT (symbol_id, trade_date) DO UPDATE "
+                        "SET market_cap_rs = EXCLUDED.market_cap_rs",
+                        (T, Decimal(value)),
+                    )
+                row = conn.execute(
+                    "SELECT market_cap_rs FROM instrument_daily_status s JOIN instruments i "
+                    "ON i.id = s.symbol_id WHERE i.tradingsymbol = 'EVACME' AND trade_date = %s",
+                    (T,),
+                ).fetchone()
+                assert row is not None and row[0] == Decimal("999999999999999.99")
+            finally:
+                conn.rollback()
+
+
 class TestTheEarningsFlag:
     async def test_every_active_instrument_is_written_beside_the_roster(
         self, seeded: str, factory, calendar, tmp_path
@@ -395,8 +518,14 @@ class TestTheEarningsFlag:
         result = await _sync(calendar, factory, tmp_path, files).sync_day(T)
         assert result.actions is SyncOutcome.STORED  # the eve file was there
         assert result.earnings is SyncOutcome.MISSING and str(gap) in result.detail
-        assert _earnings_column(seeded, T)[0] == 0
-        assert await _status(factory, "EVACME", T) is None
+        # The market cap needs only the eve file, so T's rows exist - and every
+        # earnings flag on them is unknown, none written false.
+        assert result.market_cap is SyncOutcome.STORED
+        rows, flagged, unknown = _earnings_column(seeded, T)
+        assert rows == 2 and flagged == 0 and unknown == rows
+        acme = await _status(factory, "EVACME", T)
+        assert acme is not None and acme["has_earnings_today"] is None
+        assert acme["market_cap_rs"] == Decimal("52345678901.25")
 
 
 async def test_the_store_reads_the_master_from_the_table(factory) -> None:
@@ -434,10 +563,10 @@ class TestTheCommand:
         )
 
     @staticmethod
-    def _archive(path: Path) -> Path:
+    def _archive(path: Path, eve: bytes = EVE_FILE) -> Path:
         status = load_holidays_with_status(str(CODE / "config" / "nse_holidays.yaml"))
         calendar = MarketCalendar(status.dates, covers_years=status.covers_years)
-        fill_archive(PrArchive(path), T, calendar, window_of(T, calendar, {EVE: EVE_FILE}))
+        fill_archive(PrArchive(path), T, calendar, window_of(T, calendar, {EVE: eve}))
         return path
 
     def test_the_services_login_writes_the_day(self, deployed_seeded, tmp_path) -> None:
@@ -452,10 +581,34 @@ class TestTheCommand:
         ]
         assert (
             "1 session(s). actions: 1 stored, 0 missing, 0 refused; earnings: 1 stored, "
-            f"0 missing, 0 refused; 2 action row(s) and {active} earnings flag(s) written; "
+            "0 missing, 0 refused; market cap: 1 stored, 0 missing, 0 refused; "
+            f"2 action row(s), {active} earnings flag(s) and 2 market cap(s) written; "
             "2 action(s) not recorded"
         ) in done.stdout
+        assert _market_caps(owner, T)["EVACME"] == Decimal("52345678901.25")
         assert "NOT RECORDED: EVGAMMA UNMODELLED PREFERENCE SHARES" in done.stdout
+
+    def test_a_bad_mcap_refuses_the_market_cap_alone_and_says_so(
+        self, deployed_seeded, tmp_path
+    ) -> None:
+        """What an operator sees when NSE's mcap member does not add up: the
+        day's market cap REFUSED with its reason, the rest of the day written."""
+        bad = make_zip(
+            EVE,
+            bc=EVE_BC,
+            bm=EVE_BM,
+            mcap=mcap_member(EVE, [mcap_row(EVE, "EVACME", "5.00")], totals={"Total": "1.00"}),
+        )
+        done = self._run(deployed_seeded["svc"], self._archive(tmp_path, bad))
+        assert done.returncode == 1, done.stderr[-2000:]
+        owner = deployed_seeded["owner"]
+        line = next(ln for ln in done.stdout.splitlines() if ln.startswith(f"  {T}"))
+        assert "actions=STORED" in line and "earnings=STORED" in line
+        assert "market_cap=REFUSED" in line and "capped=0" in line
+        assert f"      MARKET CAP: market cap refused: mcap of {EVE}: the Total rows" in done.stdout
+        assert "market cap: 0 stored, 0 missing, 1 refused" in done.stdout
+        assert set(_market_caps(owner, T).values()) == {None}
+        assert len(_actions(owner)) == 2
 
     def test_a_login_that_could_rewrite_the_record_is_refused(
         self, deployed_seeded, tmp_path

@@ -178,6 +178,8 @@ class InstrumentDailyStatus(_Frozen):
     upper_circuit: Price | None = None
     lower_circuit: Price | None = None
     has_earnings_today: bool | None = None
+    #: NSE's market capitalisation in rupees (E04-S12); None is unknown, never 0.
+    market_cap_rs: Decimal | None = Field(default=None, gt=0)
 
     @property
     def intraday_permitted(self) -> bool:
