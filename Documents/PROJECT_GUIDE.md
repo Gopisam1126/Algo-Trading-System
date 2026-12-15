@@ -149,7 +149,7 @@ All times IST. The right-hand column is today's state.
 
 | Time | Step | What happens | State |
 |---|---|---|---|
-| 05:30 | Data sync | Instrument master; bhavcopy (end-of-day prices); corporate actions; hazard lists - ASM/GSM surveillance, T2T, F&O ban, circuit bands, CAS scope | instrument sync ✅ · bhavcopy ✅ (E03-S01) · ASM/GSM and T2T ✅ (E04-S01, E04-S02) · F&O ban ✅ (E04-S03) · CAS scope ✅ (E04-S05) · price bands ✅ (E04-S04) · index closes ✅ (E06-S07) · corporate actions and earnings ✅ (E04-S06) · market cap ✅ (E04-S12) · the 05:30 schedule ⬜ (E11-S02) |
+| 05:30 | Data sync | Instrument master; bhavcopy (end-of-day prices); corporate actions; hazard lists - ASM/GSM surveillance, T2T, F&O ban, circuit bands, CAS scope | instrument sync ✅ · bhavcopy ✅ (E03-S01) · ASM/GSM and T2T ✅ (E04-S01, E04-S02) · F&O ban ✅ (E04-S03) · CAS scope ✅ (E04-S05) · price bands ✅ (E04-S04) · index closes ✅ (E06-S07) · corporate actions and earnings ✅ (E04-S06) · market cap ✅ (E04-S12) · the 05:30 stage ✅ (E11-S02) · what starts it each morning ⬜ (E23-S09) |
 | 06:30 | Universe | The base universe (Nifty 200 by default), then hard filters (T2T, surveillance, bans, bands, price, volume, market cap, range, spread) | base universe ✅ (E07-S01) · hard filters ✅ (E07-S02; the spread is judged at the pre-open, E11-S07) · the 06:30 stage ⬜ (E11-S03) |
 | 07:00 | Broker login | The owner logs in to Zerodha once a day, by hand - an exchange rule; the system cannot do it unattended | auth code 🟡 · login helper ⬜ |
 | 07:30 | Multi-timeframe analysis | Weekly, daily and hourly indicators for the eligible universe | ⬜ (E11-S04) |
@@ -734,9 +734,9 @@ classified by what it needs:
 
 | | Stories | Est. days |
 |---|---|---|
-| Done (QA-Success or Closed) | 103 of 229 | - |
+| Done (QA-Success or Closed) | 104 of 229 | - |
 | Removed (E21-S01, cancelled - the broker applies the generic algo ID) | 1 | - |
-| Can be **completed now**, with nothing from the owner | 75 | ~96.0 |
+| Can be **completed now**, with nothing from the owner | 74 | ~95.5 |
 | Can be **built now**; one real-world check needs an owner item | 30 | ~44.5 |
 | **Needs an owner item to start** (12 of them wait only on decisions about news sources) | 20 | ~25.5 |
 
