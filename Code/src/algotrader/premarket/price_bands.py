@@ -80,7 +80,8 @@ rest of T.
 * **The day's static limits** (``lower_circuit``/``upper_circuit``) - they stay
   NULL; the security master's ``PricRg`` holds them for banded stocks if a
   consumer ever needs them (the tick validator's ``set_circuit``).
-* **Scheduling** - the data-sync stage's (E11-S02).
+* **Scheduling** - the 05:30 data sync runs it (``premarket/data_sync.py``,
+  E11-S02); what starts the pipeline each morning is E23-S09.
 """
 
 from __future__ import annotations

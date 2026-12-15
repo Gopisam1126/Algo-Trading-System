@@ -16,8 +16,9 @@ from algotrader.common.entrypoint import not_built
 
 SERVICE: Final = "premarket-job"
 REASON: Final = (
-    "the pre-market pipeline's stages are E11-S02..S09's: with none plugged in a run "
-    "would lock an empty plan, and what starts it each morning is E23-S09"
+    "of the pre-market pipeline's stages only the 05:30 data sync is built (E11-S02); "
+    "the universe, analysis, scoring and plan stages are E11-S03..S09's, so a run would "
+    "lock no plan, and what starts it each morning is E23-S09"
 )
 
 

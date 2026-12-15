@@ -54,7 +54,9 @@ refuses on rather than guessing through).
   session (8 Nov 2026 is one); the calendar stands the system down that day,
   so no request is made and no bar stored - an hour-long session would distort
   the daily ranges ATR is built from.
-* **Scheduling at 05:30** (task 6) is the data-sync stage's (E11-S02).
+* **Scheduling at 05:30** (task 6) - the data sync runs it
+  (``premarket/data_sync.py``, E11-S02); what starts the pipeline each morning
+  is E23-S09.
 * **History before the calendar's first covered year.** The calendar refuses an
   uncovered year (HolidayDataError) rather than guess its holidays, so the
   backfill reaches back only as far as ``config/nse_holidays.yaml`` covers.

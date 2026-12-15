@@ -139,7 +139,8 @@ under ``nsearchives.nseindia.in`` (Dec 2026), and the move is E04-S13's.
   ``min_market_cap_cr`` are E07-S02's. This module writes the facts.
 * **Factors for the unmodelled actions** - a demerger needs the parent's
   cost split, a rights issue its price; named, not guessed.
-* **Scheduling** - the data-sync stage's (E11-S02).
+* **Scheduling** - the 05:30 data sync runs it (``premarket/data_sync.py``,
+  E11-S02); what starts the pipeline each morning is E23-S09.
 """
 
 from __future__ import annotations

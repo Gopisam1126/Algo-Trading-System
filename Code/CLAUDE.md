@@ -309,7 +309,7 @@ the F&O ban list (E04-S03), the CAS scope (E04-S05), the price bands
 check (E03-S04), the sector sync (E07-S07), the
 index closes with relative strength (E06-S07), the hard filters (E07-S02),
 the Tradeability Score (E07-S03), the ranked shortlist (E07-S04) and its explanation (E07-S05), and
-the pipeline's frame (E11-S01) with no stage plugged into it yet. `execution/` holds the
+the pipeline's frame (E11-S01) and its first stage, the 05:30 data sync (E11-S02). `execution/` holds the
 whole order path: risk engine, sizer, slots, halt and loss latches, gateway and
 state machine, protective stop, position book, reconciliation, square-off,
 autonomy gate, day ledger, end-of-day verdict and the service that drives them,
@@ -1117,6 +1117,41 @@ Recorded because each was believed, written down, and wrong.
   because every test quote was too tight for the two to disagree. Make the
   ignored input hostile, and put a case on the boundary where the wrong
   formula gives the other answer (E07-S02, 72/74 then 74/74).
+
+- **E11-S02 the 05:30 data sync** - `premarket/data_sync.py`:
+  `build_data_sync(factory, calendar, archive_root=, earnings=, master=)` ->
+  `DataSyncStage`, `data_sync_spec(stage)` the required `data_sync` stage
+  (finished by 06:30). For T: the instrument master (only with a broker
+  session - `master=None` is recorded NOT_RUN), the previous session's
+  bhavcopy, T's corporate events, the stored-bar check of that session, its
+  index values, T's roster, F&O ban, price bands and CAS - each its command's
+  library path over the same archives (`ARCHIVES`). Every source runs; then
+  any that did not store fails the stage with EACH named, and the day stops
+  at 05:30. The output names level-shifted stocks (for E11-S03) and held
+  positions the roster flags. Nothing starts the pipeline yet (E23-S09).
+
+- **"The timeline is an order the work can run in."** MASTER_REFERENCE 7.1
+  put the instrument master at 05:30 and the broker login at 07:00 - and the
+  master comes from the broker. A step a timeline lists before the thing it
+  needs is a step that cannot run there: the stage takes the master sync only
+  when it is handed a broker session, and says NOT_RUN when it is not
+  (E11-S02). The same document set listed the hazard lists as a 06:00 stage
+  of their own while every producer's handoff put them at 05:30.
+- **"A double for a source is only a double for that source."** To let the
+  stage complete over the real syncs, the integration test doubled the three
+  sources the fixtures had no file for - the bhavcopy, the check and the
+  index values - and with them the one seam that matters most: the check
+  comparing the bars the morning just stored with the file they came from.
+  The check reading the index archive survived, and so did a held reader
+  that read nothing, because no test held a position. A real session's file
+  and real positions now meet the stage (E11-S02, 37/41 then 41/41).
+- **"A bounded line names everything it lists."** It names what fits. The
+  stage's failure listed each source with its detail, in one line bounded at
+  512 characters - and a database outage fails every source with SQLAlchemy's
+  141-character connection error, so the line named three of eight
+  (measured). Every unit test used short details. Found writing the SIT's outage case: the names go first
+  now, the details after (E11-S02). The fourth shape of QA-SEC-29: bound the
+  text, then check what the bound cuts.
 
 - **"A weight that sums to one is a weight."** `ScoringWeights` checked only
   the sum, so 1.10 and -0.10 passed: a component's reward turned into a

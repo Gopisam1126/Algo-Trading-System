@@ -1415,7 +1415,38 @@ A/B a cheaper tier for in-session review and compare decision quality.
 ---
 
 ### E11-S02 · Data sync stage (05:30)
-`P0` `Phase 3` `🟠` `FEAT` · **0.5 day** · deps: E03-S01, E04 (all)
+`P0` `Phase 3` `🟠` `FEAT` · **0.5 day** · deps: E02-S06, E03-S01, E03-S04, E04-S01..S06, E04-S12, E06-S07, E11-S01
+
+> As the operator, I want every source the morning reads synced and checked at
+> 05:30, so that no later stage builds on yesterday's data without saying so.
+
+*Dependencies corrected 15 Dec 2026 (R2) from "E03-S01, E04 (all)": the
+build dependencies are the producers the stage runs - all QA-Success. E04-S07
+(2027's holidays) is runtime: a trade date the calendar does not cover is
+refused by every sync, and so fails the stage. The instrument master needs a
+broker session (B5, E02-S01): the stage runs it when it is given one.*
+
+**Tasks**
+- [x] `premarket/data_sync.py` `DataSyncStage` for trade date T, in order: the
+  instrument master (when a broker session is given), the previous session's
+  bhavcopy, T's corporate actions, earnings flags and market caps, the stored
+  bars of that session checked, the session's index values, and T's
+  surveillance and T2T, F&O ban, price bands and CAS flags
+- [x] Every source runs even when one fails; the stage then FAILS naming every
+  source that did not store - the run stops, nothing later starts
+- [x] The output records each source's outcome and counts; level shifts and held
+  positions under surveillance are named for the stages after it
+- [x] `build_data_sync` composes the real syncs over one session factory and the
+  archives the commands use; `data_sync_spec` is the required `StageSpec`
+
+**Acceptance**
+- 🟠 Run through the pipeline for T, the stage completes only when every
+  source stored T's rows (the previous session's bars and index values for
+  those two) and the stored bars check clean; a source MISSING, REFUSED or
+  raising, or a bar-check error, fails it with each such source named, and
+  no later stage runs
+- A re-run after a failure is safe: the same rows, nothing doubled, and a
+  source repaired in between is then stored
 
 ---
 

@@ -109,7 +109,8 @@ by 20 Nov), so the others are deliberately not asserted.
   filter. Raised as E04-S10.
 * **The universe filter.** E07-S02 applies the hard filters; this writes the
   day's flags, which execution already refuses on.
-* **Scheduling** - the data-sync stage's (E11-S02).
+* **Scheduling** - the 05:30 data sync runs it (``premarket/data_sync.py``,
+  E11-S02); what starts the pipeline each morning is E23-S09.
 * **History keyed by its own names.** A stock whose series has changed since
   (21STCENMGM was EQ in January and is BE now) resolves against today's master
   under its new name only: 2,413 of 2,770 rows of the 2 Jan roster resolve

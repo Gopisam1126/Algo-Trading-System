@@ -6,7 +6,7 @@ than restarts", and "every stage has a deadline". This module is that frame:
 :class:`PremarketPipeline` runs a list of :class:`StageSpec` for a trade date
 through a checkpoint store (``common/db/premarket_runs.py``). The stages
 themselves - data sync, universe, analysis, scoring, news, AI, gap, publish -
-are E11-S02..S08's.
+are E11-S02..S09's; the data sync (E11-S02) is ``premarket/data_sync.py``.
 
 ## The design record
 
