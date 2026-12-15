@@ -101,7 +101,8 @@ file is refused - never written clean.
   to E07-S02, which must either honour ``false`` at execution or refuse it.
 * **Held positions.** The ban restricts no holding of the stock itself, so
   nothing is alerted.
-* **Scheduling** - the data-sync stage's (E11-S02).
+* **Scheduling** - the 05:30 data sync runs it (``premarket/data_sync.py``,
+  E11-S02); what starts the pipeline each morning is E23-S09.
 """
 
 from __future__ import annotations

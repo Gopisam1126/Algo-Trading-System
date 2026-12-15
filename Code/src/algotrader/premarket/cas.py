@@ -100,7 +100,8 @@ unpublished on 1 Dec 2026 - re-read it.
   (E04-S08); stored with the position at open (E15-S06).
 * **Telling a person.** A change of scope is logged as a warning and returned in
   the result; delivering it is the notifier's (E19).
-* **Scheduling** - the data-sync stage's (E11-S02).
+* **Scheduling** - the 05:30 data sync runs it (``premarket/data_sync.py``,
+  E11-S02); what starts the pipeline each morning is E23-S09.
 """
 
 from __future__ import annotations

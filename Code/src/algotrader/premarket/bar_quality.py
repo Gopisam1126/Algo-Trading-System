@@ -77,9 +77,10 @@ archive that was pruned - those sessions are reported unverified.
 * **Intraday bars.** Nothing stores them yet, and whether a missing minute is
   a lost bar or a minute in which nothing traded depends on the source, so it
   belongs to the backfill that will write them (E03-S03).
-* **Acting on the report.** Whether an error stops the 05:30 stage is
-  E11-S02's decision. This says what it found and the command exits non-zero
-  on an error.
+* **Acting on the report.** The 05:30 data sync (E11-S02) fails on an error,
+  or on a session it could not compare with NSE's file, and names the
+  level-shifted stocks for the universe stage (E11-S03). This says what it
+  found, and the command exits non-zero on an error.
 * **Recording the actions** that explain a shift - E04-S06's feed.
 """
 
