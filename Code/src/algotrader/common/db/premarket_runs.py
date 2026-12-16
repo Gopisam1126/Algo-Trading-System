@@ -187,6 +187,27 @@ class PremarketRunRepository:
                 for r in rows
             }
 
+    async def latest_output(self, stage: str, *, before: dt.date) -> tuple[dt.date, Any] | None:
+        """The most recent COMPLETED output of ``stage`` for a trade date before
+        ``before``, with that date - the universe stage's "yesterday's list",
+        which is the last one built, not the calendar's previous session: a
+        morning the pipeline did not run must not switch the comparison off.
+        The output is as stored; the stage that reads it judges its shape."""
+        async with read_only(self._factory) as session:
+            row = (
+                await session.execute(
+                    select(PremarketCheckpoint.trade_date, PremarketCheckpoint.output)
+                    .where(
+                        PremarketCheckpoint.stage == stage,
+                        PremarketCheckpoint.trade_date < before,
+                        PremarketCheckpoint.status == StageStatus.COMPLETED.value,
+                    )
+                    .order_by(PremarketCheckpoint.trade_date.desc())
+                    .limit(1)
+                )
+            ).first()
+        return None if row is None else (row[0], row[1])
+
     async def start_stage(
         self, trade_date: dt.date, stage: str, *, at: dt.datetime, deadline_at: dt.datetime
     ) -> None:

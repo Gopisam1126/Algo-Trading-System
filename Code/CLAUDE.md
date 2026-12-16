@@ -309,7 +309,8 @@ the F&O ban list (E04-S03), the CAS scope (E04-S05), the price bands
 check (E03-S04), the sector sync (E07-S07), the
 index closes with relative strength (E06-S07), the hard filters (E07-S02),
 the Tradeability Score (E07-S03), the ranked shortlist (E07-S04) and its explanation (E07-S05), and
-the pipeline's frame (E11-S01) and its first stage, the 05:30 data sync (E11-S02). `execution/` holds the
+the pipeline's frame (E11-S01) and its first two stages, the 05:30 data sync (E11-S02) and the
+06:30 universe (E11-S03). `execution/` holds the
 whole order path: risk engine, sizer, slots, halt and loss latches, gateway and
 state machine, protective stop, position book, reconciliation, square-off,
 autonomy gate, day ledger, end-of-day verdict and the service that drives them,
@@ -1130,6 +1131,18 @@ Recorded because each was believed, written down, and wrong.
   at 05:30. The output names level-shifted stocks (for E11-S03) and held
   positions the roster flags. Nothing starts the pipeline yet (E23-S09).
 
+- **E11-S03 the 06:30 universe** - `premarket/universe_stage.py`:
+  `build_universe_stage(factory, calendar, config.universe, runs=, alerts=,
+  nfo_rows=)` -> `UniverseStage`, `universe_spec(stage)` the required
+  `universe` stage (finished by 07:30). After the data sync: the base universe
+  against the master, compared with the last universe built for the same base
+  (`PremarketRunRepository.latest_output`) - a churn no index makes stops the
+  day before a verdict is written - then the Nifty 500 sectors (one download
+  when that is the base), the hard filters, each verdict stored. Too few
+  survivors, refused sectors and a shifted survivor send one ATTENTION alert
+  each and the day goes on. A level-shifted stock is carried, not excluded:
+  that filter is E07-S08, and the scoring stage (E11-S09) waits for it.
+
 - **"The timeline is an order the work can run in."** MASTER_REFERENCE 7.1
   put the instrument master at 05:30 and the broker login at 07:00 - and the
   master comes from the broker. A step a timeline lists before the thing it
@@ -1152,6 +1165,22 @@ Recorded because each was believed, written down, and wrong.
   (measured). Every unit test used short details. Found writing the SIT's outage case: the names go first
   now, the details after (E11-S02). The fourth shape of QA-SEC-29: bound the
   text, then check what the bound cuts.
+- **"Exclude it, or carry it with a reason."** The data sync's handoff offered
+  both, and both assumed the stage could exclude. The verdict table holds only
+  the ten filters' names, so an exclusion made by the stage would be a second
+  record that `--why` never reads; and the bar check judges one session a
+  morning, so a shift is named the morning after it happens and never again,
+  while it sits in every 20- and 50-session window the score reads. A one-day
+  exclusion would have looked like a control and covered one day of fifty. It
+  is a filter of its own (E07-S08), and the first stage to read the survivors
+  depends on it (E11-S03). Ask how long a reason lasts before choosing how long
+  its answer does.
+- **"The frame redacts what a stage reports."** It redacts what a stage
+  RAISES. A refusal the stage catches and records itself - the sector file's,
+  which quotes the first bytes the server sent - went to the checkpoint and the
+  alert as the server wrote it, a credential-shaped prefix included
+  (QA-SEC-68, found by probing). A caught exception that becomes a detail is
+  redacted where it is caught.
 
 - **"A weight that sums to one is a weight."** `ScoringWeights` checked only
   the sum, so 1.10 and -0.10 passed: a component's reward turned into a
