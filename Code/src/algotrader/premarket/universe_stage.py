@@ -21,8 +21,8 @@ trade date T, in this order:
 must look at is alerted, and the day goes on. The stage FAILS - a required
 stage, so the day stops - on a base that does not load (a file of the wrong
 shape, a count far from the index's, a stale master, base ``fno`` with no
-broker session), on a reconstitution no index makes (more than ``max(4,
-20%)`` of the last list's names changed in one step), and on anything the
+broker session), on a reconstitution no index makes (names added plus names
+removed more than ``max(4, 20%)`` of the last list), and on anything the
 filters cannot judge (a session the store lacks, a trade date that is not a
 session) - each before T's verdicts are written. It COMPLETES, with one
 ATTENTION alert each, when fewer stocks survive than the floor (each verdict
@@ -344,11 +344,14 @@ class UniverseStage:
             }
         change = reconstitution(symbols, base)
         if change.looks_implausible:
+            # Each count on its own: the bound is on their SUM, where a
+            # replacement counts twice, so "219 of the 200 names changed" was
+            # true arithmetic and an impossible sentence (SIT, 16 Dec 2026).
             raise UniverseStageError(
-                f"{len(change.added) + len(change.removed)} of the {change.previous_size} "
-                f"{base.base} names changed since {day.isoformat()} (added "
-                f"{_listing(change.added) or 'none'}; removed "
-                f"{_listing(change.removed) or 'none'}): no reconstitution does that - the "
+                f"the {base.base} list changed since {day.isoformat()}: "
+                f"{len(change.added)} added ({_listing(change.added) or 'none'}) and "
+                f"{len(change.removed)} removed ({_listing(change.removed) or 'none'}) "
+                f"against {change.previous_size} names - no reconstitution does that: the "
                 f"file is another index's, or wrong"
             )
         return {

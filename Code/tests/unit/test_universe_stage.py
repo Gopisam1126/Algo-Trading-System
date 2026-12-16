@@ -423,11 +423,29 @@ class TestTheReconstitution:
         world.earlier_universe("nifty50", _moved(base, bound + 1))
         assert max(4, (len(base) + 1) // 5) == bound
         with pytest.raises(
-            UniverseStageError, match=rf"{bound + 1} of the {len(base) + 1} nifty50"
-        ):
+            UniverseStageError,
+            match=rf"the nifty50 list changed since {EARLIER.isoformat()}: 5 added \(",
+        ) as refused:
             world.run()
+        assert ") and 6 removed (" in str(refused.value)
+        assert f"against {len(base) + 1} names" in str(refused.value)
         assert world.stored == [] and world.filters.calls == []
         assert world.sectors.writes == 0
+
+    def test_a_refusal_never_counts_more_changes_than_names(self, world: World) -> None:
+        # The bound is on added + removed, where a replacement counts twice:
+        # the Next 50 for the Nifty 50 is 100 changes to a list of 50. The
+        # message names each count, never their sum as "N of the 50" (the
+        # SIT's "219 of the 200 names changed", 16 Dec 2026).
+        base = _oracle("nifty50")
+        next50 = [s for s in _oracle("nifty100") if s not in set(base)]
+        assert len(base) == len(next50) == 50
+        world.earlier_universe("nifty50", next50)
+        with pytest.raises(UniverseStageError) as refused:
+            world.run()
+        detail = str(refused.value)
+        assert ": 50 added (" in detail and ") and 50 removed (" in detail
+        assert "against 50 names" in detail and " of the 50" not in detail
 
     def test_another_index_of_the_same_size_is_refused(self, world: World) -> None:
         # The Nifty Next 50 for the Nifty 50: right shape, right size, every
