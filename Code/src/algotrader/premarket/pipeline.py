@@ -170,6 +170,9 @@ class AlertKind(StrEnum):
     OVERRAN = "OVERRAN"
     SKIPPED = "SKIPPED"  # its deadline had passed before it could start
     DEGRADED = "DEGRADED"  # the day ended without every stage completing
+    #: Sent by a stage that COMPLETED with something the owner must look at
+    #: (the universe's too-few survivors, refused sectors, a carried shift).
+    ATTENTION = "ATTENTION"
 
 
 @dataclass(frozen=True)

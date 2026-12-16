@@ -47,7 +47,7 @@ NOT_BUILT: dict[str, tuple[str, str]] = {
     "algotrader.ingest": ("market-ingest", "E23-S10"),
     "algotrader.signals": ("signal-engine", "E23-S10"),
     "algotrader.macro": ("macro-svc", "E09-S07"),
-    "algotrader.premarket": ("premarket-job", "E11-S03"),
+    "algotrader.premarket": ("premarket-job", "E11-S04"),
     "algotrader.strategy.service": ("strategy-svc", "E12-S05"),
 }
 

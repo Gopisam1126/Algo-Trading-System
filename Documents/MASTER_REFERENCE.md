@@ -153,14 +153,14 @@ refuses every entry at L0-L3 until the approval flow (E16-S03) and the envelope
 | `strategy/` | Components | the DSL, 27 primitives and their evaluators, the tri-state runtime, the approval-gated registry, the lifecycle - only STRATEGY_ENGINE 4's transitions, each gate checked, for every writer (E12-S02); the degradation monitor - each evening a live strategy's closed trades, net R, against its latest validation run: a losing streak, a drawdown beyond the validated one, or Sharpe or win rate below their share of it degrades it to half size, and continued decline after 15 trades retires it; 30 clean trades restore it; a strategy it cannot judge is never left at full size (E12-S10) |
 | `signals/` | Components | the strategy loop and bar source (E13-S01); its LIVE/PAPER routes end at a port |
 | `execution/` | **Composed** - `python -m algotrader.execution` | the 14-check risk engine, sizer, slots, halt latches and loss latch, order gateway and state machine, protective stops, position book, reconciliation, exit timer (time and target exits), autonomy gate, day ledger, end-of-day verdict and statistics, execution service |
-| `premarket/` | Components | the base universe (E07-S01): a Nifty 50/100/200/500 constituent file, the F&O stock universe or a custom list, resolved against the instrument master; the NSE bhavcopy as daily bars, archived and back-filled (E03-S01); the ASM, GSM and T2T flags per trade date from the last surveillance roster NSE wrote before that day (E04-S01, E04-S02); the F&O ban flag per trade date, for every active instrument, from NSE's ban list for that day (E04-S03); the CAS flag per trade date from the closing-auction column of the last security master NSE wrote before that day (E04-S05); the price band per trade date - a band, or NSE's "No Band" - from the last price-band list NSE wrote before that day (E04-S04); the corporate actions and the earnings flag from NSE's daily PR file - each split, bonus, consolidation and dividend written on the eve of its ex-date from the last file NSE wrote before that day, with the adjustment factors recomputed in the same transaction, anything a ratio cannot model (rights, demergers, a bonus of preference shares, a purpose it cannot read) named and never written, and `has_earnings_today` for every active instrument from the results meetings in every file of the 70 days before, closed days included, only from a complete window (E04-S06); each stock's market capitalisation, NSE's own figure in rupees from the same eve file's `mcap` member - one it prices at zero or does not price stays unknown, and a member that is not NSE's whole list refuses the market cap alone (E04-S12); the stored daily bars checked after every sync against the calendar, the archived bhavcopy and NSE's band (E03-S04); each Nifty 500 constituent's sector - NSE's own, one of 22 - written into the instrument master, whose morning sync no longer erases it (E07-S07); NSE's index values per session from its all-indices file, and relative strength - a stock against its sector's NSE index and the sector against the Nifty 50 over 20 sessions, each ranked, scored 0-1, unknown named rather than guessed (E06-S07); the hard filters - the ten `universe.hard_filters` exclusions applied to the base universe for a trade date, every filter a stock fails recorded with its reason (not the first), an unknown fact excluding, the spread pending until the pre-open, each verdict stored in `universe_filter` (E07-S02); the Tradeability Score - six components weighted by `universe.scoring_weights`, 0-100, with a breakdown per component, an input nobody has dropped and renormalised, one a candidate lacks scored 0 and named (E07-S03); the ranked shortlist - survivors by score, ties to fewer missing components then the symbol, the top `size` taken, a survivor with no score or no direction named and not ranked (E07-S04); the score's explanation - each component's points adding up to the score exactly, the stored breakdown read back and refused unless consistent, a score in words, and a day's ranks explained against the day before's (E07-S05); the pipeline's frame - stages with absolute deadlines, each output checkpointed and reused on a restart only while its inputs are unchanged, a required stage that fails stopping the day, one run per day, every unfinished stage named (E11-S01); its first stage, the 05:30 data sync - every source the morning reads, synced in order for the trade date, a source that did not store failing the stage with each one named, so the day stops at its cause (E11-S02) |
+| `premarket/` | Components | the base universe (E07-S01): a Nifty 50/100/200/500 constituent file, the F&O stock universe or a custom list, resolved against the instrument master; the NSE bhavcopy as daily bars, archived and back-filled (E03-S01); the ASM, GSM and T2T flags per trade date from the last surveillance roster NSE wrote before that day (E04-S01, E04-S02); the F&O ban flag per trade date, for every active instrument, from NSE's ban list for that day (E04-S03); the CAS flag per trade date from the closing-auction column of the last security master NSE wrote before that day (E04-S05); the price band per trade date - a band, or NSE's "No Band" - from the last price-band list NSE wrote before that day (E04-S04); the corporate actions and the earnings flag from NSE's daily PR file - each split, bonus, consolidation and dividend written on the eve of its ex-date from the last file NSE wrote before that day, with the adjustment factors recomputed in the same transaction, anything a ratio cannot model (rights, demergers, a bonus of preference shares, a purpose it cannot read) named and never written, and `has_earnings_today` for every active instrument from the results meetings in every file of the 70 days before, closed days included, only from a complete window (E04-S06); each stock's market capitalisation, NSE's own figure in rupees from the same eve file's `mcap` member - one it prices at zero or does not price stays unknown, and a member that is not NSE's whole list refuses the market cap alone (E04-S12); the stored daily bars checked after every sync against the calendar, the archived bhavcopy and NSE's band (E03-S04); each Nifty 500 constituent's sector - NSE's own, one of 22 - written into the instrument master, whose morning sync no longer erases it (E07-S07); NSE's index values per session from its all-indices file, and relative strength - a stock against its sector's NSE index and the sector against the Nifty 50 over 20 sessions, each ranked, scored 0-1, unknown named rather than guessed (E06-S07); the hard filters - the ten `universe.hard_filters` exclusions applied to the base universe for a trade date, every filter a stock fails recorded with its reason (not the first), an unknown fact excluding, the spread pending until the pre-open, each verdict stored in `universe_filter` (E07-S02); the Tradeability Score - six components weighted by `universe.scoring_weights`, 0-100, with a breakdown per component, an input nobody has dropped and renormalised, one a candidate lacks scored 0 and named (E07-S03); the ranked shortlist - survivors by score, ties to fewer missing components then the symbol, the top `size` taken, a survivor with no score or no direction named and not ranked (E07-S04); the score's explanation - each component's points adding up to the score exactly, the stored breakdown read back and refused unless consistent, a score in words, and a day's ranks explained against the day before's (E07-S05); the pipeline's frame - stages with absolute deadlines, each output checkpointed and reused on a restart only while its inputs are unchanged, a required stage that fails stopping the day, one run per day, every unfinished stage named (E11-S01); its first stage, the 05:30 data sync - every source the morning reads, synced in order for the trade date, a source that did not store failing the stage with each one named, so the day stops at its cause (E11-S02); its second, the 06:30 universe - the base list resolved and compared with the last one built, the sectors synced, every hard filter applied and each verdict stored, a list no reconstitution makes stopping the day, and too few survivors, refused sectors or a stock whose history shifted alerted (E11-S03) |
 | `ai/` | **Empty** | `__init__.py` only |
 | `macro/` `orchestrator/` `api/` `notifier/` | **Entrypoint only** | a `__main__` that exits 69 naming the story that builds it (E09-S07, E23-S09, E17-S01, E19-S01) |
 
 "Components" means built and tested on their own and against each other in
 integration tests. "Composed" means a process builds it from configuration and
 runs it. Only `execution/` is composed. `ingest/`, `signals/`, `premarket/` and
-`strategy/` have entrypoints that refuse the same way (E23-S10, E11-S03, E12-S05).
+`strategy/` have entrypoints that refuse the same way (E23-S10, E11-S04, E12-S05).
 
 ### 2.3 What stands between this and a paper session
 
@@ -487,7 +487,9 @@ responses — still cannot place an order.
       │                    ASM/GSM, T2T, F&O ban, circuit bands
       │                    the stored daily bars checked (E03-S04)
       │                    NSE's index values, India VIX among them (E06-S07)
-06:30 ┤ UNIVERSE BUILD     sectors from the Nifty 500 file (E07-S07)
+06:30 ┤ UNIVERSE BUILD     one stage (E11-S03): the base list, compared with
+      │                    the last one built; a churn no index makes stops it
+      │                    sectors from the Nifty 500 file (E07-S07)
       │                    hard filters → eligible set (~200 → ~150)
 07:00 ┤ BROKER RE-AUTH     SEBI-mandated; Zerodha needs MANUAL login
 07:30 ┤ MULTI-TIMEFRAME    W/D/H indicators across the eligible universe
@@ -1642,9 +1644,9 @@ abandoned, and nothing it returns is used); a required stage that does not
 complete stops the day, an optional one is passed over; the day ends COMPLETE
 or DEGRADED with each unfinished stage named, and alerts go through a sink the
 notifier (E19) will fill. One run holds a day at a time (a Postgres session
-advisory lock that dies with its process). Its first stage is the data sync
-(E11-S02, below); the universe, analysis, scoring, news, AI, gap and publish
-stages are E11-S03..S09.
+advisory lock that dies with its process). Its first two stages are the data
+sync (E11-S02) and the universe (E11-S03), below; the analysis, scoring, news,
+AI, gap and publish stages are E11-S04..S09.
 
 E07-S02 (14 Dec 2026) removes what cannot be traded before anything is
 scored: `premarket/hard_filters.py`, run by `scripts/filter_universe.py
@@ -1664,7 +1666,7 @@ test holds the two to the same 81 answers. The spread is the pre-open's
 survivor is not yet eligible. A session of the window the store lacks refuses
 the day; fewer survivors than a quarter of the base is an ALERT, the verdicts
 still stored. Each verdict is a `universe_filter` row, so "why was X excluded
-on D" is one query. The 06:30 stage that runs it is E11-S03.
+on D" is one query. The 06:30 stage runs it (E11-S03, below).
 
 E11-S02 (15 Dec 2026) is the morning's first stage: `premarket/data_sync.py`'s
 `DataSyncStage`, built over the real syncs by `build_data_sync` and run by the
@@ -1684,6 +1686,26 @@ Its output records each source's outcome and counts, and names the stocks
 whose adjusted series shifted with no recorded action (for the universe stage)
 and any held position the roster puts under surveillance. Nothing starts the
 pipeline each morning yet (E23-S09).
+
+E11-S03 (16 Dec 2026) is the second: `premarket/universe_stage.py`'s
+`UniverseStage`, built by `build_universe_stage` and run as the required stage
+`universe` (finished by 07:30). It starts only after the data sync completed
+for T, then loads the configured base universe (E07-S01) against the master
+the database holds - base `fno` needs the broker's NFO list, so with no
+broker session the day stops - and compares it with the last universe the
+stage completed for the same base, whatever its date: more than `max(4, 20%)`
+of the names changed in one step is another index's file, not a
+reconstitution, and stops the day before anything is written. It then syncs
+the sectors from the Nifty 500 file (E07-S07; one download when that is the
+base), applies every hard filter (E07-S02) and stores each verdict, replacing
+T's. A wrong list, a store gap or a day the filters cannot judge fails it;
+fewer survivors than the floor, a refused sector file (the stored sectors
+stand) and a surviving stock whose history moved beyond its band with no
+recorded action each send one ATTENTION alert, and the day goes on. That stock
+is carried, not excluded: the verdict table holds only the ten filters' names,
+and the check judges one session a morning, so a one-day exclusion would leave
+the move in every window the score reads. E07-S08 is that filter, and the
+scoring stage (E11-S09) waits for it.
 
 ### 21.3 Build sequence
 

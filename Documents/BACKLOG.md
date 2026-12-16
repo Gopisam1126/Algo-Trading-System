@@ -1055,6 +1055,39 @@ by a filter or named as not one. E04-S07, S09, S11 and S13 are not inputs.
 - [ ] Report over rolling 20 sessions
 
 ---
+
+### E07-S08 · Level-shift exclusion filter
+`P0` `Phase 3` `🟠` `FEAT` · **1 day** · deps: E03-S04, E07-S02, E11-S03
+
+> As a trader, I want a stock whose adjusted history moved beyond its band with
+> no recorded corporate action kept out of the universe until the move is
+> explained or accepted, so that no score is built on a series that may be
+> wrong.
+
+*Raised 16 Dec 2026 from E11-S03. The data sync names a level shift (E03-S04's
+check) the morning after the session it happened in, and never again; the move
+then sits in every 20- and 50-session window the score reads. 91 in 2026's
+history: real moves beyond the 25% bound (POLICYBZR's 36% fall) and actions the
+PR file cannot model (demergers, rights issues). E11-S03 carries such a stock,
+named and alerted; nothing trades from the universe before the scoring stage
+(E11-S09), which depends on this.*
+
+**Tasks**
+- [ ] An eleventh hard filter, `exclude_level_shift` (`universe.hard_filters`,
+  on by default), with its migration (`universe_filter`'s CHECKs list the
+  filter names)
+- [ ] Excluded while an unexplained shift sits in the longest window the score
+  reads, not only on the morning after it
+- [ ] Resolved by recording the action (the factors then explain it) or by an
+  operator accepting the move, recorded with who and why
+- [ ] `scripts/filter_universe.py` and the 06:30 stage read the same fact
+
+**Acceptance**
+- A stock with an unexplained shift in the window is excluded, the shift's
+  session in its reason, on every day the window holds it - and readmitted the
+  day an action explains it or an operator accepts it
+
+---
 ---
 
 # EPIC 08 — NEWS INTELLIGENCE
@@ -1451,7 +1484,53 @@ broker session (B5, E02-S01): the stage runs it when it is given one.*
 ---
 
 ### E11-S03 · Universe construction stage (06:30)
-`P0` `Phase 3` `🟠` `FEAT` · **0.5 day** · deps: E07-S02
+`P0` `Phase 3` `🟠` `FEAT` · **0.5 day** · deps: E07-S01, E07-S02, E07-S07, E11-S01, E11-S02
+
+> As the operator, I want the day's universe built at 06:30 from the morning's
+> data - the base list resolved, its sectors current, every hard filter applied
+> and every verdict stored - so that scoring starts from stocks the system can
+> trade, and a wrong list stops the day instead of quietly shrinking it.
+
+*Dependencies corrected 16 Dec 2026 (R2) from "E07-S02": the stage composes the
+base universe (E07-S01), the sector sync (E07-S07) and the hard filters
+(E07-S02) as a pipeline stage (E11-S01) after the data sync, whose output it
+reads (E11-S02) - all QA-Success. A base of `fno` needs the broker's NFO list,
+which needs a broker session (B5, E02-S01): without one the stage refuses.*
+
+*Split 16 Dec 2026: excluding a stock whose adjusted history moved beyond its
+band with no recorded action is its own story, E07-S08 (an eleventh filter,
+a migration, and an exclusion that lasts while the move sits in the windows the
+score reads). This stage names each such stock in the base and alerts; nothing
+trades from the universe before the scoring stage (E11-S09), which now depends
+on E07-S08.*
+
+**Tasks**
+- [x] `premarket/universe_stage.py` `UniverseStage` for trade date T: the
+  configured base universe resolved against the instrument master, compared
+  with the last universe the stage built (same base), the sectors synced from
+  the Nifty 500 file (one download when the base is the Nifty 500), every hard
+  filter applied and each verdict stored, replacing T's
+- [x] A base that does not load, a reconstitution no index makes, a store gap or
+  a day the filters cannot judge fails the stage before it writes the verdicts:
+  the day stops
+- [x] Fewer survivors than the floor, a sector file refused (the stored sectors
+  stand) and a base stock whose history shifted are alerted, and the stage
+  completes
+- [x] `PremarketRunRepository.latest_output(stage, before=T)`: the last
+  completed output of a stage before T
+- [x] `build_universe_stage` composes the real readers over one session factory;
+  `universe_spec` is the required `StageSpec` (finished by 07:30)
+
+**Acceptance**
+- 🟠 Run through the pipeline after the data sync for T, the stage stores a
+  verdict for every base stock the master holds and outputs the survivors, the
+  funnel, the base list and the reconstitution against the last universe; a
+  base the source cannot serve, a churn over `max(4, 20%)` against yesterday's
+  list for the same base, a store gap, or base `fno` with no broker session
+  fails it, and no verdict for T is written
+- Implausibly few survivors, a refused sector file and a level-shifted base
+  stock each send one ATTENTION alert and the stage completes; a re-run gives
+  the same verdicts and output
 
 ---
 
