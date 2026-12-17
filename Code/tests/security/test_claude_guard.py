@@ -559,3 +559,161 @@ def test_a_push_hidden_in_a_git_alias_is_refused(command: str, reason: str) -> N
 )
 def test_the_control_an_alias_that_does_not_push_runs(command: str) -> None:
     assert refusal(command) is None
+
+
+# ------------------------------------- routes around a named branch (QA-SEC-73)
+
+
+@pytest.mark.parametrize(
+    ("command", "reason"),
+    [
+        # An alias from the environment: git reads it before it runs anything.
+        (
+            "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p "
+            'GIT_CONFIG_VALUE_0="push origin PROD" git p',
+            "set through the environment",
+        ),
+        (
+            'env GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0="push origin PROD" '
+            "git p",
+            "set through the environment",
+        ),
+        (
+            "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p "
+            'GIT_CONFIG_VALUE_0="push origin PROD"; git p',
+            "set through the environment",
+        ),
+        (
+            "GIT_CONFIG_PARAMETERS=\"'alias.p=push origin PROD'\" git p",
+            "set through the environment",
+        ),
+        ("GIT_CONFIG_GLOBAL=/tmp/elsewhere git push origin DEV", "set through the environment"),
+        ("GIT_CONFIG_COUNT=1 git p 'unbalanced", "sets git configuration in the environment"),
+        # A name git does not ship can only be an alias or an external program.
+        ("git p origin DEV", "'p' is not one of git's own commands"),
+        ("git PUSH origin PROD", "'PUSH' is not one of git's own commands"),
+        # A refspec that matches branches instead of naming one.
+        ("git push origin 'refs/heads/*:refs/heads/*'", "matches branches by pattern"),
+        ("git push origin 'refs/heads/D*'", "matches branches by pattern"),
+        ("git push origin :", "matches branches by pattern"),
+        ("git push origin +:", "matches branches by pattern"),
+        # A refspec built when the command runs.
+        ('git push origin "DEV:$B"', "built at run time"),
+        ("git push origin DEV:${TARGET}", "built at run time"),
+        # Settings that change what a push sends while its words name DEV.
+        (
+            "git -c remote.origin.push=refs/heads/DEV:refs/heads/PROD push origin DEV",
+            "configuration override (remote.origin.push=refs/heads/DEV:refs/heads/PROD)",
+        ),
+        ("git -c push.default=matching push origin", "configuration override (push.default"),
+        (
+            "git --config-env=push.default=PD push origin DEV",
+            "configuration override (push.default",
+        ),
+        (
+            "git config remote.origin.push refs/heads/DEV:refs/heads/PROD",
+            "sets remote.origin.push",
+        ),
+        ("git config --global push.default matching", "sets push.default"),
+        ("git config set remote.origin.mirror true", "sets remote.origin.mirror"),
+        ("git config include.path ../elsewhere.cfg", "sets include.path"),
+        (
+            "git config includeIf.gitdir:~/x/.path ../elsewhere.cfg",
+            "sets includeIf.gitdir:~/x/.path",
+        ),
+        ("git config remote.origin.push=DEV:PROD", "sets remote.origin.push=DEV:PROD"),
+        ("git remote add --mirror=push m https://example.invalid/r.git", "every later push"),
+    ],
+)
+def test_a_push_the_guard_cannot_read_by_name_is_refused(command: str, reason: str) -> None:
+    """Each command pushes PROD, or every branch, while the words the guard reads
+    name no protected branch: the target comes from git's configuration, a
+    pattern, or text the shell builds at run time."""
+    refused = refusal(command)
+    assert refused is not None and reason in refused, refused
+
+
+@pytest.mark.parametrize(
+    ("command", "reason"),
+    [
+        (
+            '$env:GIT_CONFIG_COUNT=1; $env:GIT_CONFIG_KEY_0="alias.p"; '
+            '$env:GIT_CONFIG_VALUE_0="push origin PROD"; git p',
+            "set through the environment",
+        ),
+        ("Set-Item env:GIT_CONFIG_PARAMETERS x; git p", "set through the environment"),
+        ("git push origin DEV:PR`OD", "built at run time"),
+        ('git push origin ("PROD")', "protected branch ('(PROD'"),
+    ],
+)
+def test_the_same_routes_are_refused_in_powershell(command: str, reason: str) -> None:
+    """PowerShell sets the environment with ``$env:``, escapes with a backtick, and
+    groups with parentheses: ``PR`OD`` is ``PROD`` and ``("PROD")`` names it."""
+    refused = refusal(command, powershell=True)
+    assert refused is not None and reason in refused, refused
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git push origin DEV",
+        "git push -u origin DEV:DEV",
+        "git config --get push.default",
+        "git config --get-regexp '^remote\\.'",
+        "git config --unset remote.origin.push",
+        "git config --list",
+        "git -c core.quotepath=off status --short",
+        "git -c user.name=t -c user.email=t@example.invalid commit -m 'tidy'",
+        "git remote -v",
+        "git remote add upstream https://example.invalid/r.git",
+        "git worktree add --detach ../qa origin/QA",
+        "git rev-parse origin/DEV origin/QA HEAD",
+        "git log --no-merges --oneline origin/QA..origin/DEV",
+        "git commit-tree -p HEAD -m promote 4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "git commit -F - <<'EOF'\nGIT_CONFIG_COUNT=1 git p would push PROD\nEOF",
+        "git --version",
+        "git -c alias.st=status st",
+    ],
+)
+def test_the_control_the_commands_this_lifecycle_runs_still_run(command: str) -> None:
+    """The /sdlc and promote.py commands, reads of the settings the guard refuses
+    to write, and a commit message that only mentions a refused command."""
+    assert refusal(command) is None
+
+
+def test_git_commands_holds_git_s_own_commands_and_no_alias_name() -> None:
+    """The list the unknown-subcommand rule reads: every command this repository
+    runs is on it, and a typical alias name is not."""
+    used = {
+        "add",
+        "stage",
+        "commit",
+        "commit-tree",
+        "config",
+        "push",
+        "fetch",
+        "remote",
+        "worktree",
+        "rev-parse",
+        "log",
+        "status",
+        "diff",
+        "show",
+        "update-ref",
+        "ls-tree",
+        "merge-base",
+        "cat-file",
+        "for-each-ref",
+        "branch",
+        "stash",
+    }
+    assert used <= guard.GIT_COMMANDS
+    assert not {"p", "st", "co", "PUSH", "Push"} & guard.GIT_COMMANDS
+
+
+def test_main_refuses_an_alias_from_the_environment_with_exit_2(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    command = "GIT_CONFIG_PARAMETERS=\"'alias.p=push origin PROD'\" git p"
+    assert guard.main(_payload(command)) == 2
+    assert "set through the environment" in capsys.readouterr().err

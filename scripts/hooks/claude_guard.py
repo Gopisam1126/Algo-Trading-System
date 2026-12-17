@@ -23,6 +23,18 @@ What it refuses:
   ``+`` refspec): history on a shared branch is never rewritten;
 * a ``git push`` with no refspec, or one naming ``HEAD``, while the checked-out
   branch is PROD or QA, or when the branch cannot be read (fail closed);
+* a refspec that matches branches by pattern (``refs/heads/*:refs/heads/*``,
+  the bare ``:``) or is built at run time (``$B``, a backtick escape);
+* a ``git push`` under a configuration override (``-c remote.origin.push=...``,
+  ``-c push.default=matching``), and ``git config`` or ``git remote`` writing
+  a setting that changes what a later push sends (``remote.*.push``,
+  ``remote.*.mirror``, ``push.default``, ``include.path``, ``--mirror``);
+* a subcommand that is not one of git's own (``git p``, ``git PUSH``): git
+  looks for an alias only then, and an alias from any source - a config file,
+  ``include.path``, ``HOME`` - hides what it runs. An inline ``-c alias.x=...``
+  is the exception: the guard reads it as what it runs;
+* git configuration set through the environment (``GIT_CONFIG_COUNT``,
+  ``GIT_CONFIG_KEY_<n>``, ``GIT_CONFIG_PARAMETERS``, ``$env:GIT_CONFIG_*``);
 * ``gh api`` calls that write to the PROD or QA ref;
 * ``git add`` of a ``.env`` file at any depth (``.env.example`` is allowed: it
   is tracked and holds no secret) or of anything under a ``data/`` folder
@@ -34,9 +46,11 @@ PROD`` is not a push. ``bash -c "..."`` and ``sh -c`` strings are read again as
 commands. When the command cannot be tokenised (unbalanced quotes), a crude scan
 of the text decides, and it errs towards refusing.
 
-Limits, stated so nobody relies on more: a git alias, a script file that pushes,
-or a push from a program other than git is not seen. It is one layer; branch
-protection on PROD is the layer that holds against every route.
+Limits, stated so nobody relies on more: a script file that pushes, a push
+from a program other than git, and a git config file written by other means
+(``remote.origin.push`` typed into ``.git/config`` with an editor) are not seen.
+It is one layer; branch protection on PROD is the layer that holds against
+every route (QA-SEC-71).
 """
 
 from __future__ import annotations
@@ -54,6 +68,63 @@ PROTECTED = frozenset({"PROD", "QA"})
 #: git's global options that take a separate value (``git -C dir push``).
 _GIT_VALUE_OPTIONS = frozenset(
     {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
+)
+
+#: git's own commands (``git --list-cmds=main``, Git 2.49). git looks for an
+#: alias only when the subcommand is none of these, so any other name runs an
+#: alias or an external program that this guard cannot read. A command a later
+#: git adds is refused until it is listed here, and the refusal names it.
+GIT_COMMANDS = frozenset(
+    """
+    add am annotate apply archive backfill bisect blame branch bugreport bundle cat-file
+    check-attr check-ignore check-mailmap check-ref-format checkout checkout--worker
+    checkout-index cherry cherry-pick citool clean clone column commit commit-graph
+    commit-tree config count-objects credential credential-cache credential-cache--daemon
+    credential-store credential-wincred daemon describe diagnose diff diff-files diff-index
+    diff-tree difftool difftool--helper fast-export fast-import fetch fetch-pack
+    filter-branch fmt-merge-msg for-each-ref for-each-repo format-patch fsck fsck-objects
+    fsmonitor--daemon gc get-tar-commit-id grep gui gui--askpass gui--askyesno gui.tcl
+    hash-object help hook http-backend http-fetch http-push imap-send index-pack init
+    init-db instaweb interpret-trailers log ls-files ls-remote ls-tree mailinfo mailsplit
+    maintenance merge merge-base merge-file merge-index merge-octopus merge-one-file
+    merge-ours merge-recursive merge-recursive-ours merge-recursive-theirs merge-resolve
+    merge-subtree merge-tree mergetool mktag mktree multi-pack-index mv name-rev notes p4
+    pack-objects pack-redundant pack-refs patch-id pickaxe prune prune-packed pull push
+    quiltimport range-diff read-tree rebase receive-pack reflog refs remote remote-ext
+    remote-fd remote-ftp remote-ftps remote-http remote-https repack replace replay
+    request-pull rerere reset restore rev-list rev-parse revert rm send-email send-pack
+    sh-i18n--envsubst shortlog show show-branch show-index show-ref sparse-checkout stage
+    stash status stripspace submodule submodule--helper subtree survey svn switch
+    symbolic-ref tag unpack-file unpack-objects update update-index update-ref
+    update-server-info upload-archive upload-archive--writer upload-pack var verify-commit
+    verify-pack verify-tag version web--browse whatchanged worktree write-tree
+""".split()
+)
+
+#: git configuration set through the environment: ``GIT_CONFIG_COUNT`` with
+#: ``GIT_CONFIG_KEY_<n>``/``GIT_CONFIG_VALUE_<n>``, ``GIT_CONFIG_PARAMETERS``,
+#: ``GIT_CONFIG_GLOBAL``. Any of them can define an alias or a push mapping.
+_ENV_CONFIG = re.compile(r"(?<![A-Za-z0-9_])GIT_CONFIG(?:_[A-Za-z0-9_]+)?(?![A-Za-z0-9_])", re.I)
+
+#: Settings that change what ``git push`` sends without its words saying so.
+_PUSH_SHAPING = re.compile(
+    r"remote\..+\.(?:push|mirror)|push\.default|include\.path|includeif\..+\.path", re.I
+)
+#: ``git config`` forms that read or remove a setting rather than write one.
+_CONFIG_READS = frozenset(
+    {
+        "--get",
+        "--get-all",
+        "--get-regexp",
+        "--get-urlmatch",
+        "--list",
+        "-l",
+        "--unset",
+        "--unset-all",
+        "get",
+        "list",
+        "unset",
+    }
 )
 
 #: Words that run the rest of the line as a command (``env X=1 git push``).
@@ -204,18 +275,36 @@ def _inline_alias(git_globals: list[str], name: str) -> str | None:
 
 
 def check_config(args: list[str]) -> None:
-    """A stored alias that pushes would hide the push from every later check."""
+    """A stored alias that pushes, or a stored push mapping, would hide the push
+    from every later check."""
     for i, word in enumerate(args):
         if word.lower().startswith("alias.") and re.search(r"\bpush\b", " ".join(args[i:]), re.I):
             raise RefusalError(
                 f"git config defines an alias that pushes ({word}): the push would run "
                 "under a name this guard does not read"
             )
+    if _CONFIG_READS.isdisjoint(args):
+        for word in args:
+            if _PUSH_SHAPING.fullmatch(word.split("=", 1)[0]):
+                raise RefusalError(
+                    f"git config sets {word}, which changes what a later git push sends "
+                    "while its words name something else"
+                )
+
+
+def check_remote(args: list[str]) -> None:
+    """``git remote add --mirror`` makes a plain push to that remote a mirror push."""
+    for word in args:
+        if word.startswith("--mirror"):
+            raise RefusalError(
+                f"git remote {word} makes every later push to that remote push every "
+                "branch, PROD and QA included"
+            )
 
 
 def _names_protected(ref: str) -> bool:
     """Does one side of a refspec name PROD or QA?"""
-    ref = ref.lstrip("+").strip()
+    ref = ref.lstrip("+").strip().strip("()[]{}")
     for prefix in ("refs/heads/", "refs/remotes/origin/", "origin/", "heads/"):
         if ref.lower().startswith(prefix):
             ref = ref[len(prefix) :]
@@ -237,6 +326,19 @@ def _current_branch(cwd: str | None, git_globals: list[str]) -> str | None:
     return result.stdout.strip() if result.returncode == 0 else None
 
 
+def _config_overrides(git_globals: list[str]) -> list[str]:
+    """git's ``-c`` and ``--config-env`` settings, inline alias definitions
+    excepted (the guard has already read those as what they run)."""
+    found = []
+    for i, word in enumerate(git_globals):
+        value = git_globals[i + 1] if i + 1 < len(git_globals) else ""
+        if word == "-c" and not value.lower().startswith("alias."):
+            found.append(value)
+        elif word.startswith("--config-env"):
+            found.append(word.partition("=")[2] or value)
+    return found
+
+
 def check_push(args: list[str], git_globals: list[str], cwd: str | None) -> None:
     flags = [a for a in args if a.startswith("-")]
     for flag in flags:
@@ -247,12 +349,29 @@ def check_push(args: list[str], git_globals: list[str], cwd: str | None) -> None
             )
     positional = [a for a in args if not a.startswith("-")]
     for word in positional:
+        if "$" in word or "`" in word:
+            raise RefusalError(
+                f"git push {word!r} is built at run time, so what it names cannot be "
+                "read. Name the branch: git push origin DEV"
+            )
+        if "*" in word or word.lstrip("+") == ":":
+            raise RefusalError(
+                f"git push {word!r} matches branches by pattern, PROD and QA included. "
+                "Push DEV by name: git push origin DEV"
+            )
         if any(_names_protected(side) for side in word.split(":")):
             raise RefusalError(
                 f"git push names a protected branch ({word!r}). PROD moves only with the "
                 "owner's explicit permission; QA moves only through "
                 "`python scripts/promote.py --from DEV --to QA`"
             )
+    overrides = _config_overrides(git_globals)
+    if overrides:
+        raise RefusalError(
+            f"git push under a configuration override ({overrides[0]}): a setting such "
+            "as remote.origin.push or push.default changes what it sends. Push DEV by "
+            "name, with no -c: git push origin DEV"
+        )
     forced = [
         a
         for a in flags
@@ -324,6 +443,13 @@ def check_gh(argv: list[str]) -> None:
 
 
 def check_argv(argv: list[str], cwd: str | None, depth: int = 0) -> None:
+    for word in argv:
+        if _ENV_CONFIG.search(word):
+            raise RefusalError(
+                f"{word!r}: git configuration set through the environment can define an "
+                "alias or a push mapping that no command shows. If this is only text, "
+                "put it in a file or a heredoc"
+            )
     words = _command_words(argv)
     if not words:
         return
@@ -355,8 +481,17 @@ def check_argv(argv: list[str], cwd: str | None, depth: int = 0) -> None:
             raise RefusalError("a git alias this guard cannot read") from None
         check_argv([words[0], *git_globals, *expanded, *args], cwd, depth + 1)
         return
+    if name not in GIT_COMMANDS:
+        raise RefusalError(
+            f"git {name!r} is not one of git's own commands, so git would run an alias "
+            "or an external program by that name, and neither shows what it runs. Use "
+            "the git command it stands for (a command a newer git added goes in "
+            "GIT_COMMANDS)"
+        )
     if name == "config":
         check_config(args)
+    elif name == "remote":
+        check_remote(args)
     elif name == "push":
         check_push(args, git_globals, cwd)
     elif name in ("add", "stage"):
@@ -365,6 +500,8 @@ def check_argv(argv: list[str], cwd: str | None, depth: int = 0) -> None:
 
 def _crude(simple: str) -> None:
     """For text shlex cannot read: refuse anything that looks like the danger."""
+    if _ENV_CONFIG.search(simple):
+        raise RefusalError("an unparseable command that sets git configuration in the environment")
     if re.search(r"\bgit\b.*\bpush\b.*(\b(PROD|QA)\b|--all\b|--mirror\b)", simple, re.I):
         raise RefusalError("an unparseable command that looks like a push to PROD or QA")
     if re.search(
