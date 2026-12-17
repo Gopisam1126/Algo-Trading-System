@@ -43,6 +43,17 @@ GitHub branch protection is **not** enabled on PROD (`protected: false`,
 checked 28 Oct 2026). Turning it on is the owner's action and is recommended:
 it is the only gate that also covers a hand-typed `git push`.
 
+Since 17 Dec 2026 a third layer stands in front of every shell command
+Claude Code runs: `scripts/hooks/claude_guard.py`, wired in
+`.claude/settings.json` beside deny rules (E23-S13). It refuses a push naming
+PROD or QA in any form, a force, `--all` or `--mirror` push, a push whose
+target hides in an alias, a pattern, a run-time value or a git setting, and
+staging a `.env` file or anything under `data/`. **A refusal
+from it is a stop sign, not an obstacle** - never route around it with a
+script, an alias, another tool or an agent. It reads command text, so a push
+inside a script is beyond it: branch protection is still the gate on every
+route.
+
 When SIT is clean, report that PROD is *ready* and **stop**.
 
 ### 2. Do not get stuck.
@@ -65,7 +76,16 @@ git rev-parse origin/DEV origin/QA HEAD | cut -c1-7   # NOT --short: it takes on
 git status --short
 git log --no-merges --oneline origin/QA..origin/DEV     # commits QA has not seen
 python scripts/promote.py --from DEV --to QA --dry-run  # is anything DEPLOYABLE unpromoted?
+python scripts/tracker/next_story.py --milestone M1    # which story next
 ```
+
+`next_story.py` checks the backlog's dependency graph and ranks the READY
+stories (every dependency `QA-Success` or `Closed`) by the longest chain of
+open work each one starts - critical path first. It exits 1 on a dependency
+loop, a dependency on a story that does not exist, or a milestone that needs a
+story outside itself: fix the graph before picking. Take its top story unless
+the owner named one; drop `--milestone` once M1 (the first full paper-trading
+day) is done.
 
 The `git log` line lists every DEV commit QA has not absorbed — including
 commits that only touch stripped paths (the tracker update after SIT), which
@@ -403,6 +423,10 @@ docker info --format '{{.ServerVersion}}'   # Docker MUST be up - see "0 skipped
 # The environment CI builds - not whatever the venv drifted to. On 27 Oct 2026
 # the local venv differed from constraints.txt on 17 packages, so local audits
 # checked versions nothing ships. (= `make install`, which now does the same.)
+# Reinstall when constraints.txt or pyproject.toml's dependencies changed since
+# the last install: every swap under OneDrive risks a file held mid-swap
+# (29 Oct, 3 Nov 2026). Otherwise VERIFY instead - `pip check`, one dist-info
+# per package matching its pin (below), `python -c "import kiteconnect"`.
 python -m pip install --upgrade pip setuptools wheel
 pip install -c constraints.txt -e ".[dev]" && pip install --no-deps --upgrade "autobahn==26.10.2"
 # CI's exact commands. `src/ tests/ scripts/` skipped migrations/, and a new
@@ -628,9 +652,19 @@ cd "$SP/qa/Code"
 PY="<repo>/Code/.venv/Scripts/python.exe"         # the constrained venv
 PYTHONPATH="$PWD/src" "$PY" -c "import algotrader; print(algotrader.__file__)"   # must print the worktree
 PYTHONPATH="$PWD/src" "$PY" -m pytest tests/sit -q -p no:cacheprovider
-# a broad change (several components) -> run tests/ instead of tests/sit
 cd - && git worktree remove --force "$SP/qa" && git worktree prune
 ```
+
+**Do not re-run the whole suite on the QA tree locally.** QA CI runs every
+test - SIT included, Docker required, 0 skipped - on the promoted QA commit,
+and a green QA CI *is* that run (approved 17 Dec 2026: the local repeat ran
+the same tests on the same commit, for about an hour a story). Locally, run what
+CI cannot: the story's scenarios against real sources, a real session shape
+and degraded dependencies. Commit each scenario under `Code/tests/sit/` so it
+runs again on every push - not in the scratchpad, where eight stories' SIT
+scripts lived until E22-S10 (copies in `_audit/sit_scripts_2026-12/`). A
+scenario that needs the network carries the `live_data` marker once E22-S10
+adds it.
 
 If the removal fails with "Permission denied" on `.git/worktrees/qa`: the
 repository — and so its `.git` — sits under OneDrive, which marks the
@@ -685,6 +719,10 @@ recorded, set the story to `QA-Success` — and record the QA commit, the DEV
 commit it came from and the SIT counts on the row.
 
 ### 2. The tracker artifact
+
+**Deferred by the owner (29 Oct 2026): do not republish until asked.** The
+workbook is the system of record; say in the Phase 12 report that the live
+view is stale. When the owner asks, this is the procedure.
 
 Regenerate and republish so the live view matches the workbook:
 

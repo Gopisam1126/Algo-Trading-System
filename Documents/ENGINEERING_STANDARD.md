@@ -263,6 +263,9 @@ guesses.
   raises block; an assert inside `except`; a mock "assertion" such as
   `called_once_with`. Ruff (PT011, PT012, PT015-PT017, PLR0124) and
   `tests/security/test_test_hygiene.py` refuse them on every run.
+  A `match=` names the application's or the server's words, never the OS's
+  or a client library's: one taken from a Windows log ("connection timeout
+  expired") failed CI on Linux, which refuses the same closed port at once.
 
 ---
 
@@ -396,10 +399,12 @@ the stripped paths.
 A hand-typed `git push` reaches neither gate. Since 17 Dec 2026 Claude Code
 runs `scripts/hooks/claude_guard.py` before every shell command (wired in
 `.claude/settings.json`, beside deny rules): a push naming PROD or QA in any
-form, a force push, a push hidden in a git alias, and staging a `.env` file or
-`data/` are refused before they run. It reads command text, so a push inside
-a script is beyond it - GitHub branch protection on PROD (the owner's action)
-is the gate that covers every route.
+form, a force push, a push whose target hides where the command's words do
+not show it (a git alias from any source, a wildcard refspec, a value built at
+run time, a `-c` override or a stored `remote.*.push`), and staging a `.env`
+file or `data/` are refused before they run. It reads command text, so a push
+inside a script is beyond it - GitHub branch protection on PROD (the owner's
+action) is the gate that covers every route.
 
 ---
 
