@@ -3068,16 +3068,30 @@ checks.
 > As the owner, I want every test checked for the patterns that let a test pass without proving
 > anything, so that a green suite means what it says.
 
-- [ ] A static audit of `Code/tests`: shadowed tests, tests with no assertion, comparisons without
+- [x] A static audit of `Code/tests`: shadowed tests, tests with no assertion, comparisons without
       `assert`, mock calls that look like assertions, assertions only inside loops, swallowed
       failures, tests pytest never collects, `pytest.raises` with no reason checked
-- [ ] Every finding read: fixed, or recorded with why it is sound
-- [ ] The mechanical rules enforced on every run, so they cannot return
-- [ ] The full run's warnings explained or removed
+- [x] Every finding read: fixed, or recorded with why it is sound
+- [x] The mechanical rules enforced on every run, so they cannot return
+- [x] The full run's warnings explained or removed
 
 **Acceptance** - no unresolved finding, and the enforcement fails on a planted example of each
 pattern (CONTROL: passes on the tree); every warning removed or explained; the test count changes
 only by tests deliberately added, merged or corrected, each named.
+
+### E22-S12 · Parametrized refusal tests name each case's own reason
+`P2` `Phase 7` `🟢` `TEST` · **0.5 day** · deps: E22-S11 · raised 17 Dec 2026 by E22-S11
+
+> As the owner, I want each case of a parametrized refusal test to name its own reason, so that a
+> case cannot pass on another case's refusal.
+
+- [ ] The 12 parametrized `pytest.raises` sites that share one alternation (QA-E22-09): a reason
+      column per case, matched alone
+- [ ] The same for any parametrized raises site added since
+
+**Acceptance** - each case's match is its own reason only: swapping two cases' reasons fails both
+(CONTROL: the tree passes); no parametrized `pytest.raises` matches an alternation of the cases'
+reasons.
 
 ---
 ---
