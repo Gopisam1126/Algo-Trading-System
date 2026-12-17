@@ -128,7 +128,9 @@ class TestEveryAppServiceCanReachItsDatastores:
     def test_services_connect_as_the_app_login_not_the_owner(self) -> None:
         """SEC-002: the owner can rewrite the audit trail; the app login cannot."""
         services = _services()
-        for name in _app_services(services):
+        names = _app_services(services)
+        assert names, "no service builds the app image - nothing was checked"
+        for name in names:
             url = _env(services[name])["DATABASE_URL"]
             assert "ALGOTRADER_APP_DB_USER" in url and "ALGOTRADER_APP_DB_PASSWORD" in url, name
             assert "POSTGRES_PASSWORD" not in url and "POSTGRES_USER" not in url, name
@@ -140,7 +142,9 @@ class TestTheApplicationCannotRewriteItsOwnCode:
 
     def test_every_app_service_runs_read_only_with_a_scratch_tmp(self) -> None:
         services = _services()
-        for name in _app_services(services):
+        names = _app_services(services)
+        assert names, "no service builds the app image - nothing was checked"
+        for name in names:
             assert services[name].get("read_only") is True, name
             assert "/tmp" in (services[name].get("tmpfs") or []), name
 
@@ -221,9 +225,9 @@ class TestWhatComposeActuallyRenders:
 
     def test_every_app_service_renders_both_datastore_urls(self, tmp_path: Path) -> None:
         rendered = self._rendered(tmp_path)
-        for name, svc in rendered.items():
-            if "build" not in svc:
-                continue
+        built = {name: svc for name, svc in rendered.items() if "build" in svc}
+        assert built, "the rendered file has no app service - nothing was checked"
+        for name, svc in built.items():
             env = svc.get("environment") or {}
             assert self.DUMMY["ALGOTRADER_APP_DB_PASSWORD"] in str(env.get("DATABASE_URL")), name
             assert str(env.get("REDIS_URL", "")).startswith("redis://redis:"), name

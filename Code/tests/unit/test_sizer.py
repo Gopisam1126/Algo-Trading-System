@@ -24,7 +24,7 @@ from decimal import Decimal
 from uuid import UUID
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
 from algotrader.common.enums import AIVerdict, Direction, RejectReason
@@ -331,8 +331,7 @@ class TestAC3QuantityAlwaysFloorsToAWholeLot:
         that single value everywhere.
         """
         result = _size(atr=atr)
-        if result.quantity == 0:
-            return
+        assume(result.quantity > 0)
         effective_distance = result.entry_price - result.stop_price
         raw = (CAPITAL * POLICY.risk_pct / 100) / effective_distance
         assert Decimal(result.quantity) <= raw
@@ -532,8 +531,7 @@ class TestAC8TheStopAndTargetSitOnTheRightSides:
         the position at a profit and lets the loss run."""
         direction = Direction.LONG if long else Direction.SHORT
         result = _size(rec=_rec(direction=direction), atr=atr)
-        if result.quantity == 0:
-            return
+        assume(result.quantity > 0)
         if long:
             assert result.stop_price < result.entry_price
         else:
@@ -961,7 +959,7 @@ class TestS10AnUntrustedSymbolCannotForgeALogLine:
     ESCAPED_NEWLINE = chr(92) + "n"
 
     def test_a_newline_in_a_held_symbol_does_not_reach_the_message_raw(self) -> None:
-        with pytest.raises(ValueError) as excinfo:
+        with pytest.raises(ValueError, match="have no sector") as excinfo:
             _size(open_positions=(_held(self.FORGERY, notional="100000", sector=None),))
         message = str(excinfo.value)
         assert self.RAW_NEWLINE not in message, "the message spans two log lines"
@@ -985,7 +983,7 @@ class TestS10AnUntrustedSymbolCannotForgeALogLine:
         positions = tuple(
             _held(f"{'X' * 5000}{i}", notional="1000", sector=None) for i in range(12)
         )
-        with pytest.raises(ValueError) as excinfo:
+        with pytest.raises(ValueError, match="have no sector") as excinfo:
             _size(open_positions=positions)
         assert len(str(excinfo.value)) < 1000, (
             f"message grew to {len(str(excinfo.value))} characters"

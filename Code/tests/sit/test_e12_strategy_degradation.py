@@ -304,29 +304,31 @@ def test_decline_and_recovery(desk: Desk) -> None:
 
 
 _NO_RIGHT = psycopg.errors.InsufficientPrivilege
+_NO_RIGHT_SAYS = "permission denied for table strategy_validation"
 
 
 @pytest.mark.parametrize(
-    ("sql", "refusal"),
+    ("sql", "refusal", "reason"),
     [
-        ("UPDATE strategy_validation SET observed_sharpe = 0.01", _NO_RIGHT),
-        ("DELETE FROM strategy_validation", _NO_RIGHT),
+        ("UPDATE strategy_validation SET observed_sharpe = 0.01", _NO_RIGHT, _NO_RIGHT_SAYS),
+        ("DELETE FROM strategy_validation", _NO_RIGHT, _NO_RIGHT_SAYS),
         # A newer, weaker run: append-only alone allowed it (QA-SEC-51).
         (
             "INSERT INTO strategy_validation (strategy_id, run_at, passed, checks, "
             "trial_count_at_run, observed_sharpe, win_rate, max_drawdown_r) "
             f"VALUES ('{SID}', now(), true, '{{}}', 1, 0.0001, 0.01, 1000)",
             psycopg.errors.CheckViolation,
+            "recorded only while its strategy is VALIDATING",
         ),
     ],
     ids=["update", "delete", "insert"],
 )
 def test_the_services_login_cannot_lower_the_baseline(
-    desk: Desk, sql: str, refusal: type[Exception]
+    desk: Desk, sql: str, refusal: type[Exception], reason: str
 ) -> None:
     desk.go_live()
     with psycopg.connect(_plain(desk.dbs["svc"])) as svc:
-        with pytest.raises(refusal):
+        with pytest.raises(refusal, match=reason):
             svc.execute(sql)
     row = desk.conn.execute(
         "SELECT observed_sharpe, count(*) OVER () FROM strategy_validation WHERE strategy_id = %s",

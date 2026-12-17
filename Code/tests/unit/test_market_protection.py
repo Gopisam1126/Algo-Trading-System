@@ -62,7 +62,7 @@ class TestMarketOrdersRequireProtection:
         )
 
     def test_other_negatives_rejected(self) -> None:
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError, match="Value error, market_protection must"):
             _order(OrderType.MARKET, market_protection=Decimal("-5"))
 
 

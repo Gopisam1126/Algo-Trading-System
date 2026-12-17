@@ -18,6 +18,7 @@ import pytest
 from algotrader.broker.adapter import Venue
 from algotrader.broker.ratelimit import RateLimitConfig
 from algotrader.common.config import CONFIRM_LIVE_VARIABLE, LIVE_ENVIRONMENT, AppConfig
+from algotrader.common.enums import SystemMode
 
 
 def on_venue(venue: Venue, *doubles: Any) -> None:
@@ -126,7 +127,10 @@ def live_config(monkeypatch: pytest.MonkeyPatch, raw: dict[str, Any]) -> AppConf
     equal to the configuration's own hash. The hash is computed from an
     unvalidated copy - ``model_copy`` does not run validators, and no validator
     transforms a value, so the copy hashes exactly as the validated live config
-    will - and then the real load runs with both variables set.
+    will, provided each value is the type validation would give it: the mode
+    goes in as a ``SystemMode``. As a bare string it serialised with a Pydantic
+    warning on every call (20 per run) and matched only because the enum's value
+    is that string. Then the real load runs with both variables set.
     """
     # Audit LEG-001: live needs the broker's written answer on algo tagging.
     # Supplied here unless the test is about it.
@@ -134,7 +138,9 @@ def live_config(monkeypatch: pytest.MonkeyPatch, raw: dict[str, Any]) -> AppConf
     raw = {**raw, "broker": {**broker, **raw.get("broker", {})}}
     paper = AppConfig.model_validate({**raw, "system": {**raw["system"], "mode": "paper"}})
     candidate = paper.model_copy(
-        update={"system": paper.system.model_copy(update={"mode": raw["system"]["mode"]})}
+        update={
+            "system": paper.system.model_copy(update={"mode": SystemMode(raw["system"]["mode"])})
+        }
     )
     monkeypatch.setenv("ALGOTRADER_ENV", LIVE_ENVIRONMENT)
     monkeypatch.setenv(CONFIRM_LIVE_VARIABLE, candidate.config_hash())

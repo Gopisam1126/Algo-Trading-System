@@ -166,7 +166,7 @@ class TestWhatIsRefused:
             parse_constituents(b"\xff\xfe\x00\x00", base="nifty50")
 
     def test_a_base_that_is_not_an_index(self) -> None:
-        with pytest.raises(UniverseSourceError):
+        with pytest.raises(UniverseSourceError, match="is not an index base"):
             parse_constituents(_file("nifty50"), base="fno")
 
 
@@ -296,7 +296,7 @@ class TestTheConfig:
         assert UniverseConfig(base=base).base == base
 
     def test_a_base_nothing_builds_is_refused(self) -> None:
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError, match=r"base\s+Input should be 'nifty50'"):
             UniverseConfig(base="nifty_midcap_150")
 
     def test_custom_needs_its_symbols(self) -> None:
@@ -308,7 +308,9 @@ class TestTheConfig:
             UniverseConfig(base="nifty200", custom_symbols=["TCS"])
 
     def test_a_custom_symbol_is_held_to_the_one_symbol_rule(self) -> None:
-        with pytest.raises(ValidationError):
+        with pytest.raises(
+            ValidationError, match=r"forged' is not a valid instrument symbol\. Allowed"
+        ):
             UniverseConfig(base="custom", custom_symbols=["TCS\nCRITICAL forged"])
 
     def test_a_custom_symbol_twice(self) -> None:
@@ -406,7 +408,7 @@ class TestTheFetch:
             )
 
     def test_only_an_index_has_a_file(self) -> None:
-        with pytest.raises(UniverseSourceError):
+        with pytest.raises(UniverseSourceError, match="is not an index base"):
             fetch_index_file("fno")  # type: ignore[arg-type]
 
 

@@ -416,7 +416,9 @@ class TestTheFillThatLandsThroughItsOwnStop:
         live stock. It must leave through the gateway, not up the stack."""
         client = _RecordingKite()
         manager, _repo = _manager(instruments, session, redis, calendar, client)
-        with pytest.raises(UnprotectableFillError):
+        with pytest.raises(
+            UnprotectableFillError, match=r"on the wrong side of entry\. The holding"
+        ):
             await _open(manager, _entry(price="1180.0000"), _sizing(stop="1186.4500"))
 
         (exit_order,) = client.of_type("MARKET")
@@ -428,7 +430,9 @@ class TestTheFillThatLandsThroughItsOwnStop:
         self, instruments, session, redis, calendar
     ) -> None:
         manager, _repo = _manager(instruments, session, redis, calendar, _RecordingKite())
-        with pytest.raises(UnprotectableFillError):
+        with pytest.raises(
+            UnprotectableFillError, match=r"on the wrong side of entry\. The holding"
+        ):
             await _open(manager, _entry(price="1180.0000"), _sizing(stop="1186.4500"))
         await session.flush()
 
@@ -443,7 +447,9 @@ class TestTheFillThatLandsThroughItsOwnStop:
         audit trail this holding leaves. It must carry the correlation_id."""
         manager, _repo = _manager(instruments, session, redis, calendar, _RecordingKite())
         entry = _entry(price="1180.0000")
-        with pytest.raises(UnprotectableFillError):
+        with pytest.raises(
+            UnprotectableFillError, match=r"on the wrong side of entry\. The holding"
+        ):
             await _open(manager, entry, _sizing(stop="1186.4500"))
         await session.flush()
 

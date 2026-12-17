@@ -129,7 +129,7 @@ class TestAgeIsCarriedNotInferred:
         """A quote that could be edited after publication would let one
         consumer change what another reads."""
         quote = QuoteState.from_tick(_tick())
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError, match="Instance is frozen"):
             quote.ltp = Decimal("1")  # type: ignore[misc]
 
 

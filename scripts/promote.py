@@ -89,8 +89,8 @@ ALLOWED: frozenset[tuple[str, str]] = frozenset({("DEV", "QA")})
 #: The workflow whose run must have succeeded on the source commit.
 CI_WORKFLOW = "CI"
 
-#: Attribution for the promotion commit this script writes.
-ATTRIBUTION = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+#: The promotion commit carries no Co-Authored-By trailer: the owner stopped
+#: them on 17 Dec 2026 for every new commit (earlier history keeps its own).
 
 
 def refusal(source: str, target: str) -> str | None:
@@ -295,9 +295,7 @@ def main(argv: list[str] | None = None) -> int:
             if excluded
             else ""
         )
-        + "\n"
-        + ATTRIBUTION
-    )
+    ).rstrip("\n")
     commit = git("commit-tree", tree, "-p", target_sha, "-p", source_sha, "-m", message)
     git("push", "-q", remote, f"{commit}:refs/heads/{target}")
     git("fetch", "-q", remote)

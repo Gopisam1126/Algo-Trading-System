@@ -245,14 +245,18 @@ class TestTheDocumentCannotChange:
         self, factory: async_sessionmaker[AsyncSession], app: psycopg.Connection, column: str
     ) -> None:
         await _register(factory, _runnable_seed())
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        with pytest.raises(
+            psycopg.errors.InsufficientPrivilege, match="permission denied for table strategy"
+        ):
             app.execute(f"UPDATE strategy SET {column} = {column} WHERE id = 'orb_classic'")
 
     async def test_the_application_cannot_delete_a_strategy(
         self, factory: async_sessionmaker[AsyncSession], app: psycopg.Connection
     ) -> None:
         await _register(factory, _runnable_seed())
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        with pytest.raises(
+            psycopg.errors.InsufficientPrivilege, match="permission denied for table strategy"
+        ):
             app.execute("DELETE FROM strategy WHERE id = 'orb_classic'")
 
     @pytest.mark.parametrize("column", LIFECYCLE_COLUMNS["strategy"])
@@ -388,14 +392,19 @@ class TestAnApprovalIsNotTheApplicationsToWrite:
         self, factory: async_sessionmaker[AsyncSession], app: psycopg.Connection, column: str
     ) -> None:
         await _register(factory, _runnable_seed())
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        with pytest.raises(
+            psycopg.errors.InsufficientPrivilege, match="permission denied for table strategy"
+        ):
             app.execute(f"UPDATE strategy SET {column} = {column} WHERE id = 'orb_classic'")
 
     async def test_the_app_cannot_write_an_approval(
         self, factory: async_sessionmaker[AsyncSession], app: psycopg.Connection
     ) -> None:
         await _register(factory, _runnable_seed())
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        with pytest.raises(
+            psycopg.errors.InsufficientPrivilege,
+            match="permission denied for table strategy_approval",
+        ):
             app.execute(
                 "INSERT INTO strategy_approval (strategy_id, dsl_hash, approved_by) "
                 "SELECT id, dsl_hash, 'mallory' FROM strategy WHERE id = 'orb_classic'"

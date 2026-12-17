@@ -119,11 +119,11 @@ class TestFactorArithmetic:
 
     def test_ratio_action_without_a_ratio_is_refused(self) -> None:
         """Silently returning 1.0 would make the action a no-op with no error."""
-        with pytest.raises(AdjustmentError):
+        with pytest.raises(AdjustmentError, match="SPLIT needs ratio_from and ratio_to"):
             factors_for(CorporateActionType.SPLIT)
 
     def test_dividend_without_an_amount_is_refused(self) -> None:
-        with pytest.raises(AdjustmentError):
+        with pytest.raises(AdjustmentError, match="DIVIDEND needs dividend_amount"):
             factors_for(CorporateActionType.DIVIDEND)
 
     def test_only_actions_after_the_bar_apply(self) -> None:
@@ -621,6 +621,7 @@ class TestAdjustedBarsSurviveTheDomainModel:
         repo = InstrumentRepository(session)
         await repo.refresh_cache()
         rows = await BarRepository(session, repo).latest_n("SPLITCO", Timeframe.D1, 40)
+        assert rows, "the seeded bars must come back, or the loop checks nothing"
         for row in rows:
             assert row["high"] >= row["low"]
             assert row["high"] >= row["open"] and row["high"] >= row["close"]

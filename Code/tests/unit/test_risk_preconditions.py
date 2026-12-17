@@ -329,7 +329,7 @@ class TestAC7AnUncoveredYearFailsClosed:
     guessing for a year it does not describe. That must become a rejection."""
 
     def test_the_calendar_raises_for_an_uncovered_year(self, calendar) -> None:
-        with pytest.raises(HolidayDataError):
+        with pytest.raises(HolidayDataError, match="the loaded holiday list covers"):
             calendar.is_market_open(_ist(10, 0, day=5, month=1).replace(year=2027))
 
     def test_the_engine_turns_that_into_a_rejection_not_a_crash(self, calendar) -> None:

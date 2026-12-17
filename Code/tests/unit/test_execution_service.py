@@ -845,7 +845,7 @@ class TestAc3RestoreBeforeTheFirstCycle:
     async def test_a_restore_that_fails_stops_the_start(self) -> None:
         h = Harness()
         h.store.fail_restore = True
-        with pytest.raises(ConnectionError):
+        with pytest.raises(ConnectionError, match="positions table unreachable"):
             await h.service.start()
         assert h.reconciler.cycles == [], "a cycle ran on a book that was never restored"
         assert not h.service.ready
@@ -1028,9 +1028,9 @@ class TestTheSignalAgeLimit:
         from algotrader.common.config import MAX_SIGNAL_AGE_SECONDS
 
         assert AppConfig(execution={"max_signal_age_seconds": MAX_SIGNAL_AGE_SECONDS})
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError, match="Input should be less than or equal"):
             AppConfig(execution={"max_signal_age_seconds": MAX_SIGNAL_AGE_SECONDS + 1})
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError, match="Input should be greater than or equal"):
             AppConfig(execution={"max_signal_age_seconds": 0})
 
     async def test_the_configured_limit_is_the_one_applied(self) -> None:
@@ -1943,7 +1943,7 @@ class TestE15S15EndOfDay:
             return await real_arm(*args, **kwargs)
 
         h.halts.arm = flaky  # type: ignore[method-assign]
-        with pytest.raises(ConnectionError):
+        with pytest.raises(ConnectionError, match="redis blip"):
             await h.service.end_of_day_if_due()
         report = await h.service.end_of_day_if_due()
         assert report is not None and (await h.halts.state()).kill_switch

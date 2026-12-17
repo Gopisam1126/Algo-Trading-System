@@ -134,7 +134,7 @@ class TestTheStopMustBeOnTheProtectiveSide:
     def test_a_stop_on_the_wrong_side_does_not_parse(
         self, direction: Direction, entry: str, stop: str
     ) -> None:
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError, match="stop must be"):
             _position(direction, entry, stop)
 
     @pytest.mark.parametrize(
@@ -200,7 +200,7 @@ class TestTriggerStopDirection:
     def test_an_inverted_stop_does_not_parse(
         self, direction: Direction, price: str, stop: str
     ) -> None:
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError, match="the trigger price"):
             self._trigger(direction, price, stop)
 
     def test_stop_distance_is_absolute_for_both_directions(self) -> None:

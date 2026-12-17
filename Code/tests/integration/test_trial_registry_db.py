@@ -167,7 +167,9 @@ async def test_the_application_role_still_cannot_delete_what_it_recorded(
     await _record(factory, [_trial(_setting(1.3))])
     with psycopg.connect(_owner_dsn(migrated_database)) as conn:
         conn.execute("SET ROLE algotrader_app")
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        with pytest.raises(
+            psycopg.errors.InsufficientPrivilege, match="permission denied for table strategy_trial"
+        ):
             conn.execute("DELETE FROM strategy_trial")
         conn.rollback()
     assert _rows(migrated_database) == 1

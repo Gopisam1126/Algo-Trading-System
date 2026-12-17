@@ -282,7 +282,7 @@ class TestReadinessIsHonest:
         [(SMA, 0), (EMA, 0), (RSI, 1), (ATR, 0), (BollingerBands, 1), (VolumeRatio, 0)],
     )
     def test_a_nonsensical_period_is_refused(self, factory, bad: int) -> None:
-        with pytest.raises(IndicatorError):
+        with pytest.raises(IndicatorError, match="period must be"):
             factory(bad)
 
     def test_macd_refuses_an_inverted_pair(self) -> None:
@@ -465,7 +465,7 @@ class TestVwapAnchorsItselfToTheSession:
         ids=["bad-date", "nan", "negative"],
     )
     def test_a_corrupt_snapshot_is_refused(self, state: dict) -> None:
-        with pytest.raises(IndicatorError):
+        with pytest.raises(IndicatorError, match="VWAP snapshot has"):
             VWAP().restore(state)
 
     def test_an_empty_snapshot_still_restores(self) -> None:
@@ -522,13 +522,15 @@ class TestRestoreValidatesAsStrictlyAsInit:
 
     @pytest.mark.parametrize("bad", [-5, 0, "x", None], ids=["negative", "zero", "text", "none"])
     def test_a_corrupt_period_is_refused_on_restore(self, bad: object) -> None:
-        with pytest.raises(IndicatorError):
+        with pytest.raises(IndicatorError, match=r"EMA period (is not an integer|must be >= 1)"):
             EMA(20).restore({"period": bad, "seed": [], "value": 1.0})
 
     def test_a_diverging_alpha_can_no_longer_be_constructed(self) -> None:
         """The specific consequence: a negative period yields a negative alpha,
         which amplifies every update instead of damping it."""
-        with pytest.raises(IndicatorError):
+        with pytest.raises(
+            IndicatorError, match="A snapshot carrying this would restore an indicator"
+        ):
             EMA(20).restore({"period": -5, "seed": [], "value": 100.0})
 
     @pytest.mark.parametrize(
@@ -559,7 +561,9 @@ class TestRestoreValidatesAsStrictlyAsInit:
         ids=["sma", "rsi", "atr", "bollinger", "volume_ratio"],
     )
     def test_every_indicator_validates_on_restore(self, factory, state: dict) -> None:
-        with pytest.raises(IndicatorError):
+        with pytest.raises(
+            IndicatorError, match="A snapshot carrying this would restore an indicator"
+        ):
             factory().restore(state)
 
     def test_a_valid_snapshot_still_restores(self) -> None:
@@ -746,7 +750,9 @@ class TestAdxIsChecked:
     def test_a_snapshot_with_a_period_below_two_is_refused(self) -> None:
         state = ADX(14).snapshot()
         state["period"] = 1
-        with pytest.raises(IndicatorError):
+        with pytest.raises(
+            IndicatorError, match="A snapshot carrying this would restore an indicator"
+        ):
             ADX(14).restore(state)
 
     def test_a_snapshot_whose_previous_bar_is_not_high_low_close_is_refused(self) -> None:

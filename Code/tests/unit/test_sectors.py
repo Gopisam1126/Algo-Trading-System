@@ -250,7 +250,7 @@ class TestTheSync:
 
     async def test_a_refused_file_writes_nothing(self) -> None:
         store = FakeStore(stored={"INFY": "Information Technology"})
-        with pytest.raises(SectorSourceError):
+        with pytest.raises(SectorSourceError, match="name a sector that is not one"):
             await SectorSync(store).run(as_of=AS_OF, raw=_with_industry({"TCS": "Software"}))
         assert store.writes == 0
         assert store.stored == {"INFY": "Information Technology"}

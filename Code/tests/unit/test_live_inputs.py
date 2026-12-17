@@ -399,7 +399,9 @@ class TestMarginRequired:
 
     async def test_a_refused_data_token_is_a_rate_limit_error(self) -> None:
         client = KiteMargins()
-        with pytest.raises(RateLimitError):
+        with pytest.raises(
+            RateLimitError, match="data rate limit reached; refused rather than queued"
+        ):
             await _adapter(client, Limiter(refuse_data=True)).margin_required("INFY", side=Side.BUY)
         assert client.calls == [], "refused before the broker was asked"
 
@@ -431,7 +433,7 @@ class TestMarginRequired:
         ],
     )
     async def test_an_answer_it_cannot_read_raises(self, answer: Any) -> None:
-        with pytest.raises(MappingError):
+        with pytest.raises(MappingError, match="order margin"):
             await _adapter(KiteMargins(answer)).margin_required("INFY", side=Side.BUY)
 
     async def test_a_zero_total_is_returned_as_the_broker_said_it(self) -> None:

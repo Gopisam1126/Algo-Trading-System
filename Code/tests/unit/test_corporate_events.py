@@ -263,7 +263,9 @@ class TestTheRealFilesParse:
         assert not beta.results
 
     def test_a_purpose_running_over_several_lines_is_one_meeting(self) -> None:
-        for path in sorted(FIXTURES.glob("PR*.zip")):
+        paths = sorted(FIXTURES.glob("PR*.zip"))
+        assert paths, "no PR fixture - nothing was checked"
+        for path in paths:
             raw_bm = zipfile.ZipFile(path).read(
                 next(n for n in zipfile.ZipFile(path).namelist() if n.startswith("bm"))
             )
@@ -272,6 +274,7 @@ class TestTheRealFilesParse:
                 for line in raw_bm.decode("latin-1").splitlines()[1:]
                 if ce._BM_RECORD.match(line.strip())
             )
+            assert records, f"{path.name} has no meeting - 0 == 0 proves nothing"
             assert len(parsed(path.stem).meetings) == records
 
     def test_debt_and_other_series_are_not_read(self) -> None:
@@ -458,7 +461,7 @@ class TestTheMarketCapIsNsesFigure:
     def test_the_values_cannot_be_changed_after_the_check(self) -> None:
         held = {"ACME": Decimal(1)}
         caps = ce.MarketCaps(session=D, values=held)
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="object does not support item assignment"):
             caps.values["ACME"] = Decimal(0)  # type: ignore[index]
         held["ACME"] = Decimal(0)  # nor through the caller's dict
         assert caps.values["ACME"] == 1
@@ -788,7 +791,7 @@ class TestTheEarningsWindow:
     def test_a_meeting_in_a_year_the_calendar_lacks_is_not_asked_about_needlessly(self) -> None:
         late = dt.date(2027, 1, 18)  # ULTRACEMCO's, intimated 10 Dec 2026
         assert in_window(late, dt.date(2026, 12, 31), EarningsWindow(), CAL) is False
-        with pytest.raises(HolidayDataError):
+        with pytest.raises(HolidayDataError, match="the loaded holiday list covers"):
             in_window(late, dt.date(2026, 12, 31), EarningsWindow(before=1), CAL)
 
     @pytest.mark.parametrize(("before", "after"), [(-1, 0), (0, 6), (6, 1)])
@@ -1441,7 +1444,7 @@ class TestFetching:
         def opener(request: Any, timeout: float) -> _Response:
             raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)  # type: ignore[arg-type]
 
-        with pytest.raises(PrFileMissingError):
+        with pytest.raises(PrFileMissingError, match="NSE has no PR file"):
             fetch_pr_file(self.DAY, opener=opener)
 
     @pytest.mark.parametrize(
@@ -1513,7 +1516,7 @@ class TestFetching:
 
         got = fetch_pr_file(self.DAY, opener=opener)
         assert got.last_modified is None
-        with pytest.raises(PrFileError):
+        with pytest.raises(PrFileError, match="PR file refused: no Last-Modified is known"):
             ce.check_written(got.last_modified, session=self.DAY, before=self.DEC10)
 
     DEC10 = dt.date(2026, 12, 10)
@@ -1544,7 +1547,7 @@ class TestFetching:
         if ok:
             ce.check_written(written, session=session, before=before)
         else:
-            with pytest.raises(PrFileError):
+            with pytest.raises(PrFileError, match="PR file refused"):
                 ce.check_written(written, session=session, before=before)
 
 

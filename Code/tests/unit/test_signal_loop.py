@@ -352,7 +352,9 @@ class TestTheRoutingTable:
         self, monkeypatch: pytest.MonkeyPatch, table: dict[StrategyState, Route]
     ) -> None:
         monkeypatch.setattr(loop_module, "ROUTE_BY_STATE", table)
-        with pytest.raises(RuntimeError):
+        with pytest.raises(
+            RuntimeError, match=(r"LIVE is for live-order states only|" r"the runnable states are")
+        ):
             loop_module._check_routes()
 
 

@@ -163,7 +163,9 @@ class TestAC2NotCheckedIsARejection:
     wrong in the direction that costs money."""
 
     def test_unknown_eligibility_raises_rather_than_passing(self) -> None:
-        with pytest.raises(RiskContextError):
+        with pytest.raises(
+            RiskContextError, match="eligibility for INFY is unavailable, so the decision"
+        ):
             check_symbol_tradable(_rec(), _ctx(symbol_restrictions=None))
 
     def test_the_error_names_the_symbol_whose_eligibility_was_missing(self) -> None:
@@ -194,7 +196,9 @@ class TestAC2NotCheckedIsARejection:
         clean; `None` is the absence of one. A truthiness test on the field
         would treat them identically and pass this story's every other test."""
         assert check_symbol_tradable(_rec(), _ctx(symbol_restrictions=())).passed
-        with pytest.raises(RiskContextError):
+        with pytest.raises(
+            RiskContextError, match="eligibility for INFY is unavailable, so the decision"
+        ):
             check_symbol_tradable(_rec(), _ctx(symbol_restrictions=None))
 
 

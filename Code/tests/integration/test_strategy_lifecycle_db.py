@@ -217,7 +217,10 @@ class TestTheDatabaseHoldsTheLifecycle:
         walk(owner, sid, "SHADOW")
         owner.execute("SET ROLE algotrader_app")
         try:
-            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            with pytest.raises(
+                psycopg.errors.InsufficientPrivilege,
+                match="permission denied for table strategy_state_change",
+            ):
                 owner.execute(statement)
         finally:
             owner.execute("RESET ROLE")

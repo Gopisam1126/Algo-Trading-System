@@ -1466,7 +1466,9 @@ class TestTheTriggerMeetsAllFourteenChecks:
         against the ASSEMBLED engine rather than the constants -- so a check
         registered with an id that does not match its group constant would
         still be caught."""
-        for check in self._engine().checks:
+        checks = self._engine().checks
+        assert checks, "the assembled engine has no checks - nothing was measured"
+        for check in checks:
             assert len(check.id) <= 28, check.id
 
 

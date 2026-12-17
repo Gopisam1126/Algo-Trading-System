@@ -135,12 +135,12 @@ class TestNoCodeExecutionPathExists:
         """The whole defence: an unknown name finds nothing rather than
         resolving to something."""
         unknown = Condition(primitive="os.system", params={})
-        with pytest.raises(UnevaluableStrategyError):
+        with pytest.raises(UnevaluableStrategyError, match="no evaluator for primitive"):
             evaluate_condition(unknown, _ctx())
 
     def test_a_dunder_name_resolves_to_nothing(self) -> None:
         for hostile in ("__builtins__", "__class__", "__subclasses__", "system", "popen"):
-            with pytest.raises(UnevaluableStrategyError):
+            with pytest.raises(UnevaluableStrategyError, match="no evaluator for primitive"):
                 evaluate_condition(Condition(primitive=hostile, params={}), _ctx())
 
     def test_the_registry_refuses_an_unvetted_primitive_at_compile_time(self) -> None:
@@ -172,11 +172,11 @@ class TestAdversarialParametersFailClosed:
         ids=["nonsense", "empty", "null"],
     )
     def test_a_bad_direction_raises_rather_than_guessing(self, params: dict) -> None:
-        with pytest.raises(evaluators.PrimitiveError):
+        with pytest.raises(evaluators.PrimitiveError, match="direction"):
             evaluate_condition(Condition(primitive="price_breaks_level", params=params), _ctx())
 
     def test_a_non_numeric_threshold_is_refused(self) -> None:
-        with pytest.raises(evaluators.PrimitiveError):
+        with pytest.raises(evaluators.PrimitiveError, match="is not numeric"):
             evaluate_condition(
                 Condition(primitive="news_score_above", params={"threshold": "0; DROP TABLE"}),
                 _ctx(news_score=0.9),
@@ -227,7 +227,7 @@ class TestAdversarialParametersFailClosed:
 
     def test_a_malformed_time_window_is_refused(self) -> None:
         for bad in ("25:00", "9", "aa:bb", "", "09:00:00:00"):
-            with pytest.raises(evaluators.PrimitiveError):
+            with pytest.raises(evaluators.PrimitiveError, match="is not a HH:MM time"):
                 evaluate_condition(
                     Condition(primitive="within_window", params={"start": bad, "end": "15:00"}),
                     _ctx(),
@@ -256,7 +256,7 @@ class TestTheDslBoundsStillHold:
         hostile = _MINIMAL_STRATEGY.replace(
             "  stop: {primitive: atr_stop, params: {multiplier: 1.5, period: 14}}\n", ""
         )
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=r"exit\.stop\s+Field required"):
             load_strategy_yaml(hostile)
 
     def test_a_non_exit_primitive_cannot_be_used_as_a_stop(self) -> None:
@@ -264,7 +264,10 @@ class TestTheDslBoundsStillHold:
             "stop: {primitive: atr_stop, params: {multiplier: 1.5, period: 14}}",
             "stop: {primitive: rsi_between, params: {period: 14, min: 0, max: 100}}",
         )
-        with pytest.raises((ValueError, CompilationError)):
+        with pytest.raises(
+            (ValueError, CompilationError),
+            match="An exit primitive is not interchangeable with another",
+        ):
             compile_strategy(load_strategy_yaml(hostile))
 
     def test_the_time_exit_must_be_the_squareoff_deadline(self) -> None:

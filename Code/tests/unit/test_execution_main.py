@@ -234,6 +234,6 @@ class TestServeReleasesEverything:
             raise StartRefusedError(["the instrument master is empty"])
 
         monkeypatch.setattr(cmd, "build_execution", refused)
-        with pytest.raises(StartRefusedError):
+        with pytest.raises(StartRefusedError, match="the instrument master is empty"):
             asyncio.run(cmd._serve(_config()))
         assert sorted(released.released) == ["engine", "quotes", "redis"]

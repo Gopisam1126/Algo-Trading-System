@@ -254,7 +254,7 @@ class TestAMisconfiguredResolverDoesNotLeaveAPositionNaked:
         gateway = _gateway(instruments, session, client, with_resolver=False)
         halter = _Halter()
 
-        with pytest.raises(StopNotEstablishedError):
+        with pytest.raises(StopNotEstablishedError, match="stop for INFY could not be submitted"):
             await ProtectiveStop(gateway, halter=halter).attach(
                 _position(), trade_date=TRADE_DATE, now=NOW
             )

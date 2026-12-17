@@ -98,17 +98,28 @@ class TestAlembicWiring:
     def test_migrations_apply_and_fully_reverse(self, database_url: str) -> None:
         """upgrade head -> downgrade base -> upgrade head, clean.
 
-        An E01-S01 acceptance criterion, asserted here from the first day so it
-        cannot quietly rot as migrations accumulate. With no migrations written
-        yet this is trivially true; it stops being trivial the moment E01-S01
-        lands, which is exactly when it starts earning its keep.
+        An E01-S01 acceptance criterion, asserted from the first day so it cannot
+        quietly rot as migrations accumulate. "Fully" is checked, not assumed:
+        base leaves none of the core tables behind and head builds them again
+        (until 17 Dec 2026 the test only required the commands not to raise).
         """
         import os
 
+        import psycopg
         from alembic import command
         from alembic.config import Config
 
         from tests.conftest import CODE_ROOT
+
+        core = {"instruments", "positions", "decision_log"}
+        dsn = database_url.replace("postgresql+psycopg://", "postgresql://")
+
+        def tables() -> set[str]:
+            with psycopg.connect(dsn) as conn:
+                rows = conn.execute(
+                    "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
+                ).fetchall()
+            return {row[0] for row in rows}
 
         previous = os.environ.get("DATABASE_URL")
         os.environ["DATABASE_URL"] = database_url
@@ -116,8 +127,11 @@ class TestAlembicWiring:
             cfg = Config(str(CODE_ROOT / "alembic.ini"))
             cfg.set_main_option("script_location", str(CODE_ROOT / "migrations"))
             command.upgrade(cfg, "head")
+            assert core <= tables(), "head did not build the core schema"
             command.downgrade(cfg, "base")
+            assert not core & tables(), f"base left {sorted(core & tables())}"
             command.upgrade(cfg, "head")
+            assert core <= tables(), "head did not rebuild the core schema"
         finally:
             if previous is None:
                 os.environ.pop("DATABASE_URL", None)

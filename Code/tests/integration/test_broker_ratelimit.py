@@ -43,7 +43,9 @@ class TestTheOrderBudgetIsEnforced:
         limiter = BrokerRateLimiter(r, RateLimitConfig(orders_per_second=3, order_burst=3))
         for _ in range(3):
             await limiter.acquire_order()
-        with pytest.raises(RateLimitExceededError):
+        with pytest.raises(
+            RateLimitExceededError, match="order rate limit reached; refused rather than queued"
+        ):
             await limiter.acquire_order()
 
     async def test_a_flood_is_bounded_by_burst_plus_honest_refill(self, r: aioredis.Redis) -> None:
@@ -93,7 +95,9 @@ class TestTheOrderBudgetIsEnforced:
 
         loop = asyncio.get_running_loop()
         started = loop.time()
-        with pytest.raises(RateLimitExceededError):
+        with pytest.raises(
+            RateLimitExceededError, match="order rate limit reached; refused rather than queued"
+        ):
             await limiter.acquire_order()
         assert loop.time() - started < 0.5, "the limiter blocked instead of refusing"
 
@@ -102,7 +106,9 @@ class TestTheOrderBudgetIsEnforced:
         # (audit RSK-010). One token refills in 0.2 s, inside the 0.3 s sleep.
         limiter = BrokerRateLimiter(r, RateLimitConfig(orders_per_second=5, order_burst=1))
         await limiter.acquire_order()
-        with pytest.raises(RateLimitExceededError):
+        with pytest.raises(
+            RateLimitExceededError, match="order rate limit reached; refused rather than queued"
+        ):
             await limiter.acquire_order()
         await asyncio.sleep(0.3)
         await limiter.acquire_order()  # refilled; must not raise
@@ -116,7 +122,9 @@ class TestOrdersAndDataDoNotShareABudget:
             r, RateLimitConfig(orders_per_second=3, order_burst=3, data_per_second=1, data_burst=1)
         )
         await limiter.acquire_data()
-        with pytest.raises(RateLimitExceededError):
+        with pytest.raises(
+            RateLimitExceededError, match="data rate limit reached; refused rather than queued"
+        ):
             await limiter.acquire_data()
 
         # The order budget is entirely unaffected.
@@ -137,7 +145,9 @@ class TestTheBudgetIsSharedAcrossProcesses:
 
         await first.acquire_order()
         await second.acquire_order()
-        with pytest.raises(RateLimitExceededError):
+        with pytest.raises(
+            RateLimitExceededError, match="order rate limit reached; refused rather than queued"
+        ):
             await first.acquire_order()
 
 

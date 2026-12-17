@@ -436,5 +436,11 @@ class TestTheConfiguration:
         ],
     )
     def test_a_trigger_cannot_be_configured_away(self, kw: dict[str, int]) -> None:
-        with pytest.raises(ValidationError):
+        with pytest.raises(
+            ValidationError,
+            match=(
+                r"must not exceed rolling_window_trades|"
+                r"Input should be (greater|less) than or equal to"
+            ),
+        ):
             StrategyDegradationConfig(**kw)

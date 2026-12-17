@@ -445,7 +445,7 @@ class TestARun:
         store, clock, alerts = world
         value = {"big": 1e16, "neg": -0.0, "small": 1e-7, "tenth": 0.1}
         after = Echo("universe", kill_on={1})
-        with pytest.raises(Kill):
+        with pytest.raises(Kill, match="killed in universe"):
             _run(
                 _pipeline(
                     _stages({"sync": Returns(value), "universe": after}), store, clock, alerts
@@ -492,7 +492,7 @@ class TestARun:
 
         class Adds:
             async def run(self, ctx: StageContext) -> Mapping[str, Any]:
-                with pytest.raises(TypeError):
+                with pytest.raises(TypeError, match="object does not support item assignment"):
                     ctx.upstream["extra"] = {}  # type: ignore[index]
                 return {"stage": "universe"}
 
@@ -524,7 +524,7 @@ class TestResume:
         store, clock, alerts = world
         echoes = {n: Echo(n) for n in DEADLINES}
         echoes["scoring"].kill_on = {1}
-        with pytest.raises(Kill):
+        with pytest.raises(Kill, match="killed in scoring"):
             _run(_pipeline(_stages(echoes), store, clock, alerts))
         assert [store.status_of(n) for n in ("sync", "universe", "scoring")] == [
             "COMPLETED",
@@ -560,7 +560,7 @@ class TestResume:
         unbroken = _run(_pipeline(_stages(), MemoryStore(), Clock(ist(5)), []))
         echoes = {n: Echo(n) for n in DEADLINES}
         echoes["universe"].kill_on = {1}
-        with pytest.raises(Kill):
+        with pytest.raises(Kill, match="killed in universe"):
             _run(_pipeline(_stages(echoes), store, clock, alerts))
         resumed = _run(_pipeline(_stages(echoes), store, clock, alerts))
         assert dict(resumed.outputs) == dict(unbroken.outputs)
@@ -668,7 +668,7 @@ class TestDeadlines:
         store, clock, alerts = world
         echoes = {n: Echo(n) for n in DEADLINES}
         echoes["universe"].kill_on = {1}
-        with pytest.raises(Kill):
+        with pytest.raises(Kill, match="killed in universe"):
             _run(_pipeline(_stages(echoes), store, clock, alerts))
         clock.at = ist(7, 30)  # universe's deadline was 07:00
         out = _run(_pipeline(_stages(echoes), store, clock, alerts))

@@ -448,7 +448,7 @@ class TestAC9OrderAndRegistration:
     def test_the_factory_is_keyword_only(self) -> None:
         """Four numeric limits in a row is exactly the signature where a
         positional call silently swaps two and nothing complains."""
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="positional arguments but"):
             build_exposure_checks(2, Decimal("0.7"), Decimal("40"), Decimal("60"))  # type: ignore[misc]
 
 

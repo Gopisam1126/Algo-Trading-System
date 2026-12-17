@@ -223,7 +223,7 @@ class TestEligibility:
 
     def test_excluded_is_read_only(self) -> None:
         out = run(ts("B", None), size=5)
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="object does not support item assignment"):
             out.excluded["X"] = "y"  # type: ignore[index]
 
     def test_survivors_may_be_any_iterable_and_repeat(self) -> None:
@@ -325,7 +325,7 @@ class TestConstructionValidates:
             )
 
     def test_rank_key_refuses_a_missing_score(self) -> None:
-        with pytest.raises(ShortlistError):
+        with pytest.raises(ShortlistError, match="A has no score to rank"):
             rank_key(ts("A", None))
 
     def test_a_valid_shortlist_constructs(self) -> None:

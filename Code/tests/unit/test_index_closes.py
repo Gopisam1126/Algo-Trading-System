@@ -290,7 +290,7 @@ class TestTheFetch:
         def opener(request, timeout):
             raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, io.BytesIO())
 
-        with pytest.raises(IndexCloseMissingError):
+        with pytest.raises(IndexCloseMissingError, match="NSE has no index file"):
             fetch_index_closes(DEC2, opener=opener)
 
     def test_another_http_error_is_a_refusal(self) -> None:
@@ -482,7 +482,7 @@ class TestTheLoader:
 
     async def test_a_year_the_calendar_does_not_cover_is_refused(self, tmp_path: Path) -> None:
         loader, _store, asked = _loader(tmp_path)
-        with pytest.raises(HolidayDataError):
+        with pytest.raises(HolidayDataError, match="the loaded holiday list covers"):
             await loader.backfill(dt.date(2027, 1, 1), dt.date(2027, 1, 5))
         assert asked == []
 
@@ -514,7 +514,7 @@ class TestTheCommand:
         self, script: Any, capsys: Any
     ) -> None:
         url = "postgresql+psycopg://svc@localhost/algotrader"
-        with pytest.raises(SystemExit):
+        with pytest.raises(SystemExit, match=r"^2$"):
             script.main(["--start", "2026-12-02", "--end", "2026-12-01", "--database-url", url])
         err = capsys.readouterr().err
         assert "carries a password" not in err and "before --start" in err

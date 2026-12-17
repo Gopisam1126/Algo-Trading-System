@@ -242,7 +242,7 @@ class TestOneCacheManySessions:
         parent._session = _Session([])  # type: ignore[assignment]
         assert asyncio.run(parent.symbol_id("TCS")) == 8
         assert asyncio.run(parent.symbol_name(8)) == "TCS"
-        with pytest.raises(UnknownSymbolError):
+        with pytest.raises(UnknownSymbolError, match="was not called; guessing a tick would price"):
             parent.tick_size("INFY")  # a refresh REPLACES the master, on every sibling
 
     def test_the_sibling_reads_through_its_own_session(self) -> None:

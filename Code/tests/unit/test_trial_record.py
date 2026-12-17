@@ -77,9 +77,9 @@ def test_an_incoherent_trial_is_refused(overrides: dict[str, Any], match: str) -
 
 
 def test_an_unknown_origin_or_outcome_is_refused() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="is not a valid StrategyOrigin"):
         record(origin="SOMETHING_ELSE")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="is not a valid TrialOutcome"):
         record(outcome="MAYBE")
 
 

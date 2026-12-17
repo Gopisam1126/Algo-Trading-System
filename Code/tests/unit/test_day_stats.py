@@ -310,5 +310,5 @@ def test_statistics_are_a_frozen_record() -> None:
     _cid, orders = _trip("1000", "1010")
     stats = _stats(orders, [])
     assert isinstance(stats, DayStatistics)
-    with pytest.raises(AttributeError):
+    with pytest.raises(AttributeError, match="cannot assign to field"):
         stats.trades = ()  # type: ignore[misc]

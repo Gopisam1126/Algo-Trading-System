@@ -359,7 +359,7 @@ class TestEveryContainerFieldIsFrozen:
         """Not merely copied — actually immutable. A copy stops the caller;
         a proxy also stops anything that reaches the context later."""
         ctx = _ctx(open_positions=(_pos("PNB"),), correlations={"PNB": Decimal("0.1")})
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="object does not support item assignment"):
             ctx.correlations["PNB"] = Decimal("0.9")  # type: ignore[index]
 
     def test_a_bare_string_is_still_refused_for_a_sequence_field(self) -> None:
@@ -593,7 +593,9 @@ class TestASquareOffDeadlineIsAlwaysToday:
         """The end-to-end property. Before the guard, this context existed and
         check 14 passed on it."""
         engine = RiskEngine(checks=list(build_margin_timing_checks(min_minutes_to_squareoff=30)))
-        with pytest.raises(RiskContextError):
+        with pytest.raises(
+            RiskContextError, match=r"IST\. An intraday deadline is always the same"
+        ):
             engine.evaluate(
                 _rec(), _ctx(squareoff_deadline=dt.datetime(2030, 1, 1, 4, 0, tzinfo=dt.UTC))
             )

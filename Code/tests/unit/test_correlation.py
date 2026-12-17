@@ -13,7 +13,7 @@ import statistics
 from decimal import Decimal
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import given, reject, settings
 from hypothesis import strategies as st
 
 from algotrader.execution.risk.correlation import (
@@ -131,7 +131,7 @@ class TestPearson:
         try:
             rho = pearson(xs, ys)
         except CorrelationError:
-            return  # zero-variance input, correctly refused
+            reject()  # zero variance, correctly refused - but Hypothesis fails if every input is
         assert -1.0 <= rho <= 1.0
 
     #: A daily log return, at magnitudes a real one actually takes.
@@ -182,7 +182,7 @@ class TestPearson:
             base = pearson(xs, ys)
             scaled = pearson([x * scale + shift for x in xs], ys)
         except CorrelationError:
-            return
+            reject()  # zero variance, correctly refused - but Hypothesis fails if every input is
         assert base == pytest.approx(scaled, abs=1e-6)
 
 

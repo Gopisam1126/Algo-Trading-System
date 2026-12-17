@@ -310,7 +310,7 @@ class TestBarOHLCCoherence:
         ],
     )
     def test_incoherent_bars_rejected(self, name, o, h, low, c) -> None:
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError, match=r"is (above|below) (high|low)"):
             self._bar(o, h, low, c)
 
     def test_coherent_bar_accepted(self) -> None:
@@ -517,7 +517,7 @@ class TestAnUncoveredYearIsRefusedNotAnswered:
         from algotrader.common.calendar import HolidayDataError, MarketCalendar
 
         for calendar in (MarketCalendar(), MarketCalendar(frozenset({date(2026, 1, 26)}))):
-            with pytest.raises(HolidayDataError):
+            with pytest.raises(HolidayDataError, match="the loaded holiday list covers"):
                 calendar.is_trading_day(date(2026, 8, 20))
 
     def test_a_test_calendar_says_by_name_that_it_answers_for_every_year(self) -> None:
@@ -531,7 +531,7 @@ class TestAnUncoveredYearIsRefusedNotAnswered:
         path = Path(__file__).resolve().parents[2] / "config" / "nse_holidays.yaml"
         calendar = MarketCalendar.from_file(str(path))
         assert not calendar.is_trading_day(date(2026, 1, 26))
-        with pytest.raises(HolidayDataError):
+        with pytest.raises(HolidayDataError, match="the loaded holiday list covers"):
             calendar.is_trading_day(date(2027, 1, 5))
 
     def test_the_factory_refuses_a_missing_file(self, tmp_path: Path) -> None:

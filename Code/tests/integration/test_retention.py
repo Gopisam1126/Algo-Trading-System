@@ -420,7 +420,7 @@ class TestAnArchiveIsNeverOverwrittenWithLess:
             raise OSError("disk full")
 
         monkeypatch.setattr(retention.pq, "write_table", half_a_file)
-        with pytest.raises(OSError):
+        with pytest.raises(OSError, match="disk full"):
             await retention.archive_bars(session, tmp_path, start=BASE, end=LATER)
         assert len(retention.read_archive(first.path)) == 20, "the previous archive was damaged"
 

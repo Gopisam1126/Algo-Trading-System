@@ -187,7 +187,7 @@ class TestAPricedOrderNowReachesTheGrid:
         """Fail closed end to end: the repository raises, and the order does
         not reach the broker."""
         client = _RecordingKite()
-        with pytest.raises(UnknownSymbolError):
+        with pytest.raises(UnknownSymbolError, match="was not called; guessing a tick would price"):
             await _adapter(instruments, client).place_order(_limit_order("NOTLISTED", "1200.03"))
         assert client.calls == []
 
@@ -425,7 +425,8 @@ class TestTheGatewayAndTheRealOrderStoreAgree:
         }
         await repo.insert_submitting(row)
         await session.flush()
-        with pytest.raises(IntegrityError):
+        # The INSERT only raises at flush(), so both statements belong in the block.
+        with pytest.raises(IntegrityError, match="uq_client_order"):  # noqa: PT012
             await repo.insert_submitting({**row, "correlation_id": uuid.uuid4()})
             await session.flush()
         await session.rollback()

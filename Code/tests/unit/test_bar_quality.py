@@ -517,7 +517,7 @@ class TestCoverage:
         validator = _validator(calendar, Store(), None)
         with pytest.raises(ValueError, match="before start"):
             await validator.validate(TUE, MON)
-        with pytest.raises(HolidayDataError):
+        with pytest.raises(HolidayDataError, match="the loaded holiday list covers"):
             await validator.validate(dt.date(2027, 1, 4), dt.date(2027, 1, 5))
 
 

@@ -139,7 +139,8 @@ class TestTheUniqueViolationIsRecognisable:
     ) -> None:
         await positions.open_position(_position("INFY", 2))
         await session.flush()
-        with pytest.raises(Exception) as excinfo:
+        # is_slot_taken() below is the precise check; the INSERT only raises at flush().
+        with pytest.raises(Exception) as excinfo:  # noqa: PT011, PT012
             await positions.open_position(_position("TCS", 2))
             await session.flush()
         assert is_slot_taken(excinfo.value), (
@@ -156,7 +157,8 @@ class TestTheUniqueViolationIsRecognisable:
         position in a name already held."""
         await positions.open_position(_position("INFY", 1))
         await session.flush()
-        with pytest.raises(Exception) as excinfo:
+        # is_slot_taken() below is the precise check; the INSERT only raises at flush().
+        with pytest.raises(Exception) as excinfo:  # noqa: PT011, PT012
             await positions.open_position(_position("TCS", 1))
             await session.flush()
         assert is_slot_taken(excinfo.value, constraints=["uq_open_slot"])
@@ -301,7 +303,8 @@ class TestConcurrentSignalsCannotOverAllocate:
         """
         await positions.open_position(_position("INFY", 3))
         await session.flush()
-        with pytest.raises(Exception) as excinfo:
+        # is_slot_taken() below is the precise check; the INSERT only raises at flush().
+        with pytest.raises(Exception) as excinfo:  # noqa: PT011, PT012
             await positions.open_position(_position("TCS", 3))
             await session.flush()
         assert is_slot_taken(excinfo.value)

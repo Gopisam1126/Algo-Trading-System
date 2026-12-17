@@ -415,7 +415,7 @@ class TestWhenItMayRun:
 
     async def test_refused_on_a_day_with_no_session(self, h: Harness) -> None:
         saturday = dt.date(2026, 8, 29)
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="is not after the books closed"):
             await h.run(_ist(saturday, 16, 0))
         assert h.eod.due(_ist(saturday, 16, 0)) is None
 
@@ -555,7 +555,7 @@ class TestANotFlatDay:
     async def test_a_halt_that_cannot_be_armed_raises_so_it_is_retried(self, h: Harness) -> None:
         h.broker.positions = [_held()]
         h.halter.fail = True
-        with pytest.raises(ConnectionError):
+        with pytest.raises(ConnectionError, match="redis down"):
             await h.run()
 
     async def test_an_audit_that_raises_does_not_undo_the_halt(self, h: Harness) -> None:

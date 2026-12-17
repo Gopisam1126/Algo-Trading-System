@@ -109,7 +109,10 @@ def test_control_a_body_that_reads_is_not_refused_as_unfetchable(name: str) -> N
     try:
         fetch(*args, opener=lambda request, timeout: _Reads(TimeoutError()))
     except refusal as exc:
-        assert "could not be fetched" not in str(exc)
+        refused = str(exc)  # its own grounds are allowed
+    else:
+        refused = ""  # not refused at all is the plainest pass
+    assert "could not be fetched" not in refused
 
 
 def _defined_fetchers() -> set[str]:

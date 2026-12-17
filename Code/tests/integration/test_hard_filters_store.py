@@ -464,6 +464,12 @@ class TestTheTableStoresTheWordsAndNothingElse:
                 "pending) VALUES (%s, %s, %s, %s, %s)",
                 (T, sid, ["exclude_t2t", "min_price"], ["T2T", "below"], ["max_spread_pct"]),
             )
+            stored = conn.execute(
+                "SELECT excluded_by, reasons, pending FROM universe_filter "
+                "WHERE trade_date = %s AND symbol_id = %s",
+                (T, sid),
+            ).fetchone()
+            assert stored == (["exclude_t2t", "min_price"], ["T2T", "below"], ["max_spread_pct"])
             conn.rollback()
 
 

@@ -548,7 +548,7 @@ class TestLineage:
         assert set(store.rows) == {"orb_test_v1"}
 
     async def test_an_unregistered_id_has_no_lineage(self, registry: StrategyRegistry) -> None:
-        with pytest.raises(KeyError):
+        with pytest.raises(KeyError, match="never_registered"):
             await registry.lineage("never_registered")
 
     async def test_a_loop_written_into_the_table_is_reported_not_followed(
@@ -806,9 +806,9 @@ class TestTheStartupLoad:
     async def test_what_a_load_returns_cannot_be_edited(self, registry: StrategyRegistry) -> None:
         await registry.register(_base(), now=T0)
         loaded = await registry.load()
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="object does not support item assignment"):
             loaded.records["x"] = loaded.records["orb_test_v1"]  # type: ignore[index]
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="object does not support item assignment"):
             loaded.rejected["x"] = "y"  # type: ignore[index]
 
     def test_verify_row_accepts_exactly_what_row_for_writes(self) -> None:

@@ -136,7 +136,7 @@ class TestSealedWeeks:
         assert len(weeks[0].sessions) == 4
 
     def test_a_through_the_calendar_does_not_cover_is_refused(self) -> None:
-        with pytest.raises(HolidayDataError):
+        with pytest.raises(HolidayDataError, match="the loaded holiday list covers"):
             sealed_weeks(CAL, through=dt.date(2027, 1, 8), store_first=STORE_FIRST, count=1)
 
     def test_an_earlier_uncovered_year_is_where_the_walk_stops(self) -> None:
@@ -171,7 +171,10 @@ class TestSealedWeeks:
         ids=["not-a-monday", "no-session", "outside-the-week", "out-of-order"],
     )
     def test_a_week_is_checked_at_construction(self, monday, sessions) -> None:
-        with pytest.raises(ValueError):
+        with pytest.raises(
+            ValueError,
+            match=(r"is not a Monday|has no session|" r"lists sessions outside it or out of order"),
+        ):
             Week(monday, sessions)
 
 

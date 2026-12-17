@@ -238,9 +238,12 @@ class TestTheValidationRunIsARecord:
             "UPDATE strategy_validation SET observed_sharpe = 0.01",
             "DELETE FROM strategy_validation",
         ):
-            with pytest.raises(psycopg.errors.InsufficientPrivilege):
-                with owner.transaction(force_rollback=True):
-                    owner.execute("SET LOCAL ROLE algotrader_app")
+            with owner.transaction(force_rollback=True):
+                owner.execute("SET LOCAL ROLE algotrader_app")
+                with pytest.raises(
+                    psycopg.errors.InsufficientPrivilege,
+                    match="permission denied for table strategy_validation",
+                ):
                     owner.execute(sql)
 
     def test_the_control_it_may_still_add_one(self, url: str, owner: psycopg.Connection) -> None:
@@ -264,10 +267,10 @@ class TestTheValidationRunIsARecord:
             walk(owner, SID, state)
         weaker = {"observed_sharpe": Decimal("0.0001"), "max_drawdown_r": Decimal(1000)}
         refused = re.escape(f"recorded only while its strategy is VALIDATING; strategy {SID} is")
-        with pytest.raises(psycopg.errors.CheckViolation, match=refused + f" {state}"):
-            with owner.transaction(force_rollback=True):
-                if role:
-                    owner.execute(f"SET LOCAL ROLE {role}")
+        with owner.transaction(force_rollback=True):
+            if role:
+                owner.execute(f"SET LOCAL ROLE {role}")
+            with pytest.raises(psycopg.errors.CheckViolation, match=refused + f" {state}"):
                 _insert_run(owner, **weaker)
         runs = owner.execute(
             "SELECT observed_sharpe FROM strategy_validation WHERE strategy_id = %s", (SID,)
@@ -288,7 +291,9 @@ class TestTheValidationRunIsARecord:
                 (SID,),
             )  # open: the move is not committed yet
             gauntlet.execute("SET lock_timeout = '300ms'")
-            with pytest.raises(psycopg.errors.LockNotAvailable):
+            with pytest.raises(
+                psycopg.errors.LockNotAvailable, match="canceling statement due to lock timeout"
+            ):
                 _insert_run(gauntlet)
             gauntlet.rollback()
             mover.commit()
@@ -303,7 +308,7 @@ class TestTheValidationRunIsARecord:
         self, url: str, owner: psycopg.Connection, column: str, value: Decimal
     ) -> None:
         _register(url)
-        with pytest.raises(psycopg.errors.CheckViolation):
+        with pytest.raises(psycopg.errors.CheckViolation, match="violates check constraint"):
             _validation(owner, **{column: value})
 
     def test_the_repository_reads_the_baseline(self, url: str, owner: psycopg.Connection) -> None:
@@ -354,7 +359,7 @@ class TestTheFigures:
 
     def test_more_wins_than_trades_is_refused(self, url: str) -> None:
         _register(url)
-        with pytest.raises(Exception) as caught:
+        with pytest.raises(Exception, match="ck_strategy_performance_wins_within_trades") as caught:
             self._write(url, self._row(wins=31))
         assert isinstance(
             caught.value.__cause__ or caught.value.orig, psycopg.errors.CheckViolation

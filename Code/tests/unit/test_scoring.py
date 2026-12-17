@@ -586,9 +586,9 @@ class TestTheScoreIsReadOnly:
             weights=WEIGHTS,
             strengths={"A": _strength("0.8"), "B": _strength("0.4")},
         )
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="object does not support item assignment"):
             out["A"].weights[Component.TREND_ALIGNMENT] = D(1)  # type: ignore[index]
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="object does not support item assignment"):
             out["A"].readings[Component.TREND_ALIGNMENT] = Reading(D(1), "x")  # type: ignore[index]
 
 
@@ -624,9 +624,9 @@ class TestTheScoreAsAWhole:
             for i, (t, a, r, _) in enumerate(rows)
         }
         strengths = {f"S{i}": _strength(str(s)) for i, (*_, s) in enumerate(rows)}
-        for score in tradeability(
-            inputs, session=SESSION, weights=WEIGHTS, strengths=strengths
-        ).values():
+        scores = tradeability(inputs, session=SESSION, weights=WEIGHTS, strengths=strengths)
+        assert set(scores) == set(inputs)  # every candidate is scored
+        for score in scores.values():
             assert score.score is not None and D(0) <= score.score <= D(100)
             assert score.score == score.score.quantize(D("0.01"))
 

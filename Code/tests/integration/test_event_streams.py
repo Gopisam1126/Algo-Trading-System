@@ -56,15 +56,19 @@ class TestMaxlenIsMandatory:
 
     async def test_publish_without_maxlen_is_a_type_error(self, r: aioredis.Redis) -> None:
         """The signature must refuse it, not a runtime check."""
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="required keyword-only argument"):
             await stream.publish(r, STREAM, make_envelope())  # type: ignore[call-arg]
 
     async def test_zero_maxlen_is_rejected(self, r: aioredis.Redis) -> None:
-        with pytest.raises(stream.StreamError):
+        with pytest.raises(
+            stream.StreamError, match="Under noeviction an unbounded stream fills memory"
+        ):
             await stream.publish(r, STREAM, make_envelope(), maxlen=0)
 
     async def test_negative_maxlen_is_rejected(self, r: aioredis.Redis) -> None:
-        with pytest.raises(stream.StreamError):
+        with pytest.raises(
+            stream.StreamError, match="Under noeviction an unbounded stream fills memory"
+        ):
             await stream.publish(r, STREAM, make_envelope(), maxlen=-5)
 
     async def test_valid_maxlen_is_accepted(self, r: aioredis.Redis) -> None:
@@ -122,12 +126,12 @@ class TestEnvelope:
 
     def test_envelope_is_immutable(self) -> None:
         env = make_envelope()
-        with pytest.raises(Exception):  # noqa: B017 - pydantic raises ValidationError
+        with pytest.raises(Exception, match="Instance is frozen"):  # pydantic's ValidationError
             env.emitted_by = "someone-else"  # type: ignore[misc]
 
     def test_malformed_entry_raises_valueerror_not_something_exotic(self) -> None:
         """Consumers catch ValueError to dead-letter; anything else kills the loop."""
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="malformed stream entry"):
             Envelope.from_fields({"message_id": "not-a-uuid"})
 
     def test_a_decimal_comes_back_as_its_exact_string_never_a_float(self) -> None:
@@ -229,7 +233,7 @@ class TestConsumerGroups:
 
     @pytest.mark.parametrize("bad", ["", "A", "x y", "a:b", "-1", "x" * 33])
     async def test_an_unsafe_instance_is_refused(self, bad: str) -> None:
-        with pytest.raises(stream.StreamError):
+        with pytest.raises(stream.StreamError, match="ALGOTRADER_INSTANCE must"):
             stream.consumer_name("svc", instance=bad)
 
 

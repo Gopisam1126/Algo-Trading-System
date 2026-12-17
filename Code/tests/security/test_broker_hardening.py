@@ -113,7 +113,9 @@ class TestASymbolCannotForgeALogLine:
         ids=["newline", "crlf", "colon", "glob", "too-long", "empty"],
     )
     def test_a_hostile_symbol_does_not_construct(self, hostile: str) -> None:
-        with pytest.raises(ValidationError):
+        with pytest.raises(
+            ValidationError, match=r"is not a valid instrument symbol\. Allowed: letters"
+        ):
             _request(symbol=hostile)
 
     @pytest.mark.parametrize("real", ["INFY", "M&M", "BAJAJ-AUTO", "L&TFH", "NIFTY.NS", "IDEA_EQ"])
@@ -206,7 +208,10 @@ class TestTheClientFactoryGuardsTheCredential:
         reads as a broker problem rather than a missing login."""
         from algotrader.broker.kite import session as ksession
 
-        with pytest.raises(AuthenticationError):
+        with pytest.raises(
+            AuthenticationError,
+            match="no valid broker session; re-authentication is required before",
+        ):
             ksession.build_client(_auth())
 
     def test_reveal_sites_stay_confined_to_the_boundary(self) -> None:

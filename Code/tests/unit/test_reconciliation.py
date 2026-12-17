@@ -1362,7 +1362,7 @@ class TestAc9NoActionOnAPartialView:
         reconciler, broker, ledger, _p, halter = _reconciler(ledger=FakeLedger())
         ledger.fail = True
         broker.positions = [_pos("WIPRO", quantity=25, bought=25)]
-        with pytest.raises(ReconciliationReadError):
+        with pytest.raises(ReconciliationReadError, match="no action taken on a partial view"):
             _run(reconciler)
         assert halter.armed == []
 
@@ -2051,7 +2051,7 @@ class TestS12TheCancellerIsRequired:
             )
 
     def test_without_one_the_reconciler_cannot_be_built(self) -> None:
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="required keyword-only argument"):
             Reconciler(  # type: ignore[call-arg]
                 broker=FakeBroker(),
                 ledger=FakeLedger(),

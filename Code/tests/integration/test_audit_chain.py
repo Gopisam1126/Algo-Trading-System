@@ -154,7 +154,7 @@ class TestHashFunction:
         assert compute_row_hash(ts=utc, **common) == compute_row_hash(ts=ist, **common)
 
     def test_naive_timestamp_is_refused(self) -> None:
-        with pytest.raises(AuditError):
+        with pytest.raises(AuditError, match="a naive timestamp hashes ambiguously"):
             compute_row_hash(
                 prev_hash=GENESIS_HASH,
                 seq=1,
@@ -793,7 +793,7 @@ class TestBothEndsOfTheChainAreAnchored:
         assert not await verify_chain(session, start=start, after=wrong)
 
     async def test_a_head_with_an_end_is_refused(self, session: AsyncSession) -> None:
-        with pytest.raises(AuditError):
+        with pytest.raises(AuditError, match="checks the tail, which a window"):
             await verify_chain(session, end=dt.datetime(2030, 1, 1, tzinfo=dt.UTC), head=GENESIS)
 
     async def test_a_head_before_the_window_is_refused_not_claimed_checked(

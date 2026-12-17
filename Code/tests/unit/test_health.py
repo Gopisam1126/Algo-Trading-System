@@ -178,7 +178,7 @@ class TestHeartbeatWriter:
         assert len(beat.detail) <= 200
 
     def test_an_unsafe_service_name_is_refused_at_construction(self) -> None:
-        with pytest.raises(UnsafeKeyError):
+        with pytest.raises(UnsafeKeyError, match="is not safe to use in a Redis"):
             HeartbeatWriter(FakeRedis(), service="notifier:x")
 
     @pytest.mark.parametrize("ttl", [0, HEARTBEAT_TTL_SECONDS + 1])
@@ -228,7 +228,7 @@ class TestHeartbeatHealth:
         redis = FakeRedis()
         await _all_ready(redis)
         redis.fail = True
-        with pytest.raises(ConnectionError):
+        with pytest.raises(ConnectionError, match="redis down"):
             await HeartbeatHealth(redis).unhealthy_services(now=NOW)
 
     async def test_a_short_answer_from_redis_raises(self) -> None:
@@ -252,7 +252,7 @@ class TestHeartbeatHealth:
         assert answer == ("broker-proxy (no heartbeat)",)
 
     def test_an_unsafe_added_name_is_refused(self) -> None:
-        with pytest.raises(UnsafeKeyError):
+        with pytest.raises(UnsafeKeyError, match="is not safe to use in a Redis"):
             HeartbeatHealth(FakeRedis(), also=["*"])
 
 
