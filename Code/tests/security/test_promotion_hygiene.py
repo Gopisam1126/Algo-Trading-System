@@ -299,6 +299,7 @@ class FakeRepo:
         self.lands = True  # whether the push moves origin/QA
         self.tree_after = self.TREE  # QA's tree once the push lands
         self.pushes: list[tuple[str, ...]] = []
+        self.commits: list[tuple[str, ...]] = []
         self.qa = self.QA
 
     def git(self, *args: str, check: bool = True) -> str:
@@ -315,6 +316,7 @@ class FakeRepo:
                 self.qa = self.MADE
             return ""
         if cmd == "commit-tree":
+            self.commits.append(args)
             return self.MADE
         if cmd == "ls-tree":
             return ""
@@ -378,6 +380,19 @@ class TestThePromotionBehaves:
         assert refspec == f"{FakeRepo.MADE}:refs/heads/QA"
         assert not refspec.startswith("+"), "a leading + is a force push"
         assert not any(a in ("--force", "-f", "--force-with-lease") for a in push), push
+
+    def test_the_promotion_commit_carries_no_co_author_trailer(self, monkeypatch) -> None:
+        """The owner stopped Co-Authored-By trailers on 17 Dec 2026 for every new
+        commit, this script's included (earlier history keeps its own)."""
+        module, repo = _promote_module(), FakeRepo()
+        repo.install(module, monkeypatch)
+        assert module.main(["--from", "DEV", "--to", "QA"]) == 0
+        [commit] = repo.commits
+        message = commit[commit.index("-m") + 1]
+        assert message.startswith("Promote DEV to QA")
+        assert "minus Documents" in message, "the control: this is the real message"
+        assert "co-authored-by" not in message.lower()
+        assert not message.endswith("\n")
 
 
 class TestTheStripDoesNotDependOnWhereItIsStarted:

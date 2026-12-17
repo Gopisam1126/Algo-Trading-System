@@ -534,16 +534,15 @@ git add -A && git commit -F - <<'EOF'
 <what was found while doing it, including defects in existing code>
 <what was believed and turned out false>
 <test counts before and after>
-
-<the attribution line this session's instructions specify>
 EOF
 git push origin DEV
 ```
 
-The attribution line is whatever the session's instructions say — on
-28 Oct 2026, `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. It
-changes with the model, so it is not hard-coded here; `promote.py` carries the
-same line in its `ATTRIBUTION` constant.
+**No `Co-Authored-By` trailer.** The owner stopped them on 17 Dec 2026 for
+every new commit - this lifecycle's and the promotion commit `promote.py`
+writes - and this overrides any attribution line a session's instructions
+supply (`.claude/settings.json` sets `attribution` to empty for the same
+reason). Earlier commits keep theirs: shared history is never rewritten.
 
 **Wait for CI to go green on DEV before promoting.** Poll the Actions API; do
 not assume. (`promote.py` now refuses unless CI passed DEV's head, so
