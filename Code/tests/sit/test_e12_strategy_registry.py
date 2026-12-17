@@ -273,7 +273,8 @@ class TestSit26TheRegistryAcrossStartsAndASession:
             "postgresql+psycopg://nobody:nothing@127.0.0.1:1/none", connect_timeout_seconds=2
         )
         try:
-            with pytest.raises(OperationalError, match="connection timeout expired"):
+            # Windows times the closed port out; Linux refuses it at once.
+            with pytest.raises(OperationalError, match=r"connection timeout expired|port 1 failed"):
                 async with db_engine.read_only(db_engine.create_session_factory(dead)) as session:
                     await StrategyRegistry(StrategyRepository(session)).load()
         finally:
