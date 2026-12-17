@@ -74,7 +74,7 @@ class TestAICannotSizePositions:
 
     def test_recommendation_rejects_extra_fields(self) -> None:
         """extra='forbid' means sizing cannot be smuggled in dynamically."""
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
             Recommendation(  # type: ignore[call-arg]
                 correlation_id="00000000-0000-0000-0000-000000000000",
                 symbol="RELIANCE",
@@ -111,7 +111,7 @@ class TestSecretsCannotLeak:
     def test_cannot_be_pickled(self) -> None:
         import pickle
 
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="SecretString must not be pickled"):
             pickle.dumps(SecretString("hunter2", name="pw"))
 
     def test_reveal_is_explicit(self) -> None:
@@ -119,10 +119,9 @@ class TestSecretsCannotLeak:
 
     def test_exception_message_does_not_leak(self) -> None:
         secret = SecretString("hunter2", name="pw")
-        try:
+        with pytest.raises(RuntimeError, match="auth failed for") as caught:
             raise RuntimeError(f"auth failed for {secret}")
-        except RuntimeError as exc:
-            assert "hunter2" not in str(exc)
+        assert "hunter2" not in str(caught.value)
 
 
 def _credential_fields_typed_as_str(source: str) -> list[str]:
@@ -260,7 +259,7 @@ class TestNotificationSingleRecipient:
         assert len(NotificationConfig(recipients=["12345"]).recipients) == 1
 
     def test_multiple_recipients_rejected(self) -> None:
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError, match="item after validation, not"):
             NotificationConfig(recipients=["12345", "67890"])
 
 

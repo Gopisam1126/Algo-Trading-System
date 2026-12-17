@@ -30,7 +30,7 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
-from hypothesis import HealthCheck, given, settings
+from hypothesis import HealthCheck, assume, given, settings
 from hypothesis import strategies as st
 
 from algotrader.common.calendar import IST, MarketCalendar, load_holidays_with_status
@@ -191,7 +191,8 @@ def test_an_approval_risks_no_more_than_the_budget_and_has_a_protective_stop(
         assert (
             decision.sizing is None or decision.sizing.quantity == 0 or decision.reason is not None
         )
-        return
+    # assume, not return: Hypothesis fails a property no example ever reached.
+    assume(decision.approved)
     sizing = decision.sizing
     assert sizing is not None
     assert sizing.quantity > 0 and sizing.quantity % lot == 0, "a positive whole lot"
@@ -239,8 +240,8 @@ def test_an_approval_is_in_session_outside_no_trade_windows_and_has_runway(
     now = ist(minute // 60, minute % 60)
     deadline = CALENDAR.squareoff_deadline(DAY, is_cas_stock=cas)
     decision = evaluate(now=now, squareoff_deadline=deadline)
-    if not decision.approved:
-        return
+    # assume, not return: Hypothesis fails a property no example ever reached.
+    assume(decision.approved)
     local = now.astimezone(IST).time()
     assert dt.time(9, 15) <= local < dt.time(15, 30), f"approved outside the session at {local}"
     for start, end in CONFIG.execution.no_trade_windows:

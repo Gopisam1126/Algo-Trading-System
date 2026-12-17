@@ -139,7 +139,7 @@ class TestTheTransitions:
         assert sum(len(t) for t in TRANSITIONS.values()) == 23
 
     def test_the_table_cannot_be_rewritten(self) -> None:
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="object does not support item assignment"):
             TRANSITIONS[S.RETIRED] = frozenset({S.ACTIVE})  # type: ignore[index]
 
     @pytest.mark.parametrize(
@@ -173,7 +173,9 @@ class TestEachGate:
     def test_a_row_that_no_longer_matches_its_document_is_refused(self) -> None:
         store = Store()
         store.row["dsl_hash"] = "0" * 64
-        with pytest.raises(CorruptStrategyRowError):
+        with pytest.raises(
+            CorruptStrategyRowError, match="in the table, or a primitive default changed"
+        ):
             _move(store, S.VALIDATING)
         assert store.moves == []
 
@@ -323,7 +325,10 @@ class TestEachGate:
 
     def test_a_quarantined_strategy_can_only_be_retired(self) -> None:
         store = Store(S.QUARANTINED)
-        with pytest.raises(IllegalTransitionError):
+        with pytest.raises(
+            IllegalTransitionError,
+            match="strategy orb_classic cannot go from QUARANTINED to SHADOW",
+        ):
             _move(store, S.SHADOW)
         assert _move(store, S.RETIRED, PERSON).to_state is S.RETIRED
 
@@ -390,7 +395,9 @@ class TestTheEvidenceIsWellFormed:
         ],
     )
     def test_a_shadow_record_that_cannot_be(self, kw: dict[str, Any]) -> None:
-        with pytest.raises(LifecycleError):
+        with pytest.raises(
+            LifecycleError, match=r"is 0 to 1|is a finite Decimal|is a whole number from 0"
+        ):
             ShadowEvidence(
                 **{"sessions": 20, "agreement": Decimal("0.9"), "infeasible_signals": 0, **kw}
             )
@@ -399,7 +406,7 @@ class TestTheEvidenceIsWellFormed:
         "kw", [{"trades": -1}, {"expectancy_r": 0.2}, {"max_drawdown_r": Decimal("Infinity")}]
     )
     def test_a_paper_record_that_cannot_be(self, kw: dict[str, Any]) -> None:
-        with pytest.raises(LifecycleError):
+        with pytest.raises(LifecycleError, match=r"is a finite Decimal|is a whole number from 0"):
             PaperEvidence(
                 **{"trades": 30, "expectancy_r": Decimal(1), "max_drawdown_r": Decimal(1), **kw}
             )

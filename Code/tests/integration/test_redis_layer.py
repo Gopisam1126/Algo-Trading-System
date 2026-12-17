@@ -95,20 +95,22 @@ class TestLockTtlIsMandatory:
 
     def test_acquire_without_ttl_is_a_type_error(self) -> None:
         """Not a runtime check — the signature itself must refuse it."""
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="required positional argument"):
             locks.acquire_lock(None, "lock:x", "holder")  # type: ignore[call-arg]
 
     async def test_zero_ttl_is_rejected(self, r: aioredis.Redis) -> None:
-        with pytest.raises(locks.LockError):
+        with pytest.raises(locks.LockError, match="A non-expiring lock deadlocks slot allocation"):
             await locks.acquire_lock(r, "lock:x", "h", 0)
 
     async def test_negative_ttl_is_rejected(self, r: aioredis.Redis) -> None:
-        with pytest.raises(locks.LockError):
+        with pytest.raises(locks.LockError, match="A non-expiring lock deadlocks slot allocation"):
             await locks.acquire_lock(r, "lock:x", "h", -1)
 
     async def test_absurd_ttl_is_rejected(self, r: aioredis.Redis) -> None:
         """Catches seconds-passed-as-milliseconds, the likely real mistake."""
-        with pytest.raises(locks.LockError):
+        with pytest.raises(
+            locks.LockError, match=r"ms ceiling\. Nothing in this system legitimately holds"
+        ):
             await locks.acquire_lock(r, "lock:x", "h", locks.MAX_TTL_MS + 1)
 
     async def test_valid_ttl_is_accepted(self, r: aioredis.Redis) -> None:
@@ -154,7 +156,8 @@ class TestLockMutualExclusion:
                 assert second is False
 
     async def test_context_manager_releases_on_exception(self, r: aioredis.Redis) -> None:
-        with pytest.raises(ValueError, match="boom"):
+        # How the context manager exits on an exception is what is under test.
+        with pytest.raises(ValueError, match="boom"):  # noqa: PT012
             async with locks.lock(r, "lock:err", 10_000, holder="a") as got:
                 assert got
                 raise ValueError("boom")
@@ -195,11 +198,16 @@ class TestTokenBucket:
 
     async def test_impossible_request_is_rejected_not_looped(self, r: aioredis.Redis) -> None:
         """Asking for more than capacity can never succeed — fail fast, not spin."""
-        with pytest.raises(primitives.RateLimiterConfigError):
+        with pytest.raises(
+            primitives.RateLimiterConfigError, match="this can never succeed and would spin forever"
+        ):
             await primitives.take_token(r, "ratelimit:x", capacity=3, refill_per_second=1, count=4)
 
     async def test_zero_refill_is_rejected(self, r: aioredis.Redis) -> None:
-        with pytest.raises(primitives.RateLimiterConfigError):
+        with pytest.raises(
+            primitives.RateLimiterConfigError,
+            match="refill_per_second must be positive, or the bucket never",
+        ):
             await primitives.take_token(r, "ratelimit:x", capacity=3, refill_per_second=0)
 
 

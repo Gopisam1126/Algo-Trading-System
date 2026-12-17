@@ -48,13 +48,13 @@ class TestEnvProvider:
     ) -> None:
         """Returning None would be read downstream as "no credential needed"."""
         monkeypatch.delenv("KITE_API_KEY", raising=False)
-        with pytest.raises(SecretNotFoundError):
+        with pytest.raises(SecretNotFoundError, match="KITE_API_KEY"):
             EnvSecretsProvider().get("KITE_API_KEY")
 
     def test_an_empty_variable_counts_as_missing(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """`KITE_API_KEY=` in a .env is the most common way to "set" nothing."""
         monkeypatch.setenv("KITE_API_KEY", "")
-        with pytest.raises(SecretNotFoundError):
+        with pytest.raises(SecretNotFoundError, match="KITE_API_KEY"):
             EnvSecretsProvider().get("KITE_API_KEY")
 
     def test_every_missing_key_is_reported_at_once(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -179,7 +179,7 @@ class TestSopsProviderDoesNotLeakOnFailure:
         with (
             patch("shutil.which", return_value="/usr/bin/sops"),
             patch("subprocess.run", fake_run),
-            pytest.raises(SecretNotFoundError),
+            pytest.raises(SecretNotFoundError, match="KITE_API_KEY"),
         ):
             provider.get("KITE_API_KEY")
 
@@ -196,7 +196,7 @@ class TestProviderFactory:
 
     def test_vault_fails_closed_while_unimplemented(self) -> None:
         """Config names it and .env.example hints at it; it must not no-op."""
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(NotImplementedError, match="Vault provider not yet implemented"):
             build_provider("vault")
 
     def test_the_name_is_case_insensitive(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -235,7 +235,7 @@ class TestSecretStringCannotEscapeItsWrapper:
         object is exactly how a secret ends up somewhere unexpected."""
         import copy
 
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="SecretString must not be pickled"):
             copy.deepcopy(SecretString("hunter2hunter2", name="API_KEY"))
 
     def test_equality_does_not_leak_through_repr_on_failure(self) -> None:

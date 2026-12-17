@@ -139,7 +139,7 @@ class TestPriceAndTimeConversion:
         assert parsed == dt.datetime(2026, 8, 19, 3, 50, 0, tzinfo=dt.UTC)
 
     def test_an_unparseable_timestamp_raises(self) -> None:
-        with pytest.raises(mapping.MappingError):
+        with pytest.raises(mapping.MappingError, match="unparseable broker timestamp"):
             mapping.parse_broker_timestamp("not a time")
 
     def test_an_unknown_status_becomes_reconcile_required(self) -> None:
@@ -214,7 +214,7 @@ class TestTickRoundingHasADirection:
         )
 
     def test_a_zero_tick_raises_rather_than_dividing(self) -> None:
-        with pytest.raises(mapping.MappingError):
+        with pytest.raises(mapping.MappingError, match="tick size must be positive, got"):
             mapping.round_to_tick(Decimal("100"), Decimal(0), side=Side.BUY)
 
     def test_the_grid_assertion_agrees_with_the_rounding(self) -> None:
@@ -280,7 +280,7 @@ class TestOrderSubmission:
             auth=_auth(),
             client=FakeKite(place_order=kx.NetworkException("timeout")),
         )
-        with pytest.raises(AmbiguousOrderError):
+        with pytest.raises(AmbiguousOrderError, match="network failure during a mutating call"):
             await adapter.place_order(_request())
 
     async def test_modify_with_nothing_to_change_is_refused(self) -> None:
@@ -765,7 +765,7 @@ class TestTheBrokerBoundaryRefusesToGuessANumber:
         two tests that a helper returning a constant could both satisfy."""
         present = mapping.require_field({"debits": 0}, "debits", what="used margin")
         assert present == 0
-        with pytest.raises(mapping.MappingError):
+        with pytest.raises(mapping.MappingError, match="it is a payload that is not"):
             mapping.require_field({}, "debits", what="used margin")
 
 

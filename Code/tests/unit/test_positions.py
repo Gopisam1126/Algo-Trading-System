@@ -266,7 +266,7 @@ class TestAc1TheQuantityThatFilled:
     @pytest.mark.asyncio
     async def test_an_unfilled_entry_opens_nothing_at_all(self) -> None:
         manager, protector, store, mirror, _c = _manager()
-        with pytest.raises(NotFilledError):
+        with pytest.raises(NotFilledError, match=r"has filled nothing\. There is no position here"):
             await _open(manager, _order(filled=0, status=OrderStatus.CANCELLED), _sizing())
         assert manager.open_positions() == []
         assert store.inserts == []
@@ -362,7 +362,7 @@ class TestAc2ProtectionIsProved:
         manager, _p, _s, mirror, _c = _manager(
             protector=FakeProtector(raises=StopNotEstablishedError("stop refused"))
         )
-        with pytest.raises(StopNotEstablishedError):
+        with pytest.raises(StopNotEstablishedError, match="stop refused"):
             await _open(manager, _order(), _sizing())
         tracked = manager.tracked("INFY")
         assert isinstance(tracked, ExitingPosition)
@@ -376,7 +376,7 @@ class TestAc2ProtectionIsProved:
         This is the test that would fail the moment someone 'simplifies'
         ProtectedPosition to hold a Position and a boolean.
         """
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match=r"got Position\. A position is protected because"):
             ProtectedPosition(_position())  # type: ignore[arg-type]
 
     @pytest.mark.asyncio
@@ -418,7 +418,7 @@ class TestAc2ProtectionIsProved:
         manager, _p, _s, mirror, _c = _manager(
             protector=FakeProtector(raises=NakedPositionError("could not exit"))
         )
-        with pytest.raises(NakedPositionError):
+        with pytest.raises(NakedPositionError, match="could not exit"):
             await _open(manager, _order(), _sizing())
         assert isinstance(manager.tracked("INFY"), UnverifiedPosition)
         assert len(mirror.writes) == 1
@@ -430,7 +430,7 @@ class TestAc2ProtectionIsProved:
         manager, _p, _s, _m, _c = _manager(
             protector=FakeProtector(raises=StopUnverifiedError("read failed"))
         )
-        with pytest.raises(StopUnverifiedError):
+        with pytest.raises(StopUnverifiedError, match="read failed"):
             await _open(manager, _order(), _sizing())
         assert isinstance(manager.tracked("INFY"), UnverifiedPosition)
 
@@ -445,7 +445,7 @@ class TestAc3TheExitMustFill:
         manager, _p, store, mirror, _c = _manager(
             protector=FakeProtector(raises=StopNotEstablishedError("stop refused"))
         )
-        with pytest.raises(StopNotEstablishedError):
+        with pytest.raises(StopNotEstablishedError, match="stop refused"):
             await _open(manager, _order(), _sizing())
         return manager, store, mirror
 
@@ -709,7 +709,9 @@ class TestReplayingAFill:
         and THAT is what has to stop the re-open."""
         manager, protector, _s, _m, _c = _manager(store=RecordingStore(rows=[_row()]))
         await manager.restore()
-        with pytest.raises(PositionAlreadyHeldError):
+        with pytest.raises(
+            PositionAlreadyHeldError, match=r"Nothing was opened\. Re-opening would put a second"
+        ):
             await _open(manager, _order(), _sizing())
         assert protector.attached == []
 
@@ -719,7 +721,7 @@ class TestReplayingAFill:
         else is true. The fill is the more specific answer."""
         manager, _p, _s, _m, _c = _manager()
         await _open(manager, _order(), _sizing())
-        with pytest.raises(NotFilledError):
+        with pytest.raises(NotFilledError, match=r"has filled nothing\. There is no position here"):
             await _open(manager, _order(filled=0), _sizing())
 
     @pytest.mark.asyncio
@@ -743,7 +745,9 @@ class TestAFillThroughItsOwnStop:
         """A long that fills BELOW its approved stop is already past it. No stop
         can be placed that would not trigger instantly."""
         manager, protector, _s, _m, _c = _manager()
-        with pytest.raises(UnprotectableFillError):
+        with pytest.raises(
+            UnprotectableFillError, match=r"on the wrong side of entry\. The holding"
+        ):
             await _open(manager, _order(price="1180.0000"), _sizing(stop="1186.4500"))
         assert len(protector.exited) == 1
         target, because = protector.exited[0]
@@ -758,7 +762,9 @@ class TestAFillThroughItsOwnStop:
         """A row claiming a stop that is not on the protective side of entry
         would be a false record. The exit order carries the correlation_id."""
         manager, _p, store, mirror, _c = _manager()
-        with pytest.raises(UnprotectableFillError):
+        with pytest.raises(
+            UnprotectableFillError, match=r"on the wrong side of entry\. The holding"
+        ):
             await _open(manager, _order(price="1180.0000"), _sizing(stop="1186.4500"))
         assert store.inserts == []
         assert mirror.writes == []
@@ -766,14 +772,18 @@ class TestAFillThroughItsOwnStop:
     @pytest.mark.asyncio
     async def test_the_stop_is_never_attached_for_it(self) -> None:
         manager, protector, _s, _m, _c = _manager()
-        with pytest.raises(UnprotectableFillError):
+        with pytest.raises(
+            UnprotectableFillError, match=r"on the wrong side of entry\. The holding"
+        ):
             await _open(manager, _order(price="1186.4500"), _sizing(stop="1186.4500"))
         assert protector.attached == [], "a stop was attached at the entry price"
 
     @pytest.mark.asyncio
     async def test_a_short_that_fills_above_its_stop_is_also_exited(self) -> None:
         manager, protector, _s, _m, _c = _manager()
-        with pytest.raises(UnprotectableFillError):
+        with pytest.raises(
+            UnprotectableFillError, match=r"on the wrong side of entry\. The holding"
+        ):
             await _open(
                 manager,
                 _order(side=Side.SELL, price="1220.0000"),
@@ -887,7 +897,9 @@ class TestTheCountersExistOnTheRealMetrics:
     @pytest.mark.asyncio
     async def test_an_unprotectable_fill_is_counted_separately(self) -> None:
         manager, _p, _s, _m, _c = _manager()
-        with pytest.raises(UnprotectableFillError):
+        with pytest.raises(
+            UnprotectableFillError, match=r"on the wrong side of entry\. The holding"
+        ):
             await _open(manager, _order(price="1180.0000"), _sizing())
         assert _counter("unprotectable_fills_total") == 1
         assert _counter("positions_opened_total") == 0

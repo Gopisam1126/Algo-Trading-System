@@ -82,3 +82,14 @@ repos:
         entry: python scripts/hooks/doc_claims.py
         pass_filenames: false
         files: (\.md$|^Code/tests/unit/test_doc_claims\.py$|^Code/src/algotrader/)
+
+      - id: claude-settings
+        name: Claude Code settings still wire the push and secret guard
+        # The guard (scripts/hooks/claude_guard.py) refuses a push to PROD or QA
+        # and a staged .env before Claude Code runs the command - but only while
+        # the project settings wire it. QA does not carry those settings, so the
+        # suite cannot check them; this does, on DEV, whenever either changes.
+        language: python
+        entry: python scripts/hooks/claude_guard.py --check-settings
+        pass_filenames: false
+        files: ^(\.claude/settings\.json|scripts/hooks/claude_guard\.py)$

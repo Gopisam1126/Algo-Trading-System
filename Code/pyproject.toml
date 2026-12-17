@@ -165,6 +165,15 @@ select = [
     "C4",        # comprehensions
     "DTZ",       # naive-datetime detection — important: all timestamps must be tz-aware
     "RUF",
+    # A test that cannot fail (E22-S11, 17 Dec 2026). Each was found in the
+    # suite and fixed; the rules keep them out. tests/security/test_test_hygiene.py
+    # checks the shapes ruff has no rule for.
+    "PT011",     # pytest.raises(ValueError) with no match: any ValueError passes
+    "PT012",     # several statements in a raises block: the wrong one can raise
+    "PT015",     # assert False / assert constant
+    "PT016",     # pytest.fail() with no message
+    "PT017",     # an assert inside except: skipped whenever nothing raises
+    "PLR0124",   # x == x
 ]
 ignore = [
     "S101",      # assert is fine in tests
@@ -211,6 +220,10 @@ addopts = "--strict-markers --strict-config"
 # two wrong diagnoses before a dump named it (tests/sit, E15-S09). It reports; it
 # does not kill, so a slow test still finishes.
 faulthandler_timeout = 300
+# A model holding a value of the wrong type serialises with only this warning -
+# model_copy(update=...) skips validation. The live_config double did it for
+# every test that used it (20 warnings) until E22-S11; now it fails the test.
+filterwarnings = ["error:Pydantic serializer warnings:UserWarning"]
 markers = [
     "unit: fast, no I/O",
     "property: Hypothesis property-based tests",

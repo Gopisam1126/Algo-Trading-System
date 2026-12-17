@@ -69,11 +69,10 @@ def test_the_env_rule_matches_at_any_depth(path: str, refused: bool) -> None:
 
 
 def test_no_local_hook_needs_a_shell() -> None:
-    for hook_id, hook in _hooks().items():
-        if hook["repo"] == "local":
-            assert not re.search(r"\b(bash|sh|cmd|powershell)\b", str(hook.get("entry", ""))), (
-                hook_id
-            )
+    local = {hook_id: hook for hook_id, hook in _hooks().items() if hook["repo"] == "local"}
+    assert local, "no local hook - nothing was checked"
+    for hook_id, hook in local.items():
+        assert not re.search(r"\b(bash|sh|cmd|powershell)\b", str(hook.get("entry", ""))), hook_id
 
 
 def test_ruff_is_the_version_ci_runs() -> None:

@@ -745,7 +745,7 @@ class TestARange:
         calendar does not know (E04-S09). Refused before any request."""
         fetch = _Fetch()
         first = calendar.trading_days_between(dt.date(2026, 1, 1), dt.date(2026, 1, 9))[0]
-        with pytest.raises(HolidayDataError):
+        with pytest.raises(HolidayDataError, match="the loaded holiday list covers"):
             await _sync(calendar, tmp_path, fetch=fetch).backfill(first, dt.date(2026, 1, 9))
         assert fetch.asked == []
 
@@ -800,7 +800,7 @@ class TestTheCommand:
         self, script: Any, capsys: Any
     ) -> None:
         url = "postgresql+psycopg://svc@localhost/algotrader"
-        with pytest.raises(SystemExit):
+        with pytest.raises(SystemExit, match=r"^2$"):
             script.main(["--start", "2026-11-27", "--end", "2026-11-25", "--database-url", url])
         err = capsys.readouterr().err
         assert "carries a password" not in err and "before --start" in err
@@ -826,5 +826,5 @@ class TestTheCommand:
         assert caught.value.code == 2
 
     def test_a_date_that_is_not_one(self, script: Any) -> None:
-        with pytest.raises(SystemExit):
+        with pytest.raises(SystemExit, match=r"^2$"):
             script.main(["--date", "27-11-2026", "--database-url", "x"])

@@ -495,7 +495,9 @@ class TestTheAcceptedTwistedAdvisories:
                 )
 
     def test_every_audit_is_skip_editable_and_not_strict(self) -> None:
-        for site, lines in self._audit_commands().items():
+        commands = self._audit_commands()
+        assert all(commands.values()), f"an audit site has no pip-audit command: {commands}"
+        for site, lines in commands.items():
             for line in lines:
                 assert "--skip-editable" in line, f"{site}: `{line}`"
                 assert "--strict" not in line, f"{site}: `{line}`"

@@ -131,7 +131,10 @@ class TestRestoreEqualsRewarm:
         restored = IndicatorSet(symbol="INFY", timeframe=Timeframe.M5)
         restored.restore(json.loads(json.dumps(live.snapshot())))
 
-        for name, value in live.values().items():
+        values = live.values()
+        # All-None on both sides would match and prove nothing about restore.
+        assert any(v is not None for v in values.values()), "300 bars warmed nothing"
+        for name, value in values.items():
             other = restored.values()[name]
             if value is None:
                 assert other is None, f"{name}: live None, restored {other}"
@@ -150,7 +153,9 @@ class TestRestoreEqualsRewarm:
         for bar in bars[300:]:
             live.update(bar)
             restored.update(bar)
-        for name, value in live.values().items():
+        values = live.values()
+        assert any(v is not None for v in values.values()), "320 bars warmed nothing"
+        for name, value in values.items():
             other = restored.values()[name]
             if value is not None:
                 assert other is not None and abs(value - other) < 1e-9, name

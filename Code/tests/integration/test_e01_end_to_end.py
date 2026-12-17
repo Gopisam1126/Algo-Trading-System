@@ -455,7 +455,8 @@ class TestCrossComponentContracts:
         # established what it was named for, while reading as though it had.
         # Found during E14-S08, whose whole design depends on this exception
         # being recognisable (EPIC01_TECHNICAL_SPEC 8.4).
-        with pytest.raises(Exception) as excinfo:
+        # is_slot_taken() below is the precise check; the INSERT only raises at flush().
+        with pytest.raises(Exception) as excinfo:  # noqa: PT011, PT012
             await positions.open_position({**base, "symbol": "BBB"})
             await db.flush()
         assert is_slot_taken(excinfo.value), (

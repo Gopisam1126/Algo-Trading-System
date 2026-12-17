@@ -80,7 +80,7 @@ class TestAc1TheDiagramIsLegalAndEverythingElseIsRefused:
     def test_moves_outside_the_table_are_refused(
         self, current: OrderStatus, target: OrderStatus
     ) -> None:
-        with pytest.raises(IllegalTransitionError):
+        with pytest.raises(IllegalTransitionError, match="illegal order transition"):
             assert_legal(current, target)
 
     def test_the_refusal_names_both_states(self) -> None:
@@ -129,7 +129,7 @@ class TestAc2TerminalIsForever:
         becomes cancelled erases a position that exists in the market, and
         nothing downstream would go looking for it.
         """
-        with pytest.raises(IllegalTransitionError):
+        with pytest.raises(IllegalTransitionError, match="illegal order transition"):
             assert_legal(state, target)
 
 
@@ -254,7 +254,7 @@ class TestTheTableCannotBeSwitchedOffAtRuntime:
     """
 
     def test_a_row_cannot_be_replaced(self) -> None:
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="object does not support item assignment"):
             ALLOWED_TRANSITIONS[OrderStatus.FILLED] = frozenset(  # type: ignore[index]
                 {OrderStatus.OPEN}
             )
@@ -263,14 +263,14 @@ class TestTheTableCannotBeSwitchedOffAtRuntime:
         """Deleting is as effective as rewriting: a missing key raises KeyError
         inside `is_legal`, turning every transition check for that state into a
         crash rather than a decision."""
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="object does not support item deletion"):
             del ALLOWED_TRANSITIONS[OrderStatus.OPEN]  # type: ignore[attr-defined]
 
     def test_the_targets_themselves_cannot_be_extended(self) -> None:
         """The values are frozensets, so there is no in-place add either.
         Immutable all the way down, not just at the top level."""
         assert isinstance(allowed_targets(OrderStatus.FILLED), frozenset)
-        with pytest.raises(AttributeError):
+        with pytest.raises(AttributeError, match="object has no attribute"):
             allowed_targets(OrderStatus.OPEN).add(OrderStatus.SUBMITTED)  # type: ignore[attr-defined]
 
     def test_it_still_reads_normally(self) -> None:

@@ -760,7 +760,8 @@ class TestCapabilityIsVerifiedAtLoadTime:
 
     def test_higher_tf_trend_only_offers_computed_timeframes(self) -> None:
         spec = REGISTRY.get("higher_tf_trend_is")
-        choices = next(p for p in spec.params if p.name == "timeframe").choices or []
+        choices = next(p for p in spec.params if p.name == "timeframe").choices
+        assert choices, "higher_tf_trend_is offers no timeframe choice - nothing checked"
         for name in choices:
             assert Timeframe(name) in DEFAULT_CAPABILITIES.timeframes
 

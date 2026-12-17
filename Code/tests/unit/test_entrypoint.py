@@ -69,7 +69,7 @@ class TestTheLineIsSafe:
             refuse("x", ["", "   "])
 
     def test_a_credential_in_a_reason_is_scrubbed(self, caplog: pytest.LogCaptureFixture) -> None:
-        with caplog.at_level(logging.ERROR), pytest.raises(SystemExit):
+        with caplog.at_level(logging.ERROR), pytest.raises(SystemExit, match=r"^78$"):
             refuse("execution-svc", [f"could not connect to {DSN}"])
         assert "hunter2" not in caplog.text
 
@@ -81,18 +81,18 @@ class TestTheLineIsSafe:
         keep = MAX_DETAIL - 24
         reason = "x" * (keep - DSN.index("@") - 1) + " " + DSN
         assert "hunter2" in reason[:keep] and "@" not in reason[:keep]  # control
-        with caplog.at_level(logging.ERROR), pytest.raises(SystemExit):
+        with caplog.at_level(logging.ERROR), pytest.raises(SystemExit, match=r"^78$"):
             refuse("execution-svc", [reason])
         assert "hunter2" not in caplog.text
 
     def test_a_newline_cannot_forge_a_second_line(self, caplog: pytest.LogCaptureFixture) -> None:
-        with caplog.at_level(logging.ERROR), pytest.raises(SystemExit):
+        with caplog.at_level(logging.ERROR), pytest.raises(SystemExit, match=r"^69$"):
             not_built("x", "reason\nCRITICAL kill switch disarmed by operator")
         (message,) = caplog.messages
         assert "\n" not in message and "\\n" in message
 
     def test_a_long_reason_is_bounded(self, caplog: pytest.LogCaptureFixture) -> None:
-        with caplog.at_level(logging.ERROR), pytest.raises(SystemExit):
+        with caplog.at_level(logging.ERROR), pytest.raises(SystemExit, match=r"^78$"):
             refuse("x", ["y" * 100_000])
         (message,) = caplog.messages
         assert len(message) < MAX_DETAIL + 100
@@ -143,6 +143,6 @@ def test_logging_is_installed_when_nothing_has_installed_it(
     monkeypatch.setattr(entrypoint, "start_process", lambda service, **_: installed.append(service))
     root = logging.getLogger()
     monkeypatch.setattr(root, "handlers", [])
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit, match=r"^69$"):
         not_built("notifier", "E19-S01")
     assert installed == ["notifier"]

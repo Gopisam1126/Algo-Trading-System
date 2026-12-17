@@ -105,9 +105,9 @@ class TestOrmDoesNotLeak:
             CODE_ROOT / "src" / "algotrader" / name
             for name in ("ingest", "signals", "execution", "premarket", "strategy")
         ]
-        existing = [str(p) for p in targets if p.exists()]
-        if not existing:
-            pytest.skip("service packages not implemented yet (Phase 1+)")
+        missing = [p.name for p in targets if not p.exists()]
+        assert not missing, f"service packages not found, so not checked: {missing}"
+        existing = [str(p) for p in targets]
 
         result = subprocess.run(
             ["grep", "-rn", "import sqlalchemy", *existing],
@@ -115,7 +115,8 @@ class TestOrmDoesNotLeak:
             text=True,
             check=False,
         )
-        assert result.returncode != 0, f"ORM leaked into a service:\n{result.stdout}"
+        # grep exits 1 for no match, 0 for a match and 2 for an error: only 1 passes.
+        assert result.returncode == 1, f"ORM leaked into a service (or grep failed):\n{result}"
 
     async def test_repositories_return_plain_dicts(
         self, session: AsyncSession, instruments: InstrumentRepository
@@ -142,7 +143,7 @@ class TestSymbolTranslation:
         self, instruments: InstrumentRepository
     ) -> None:
         """Silently skipping an unknown symbol loses market data with no error."""
-        with pytest.raises(UnknownSymbolError):
+        with pytest.raises(UnknownSymbolError, match=r"is not in the instruments table\. Bars"):
             await instruments.symbol_id("NOTLISTED")
 
     async def test_cache_avoids_repeat_queries(
@@ -609,7 +610,8 @@ class TestPositionSlots:
         await positions.open_position({**base, "symbol": "INFY"})
         await session.flush()
 
-        with pytest.raises(Exception) as excinfo:
+        # is_slot_taken() below is the precise check; the INSERT only raises at flush().
+        with pytest.raises(Exception) as excinfo:  # noqa: PT011, PT012
             await positions.open_position({**base, "symbol": "TCS"})
             await session.flush()
         assert is_slot_taken(excinfo.value, constraints=["uq_open_slot"])

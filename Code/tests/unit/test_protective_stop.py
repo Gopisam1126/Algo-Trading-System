@@ -308,7 +308,7 @@ class TestAc2AFailedStopClosesThePosition:
     async def test_a_refused_stop_closes_at_market(self) -> None:
         gateway = FakeGateway()
         gateway.stop_fails_with = RuntimeError("broker said no")
-        with pytest.raises(StopNotEstablishedError):
+        with pytest.raises(StopNotEstablishedError, match="stop for INFY could not be submitted"):
             await _attacher(gateway).attach(_position(), trade_date=TRADE_DATE, now=NOW)
         assert len(gateway.exits) == 1, "the position was left open"
 
@@ -340,7 +340,7 @@ class TestAc2AFailedStopClosesThePosition:
 
         gateway = FakeGateway()
         gateway.stop_fails_with = AmbiguousOrderError("timed out")
-        with pytest.raises(StopNotEstablishedError):
+        with pytest.raises(StopNotEstablishedError, match="stop for INFY could not be submitted"):
             await _attacher(gateway).attach(_position(), trade_date=TRADE_DATE, now=NOW)
         assert len(gateway.exits) == 1
 
@@ -355,14 +355,14 @@ class TestAc2AFailedStopClosesThePosition:
         gateway = FakeGateway()
         gateway.stop_fails_with = RuntimeError("no")
         position = _position(quantity=41)
-        with pytest.raises(StopNotEstablishedError):
+        with pytest.raises(StopNotEstablishedError, match="stop for INFY could not be submitted"):
             await _attacher(gateway).attach(position, trade_date=TRADE_DATE, now=NOW)
         assert gateway.exit_orders[0].quantity == position.quantity == 41
 
     async def test_the_exit_is_a_market_order_on_the_opposite_side(self) -> None:
         gateway = FakeGateway()
         gateway.stop_fails_with = RuntimeError("no")
-        with pytest.raises(StopNotEstablishedError):
+        with pytest.raises(StopNotEstablishedError, match="stop for INFY could not be submitted"):
             await _attacher(gateway).attach(_position(), trade_date=TRADE_DATE, now=NOW)
         sent = gateway.exit_orders[0]
         assert sent.order_type is OrderType.MARKET
@@ -439,7 +439,7 @@ class TestAc3AcceptanceIsNotLiveness:
         gateway.stop_fails_with = RuntimeError("timed out")
         cid = stop_client_order_id(_position(), trade_date=TRADE_DATE)
         gateway.orderbook[cid] = _order(cid, status=OrderStatus.OPEN)  # it did land
-        with pytest.raises(StopNotEstablishedError):
+        with pytest.raises(StopNotEstablishedError, match="stop for INFY could not be submitted"):
             await _attacher(gateway).attach(_position(), trade_date=TRADE_DATE, now=NOW)
         assert gateway.cancelled == [cid]
         assert len(gateway.exits) == 1
@@ -453,7 +453,9 @@ class TestAc3AcceptanceIsNotLiveness:
                 raise ConnectionError("broker read timed out")
 
         gateway = Unreadable()
-        with pytest.raises(StopUnverifiedError):
+        with pytest.raises(
+            StopUnverifiedError, match="the position is booked unverified for reconciliation"
+        ):
             await _attacher(gateway).attach(_position(), trade_date=TRADE_DATE, now=NOW)
         assert gateway.exits == [], "an exit beside a possibly-live stop would double it"
 
@@ -462,7 +464,9 @@ class TestAc3AcceptanceIsNotLiveness:
         it might use."""
         gateway = FakeGateway()
         gateway.auto_list = False
-        with pytest.raises(StopNotEstablishedError):
+        with pytest.raises(
+            StopNotEstablishedError, match=r"but is absent from the orderbook\. The position"
+        ):
             await _attacher(gateway).attach(_position(), trade_date=TRADE_DATE, now=NOW)
 
 
@@ -472,7 +476,7 @@ class TestAc4AFailedCloseHaltsTheSession:
         gateway, halter = FakeGateway(), FakeHalter()
         gateway.stop_fails_with = RuntimeError("no stop")
         gateway.exit_fails_with = RuntimeError("no exit either")
-        with pytest.raises(NakedPositionError):
+        with pytest.raises(NakedPositionError, match="The session is halted; this position needs"):
             await _attacher(gateway, halter).attach(_position(), trade_date=TRADE_DATE, now=NOW)
         assert len(halter.armed) == 1
 
@@ -484,7 +488,7 @@ class TestAc4AFailedCloseHaltsTheSession:
         gateway, halter = FakeGateway(), FakeHalter()
         gateway.stop_fails_with = RuntimeError("no stop")
         gateway.exit_fails_with = RuntimeError("no exit")
-        with pytest.raises(NakedPositionError):
+        with pytest.raises(NakedPositionError, match="The session is halted; this position needs"):
             await _attacher(gateway, halter).attach(_position(), trade_date=TRADE_DATE, now=NOW)
         reason, detail, armed_by = halter.armed[0]
         assert reason is HaltReason.NAKED_POSITION
@@ -516,7 +520,7 @@ class TestAc4AFailedCloseHaltsTheSession:
         trading."""
         gateway, halter = FakeGateway(), FakeHalter()
         gateway.stop_fails_with = RuntimeError("no stop")
-        with pytest.raises(StopNotEstablishedError):
+        with pytest.raises(StopNotEstablishedError, match="stop for INFY could not be submitted"):
             await _attacher(gateway, halter).attach(_position(), trade_date=TRADE_DATE, now=NOW)
         assert halter.armed == []
 
@@ -529,7 +533,7 @@ class TestAc4AFailedCloseHaltsTheSession:
         gateway, halter = FakeGateway(), FakeHalter()
         gateway.stop_fails_with = RuntimeError("no stop")
         gateway.auto_list_exit = False
-        with pytest.raises(NakedPositionError):
+        with pytest.raises(NakedPositionError, match="The session is halted; this position needs"):
             await _attacher(gateway, halter).attach(_position(), trade_date=TRADE_DATE, now=NOW)
         assert len(gateway.exits) == 1, "the exit was submitted"
         assert halter.armed[0][0] is HaltReason.NAKED_POSITION
@@ -540,7 +544,7 @@ class TestAc4AFailedCloseHaltsTheSession:
         gateway.auto_list_exit = False
         cid = _exit_cid(_position(), TRADE_DATE)
         gateway.orderbook[cid] = _order(cid, status=OrderStatus.REJECTED)
-        with pytest.raises(NakedPositionError):
+        with pytest.raises(NakedPositionError, match="The session is halted; this position needs"):
             await _attacher(gateway, halter).attach(_position(), trade_date=TRADE_DATE, now=NOW)
         assert len(halter.armed) == 1
 
@@ -558,7 +562,9 @@ class TestAc5FailuresAreVisibleWithoutADatabase:
         gateway = FakeGateway()
         gateway.stop_fails_with = RuntimeError("broker said no")
         with caplog.at_level(logging.CRITICAL):
-            with pytest.raises(StopNotEstablishedError):
+            with pytest.raises(
+                StopNotEstablishedError, match="stop for INFY could not be submitted"
+            ):
                 await _attacher(gateway).attach(_position(), trade_date=TRADE_DATE, now=NOW)
         assert any("NAKED POSITION" in r.getMessage() for r in caplog.records)
 
@@ -567,7 +573,9 @@ class TestAc5FailuresAreVisibleWithoutADatabase:
         gateway.stop_fails_with = RuntimeError("no")
         gateway.exit_fails_with = RuntimeError("no")
         with caplog.at_level(logging.CRITICAL):
-            with pytest.raises(NakedPositionError):
+            with pytest.raises(
+                NakedPositionError, match="The session is halted; this position needs"
+            ):
                 await _attacher(gateway).attach(_position(), trade_date=TRADE_DATE, now=NOW)
         assert any("COULD NOT BE CLOSED" in r.getMessage() for r in caplog.records)
 
@@ -575,7 +583,7 @@ class TestAc5FailuresAreVisibleWithoutADatabase:
         gateway, metrics = FakeGateway(), FakeMetrics()
         gateway.stop_fails_with = RuntimeError("no")
         gateway.exit_fails_with = RuntimeError("no")
-        with pytest.raises(NakedPositionError):
+        with pytest.raises(NakedPositionError, match="The session is halted; this position needs"):
             await _attacher(gateway, metrics=metrics).attach(
                 _position(), trade_date=TRADE_DATE, now=NOW
             )
@@ -597,7 +605,7 @@ class TestAc5FailuresAreVisibleWithoutADatabase:
 
         gateway = FakeGateway()
         gateway.stop_fails_with = RuntimeError("no stop")
-        with pytest.raises(StopNotEstablishedError):
+        with pytest.raises(StopNotEstablishedError, match="stop for INFY could not be submitted"):
             await _attacher(gateway, metrics=BadMetrics()).attach(
                 _position(), trade_date=TRADE_DATE, now=NOW
             )
@@ -717,7 +725,7 @@ class TestTheCountersExistOnTheRealMetrics:
         gateway.stop_fails_with = RuntimeError("no stop")
         gateway.exit_fails_with = RuntimeError("no exit")
 
-        with pytest.raises(NakedPositionError):
+        with pytest.raises(NakedPositionError, match="The session is halted; this position needs"):
             asyncio.run(
                 _attacher(gateway, metrics=metrics).attach(
                     _position(), trade_date=TRADE_DATE, now=NOW

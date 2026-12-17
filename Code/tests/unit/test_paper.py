@@ -319,7 +319,9 @@ class TestMargin:
 
     async def test_margin_required_with_no_quote_is_a_failed_read(self) -> None:
         _client, _tape, _, adapter = _paper()
-        with pytest.raises(BrokerError):
+        with pytest.raises(
+            BrokerError, match="broker returned unusable data: PAPER: no fresh quote"
+        ):
             await adapter.margin_required("INFY", side=Side.BUY)
 
 
@@ -400,7 +402,9 @@ class TestRefusals:
         tape.set("INFY", "1200.00")
         order_id = await adapter.place_order(_request())
         await adapter.fetch_orderbook()
-        with pytest.raises(OrderRejectedError):
+        with pytest.raises(
+            OrderRejectedError, match="broker rejected the request as invalid: Order cannot"
+        ):
             await adapter.cancel_order(order_id)
 
     def test_an_unprotected_market_order_is_refused_by_the_client_too(self) -> None:
@@ -446,7 +450,10 @@ class TestRefusals:
             "market_protection": -1,
         }
         args[field] = value
-        with pytest.raises(kx.InputException):
+        with pytest.raises(
+            kx.InputException,
+            match=(r"models regular NSE MIS orders only|" r"tag must be alphanumeric"),
+        ):
             client.place_order(**args)
 
 
@@ -515,7 +522,15 @@ class TestConfig:
         ],
     )
     def test_a_config_that_would_flatter_or_break_the_simulation_is_refused(self, kw) -> None:
-        with pytest.raises(ValueError):
+        with pytest.raises(
+            ValueError,
+            match=(
+                r"margin_rate must be in|"
+                r"max_quote_age_seconds must be positive|"
+                r"opening_cash must be positive|"
+                r"slippage_bps cannot be negative"
+            ),
+        ):
             PaperConfig(**kw)
 
 

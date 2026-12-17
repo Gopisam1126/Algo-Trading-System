@@ -190,5 +190,5 @@ class TestSnappingRejectsNonsenseTicks:
         from algotrader.strategy.primitives.evaluators import PrimitiveError
 
         for bad in (Decimal("0"), Decimal("-0.05")):
-            with pytest.raises(PrimitiveError):
+            with pytest.raises(PrimitiveError, match="tick size must be positive, got"):
                 snap_stop(price, bad, direction)

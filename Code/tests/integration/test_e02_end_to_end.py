@@ -185,7 +185,7 @@ class TestTheAmbiguousFailureRecoveryLoop:
         adapter = KiteTradingAdapter(auth=_auth(), client=client, limiter=limiter)
 
         client.fail_next = kx.NetworkException("connection reset")
-        with pytest.raises(AmbiguousOrderError):
+        with pytest.raises(AmbiguousOrderError, match="network failure during a mutating call"):
             await adapter.place_order(_request())
 
         # The order exists at the broker despite the exception.
@@ -204,7 +204,7 @@ class TestTheAmbiguousFailureRecoveryLoop:
             auth=_auth(), client=client, limiter=BrokerRateLimiter(r, RateLimitConfig())
         )
         client.fail_next = TimeoutError("read timeout")
-        with pytest.raises(AmbiguousOrderError):
+        with pytest.raises(AmbiguousOrderError, match="network failure during a mutating call"):
             await adapter.place_order(_request())
 
         for _ in range(3):
@@ -227,7 +227,9 @@ class TestTheAmbiguousFailureRecoveryLoop:
         )
         await adapter.place_order(_request())
         await adapter.place_order(_request())  # same id — the bug we defend against
-        with pytest.raises(DuplicateBrokerOrderError):
+        with pytest.raises(
+            DuplicateBrokerOrderError, match="do not place anything else for this id"
+        ):
             await adapter.find_by_client_order_id(CLIENT_ORDER_ID)
 
 
@@ -272,7 +274,9 @@ class TestTheRateLimiterGatesTheRealOrderPath:
             limiter=BrokerRateLimiter(r, RateLimitConfig(orders_per_second=1, order_burst=1)),
         )
         await adapter.place_order(_request(client_order_id="a" * 32))
-        with pytest.raises(RateLimitError):
+        with pytest.raises(
+            RateLimitError, match="order rate limit reached; refused rather than queued"
+        ):
             await adapter.place_order(_request(client_order_id="b" * 32))
         assert len(client.placed) == 1
 
@@ -421,7 +425,7 @@ class TestForeignOrdersDoNotBlindReconciliation:
             auth=_auth(), client=client, limiter=BrokerRateLimiter(r, RateLimitConfig())
         )
         client.fail_next = kx.NetworkException("reset")
-        with pytest.raises(AmbiguousOrderError):
+        with pytest.raises(AmbiguousOrderError, match="network failure during a mutating call"):
             await adapter.place_order(_request())
         client._book.insert(
             0,
@@ -453,7 +457,9 @@ class TestTheSessionGatesEverything:
             auth=_auth(), client=client, limiter=BrokerRateLimiter(r, RateLimitConfig())
         )
         client.fail_next = kx.OrderException("insufficient funds", code=400)
-        with pytest.raises(OrderRejectedError):
+        with pytest.raises(
+            OrderRejectedError, match="broker rejected the order: insufficient funds"
+        ):
             await adapter.place_order(_request())
 
     async def test_an_expired_session_refuses_before_any_broker_call(self) -> None:

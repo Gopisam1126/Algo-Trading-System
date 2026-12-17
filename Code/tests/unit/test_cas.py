@@ -506,7 +506,7 @@ class TestThePublicationWindow:
     ) -> None:
         end = dt.datetime.combine(session, ends, tzinfo=IST)
         nxt = session + dt.timedelta(days=3)
-        with pytest.raises(MasterError):
+        with pytest.raises(MasterError, match="IST: it is not the end-of-day file"):
             check_written(end, session=session, governs=nxt)
         check_written(end + dt.timedelta(seconds=1), session=session, governs=nxt)
 
@@ -750,7 +750,7 @@ class TestOneTradeDate:
         assert f"began on {FIRST_CAS_DAY}" in result.detail and asked == []
 
     async def test_an_uncovered_year_raises(self, calendar, tmp_path) -> None:
-        with pytest.raises(HolidayDataError):
+        with pytest.raises(HolidayDataError, match="the loaded holiday list covers"):
             await _sync(calendar, tmp_path).sync_day(dt.date(2027, 1, 4))
 
     async def test_an_instrument_master_that_cannot_be_the_right_one_refuses(

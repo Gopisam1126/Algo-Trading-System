@@ -213,7 +213,7 @@ class TestSwingDetection:
         assert find_swings([_bar(0, "100", "99")], lookback=2) == ([], [])
 
     def test_a_nonsensical_lookback_is_refused(self) -> None:
-        with pytest.raises(LevelError):
+        with pytest.raises(LevelError, match="swing lookback must"):
             find_swings([], lookback=0)
 
 

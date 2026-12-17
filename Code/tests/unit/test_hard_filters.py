@@ -661,7 +661,7 @@ class TestAVerdictTheTableWouldRefuseCannotBeHeld:
 
     def test_a_built_report_cannot_be_rewritten_in_place(self) -> None:
         report = _report({"AAA": _verdict(_status(is_t2t=True))})
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="object does not support item assignment"):
             report.verdicts["AAA"] = _verdict()  # type: ignore[index]
         assert report.survivors == ()
 

@@ -97,13 +97,13 @@ class TestMandatoryExits:
     def test_missing_stop_is_rejected(self) -> None:
         doc = self._base()
         doc["exit"] = {"time": {"primitive": "squareoff_deadline"}}
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError, match=r"exit\.stop\s+Field required"):
             StrategyDocument.model_validate(doc)
 
     def test_missing_time_exit_is_rejected(self) -> None:
         doc = self._base()
         doc["exit"] = {"stop": {"primitive": "atr_stop", "params": {"multiplier": 1.5}}}
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError, match=r"exit\.time\s+Field required"):
             StrategyDocument.model_validate(doc)
 
     def test_wrong_time_exit_is_rejected(self) -> None:
@@ -146,7 +146,7 @@ class TestHypothesisRequired:
         }
 
     def test_boilerplate_hypothesis_rejected(self) -> None:
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError, match="String should have at least"):
             StrategyDocument.model_validate(
                 self._with_hypothesis(
                     {
@@ -158,7 +158,7 @@ class TestHypothesisRequired:
             )
 
     def test_too_short_hypothesis_rejected(self) -> None:
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError, match="String should have at least"):
             StrategyDocument.model_validate(
                 self._with_hypothesis(
                     {
@@ -282,7 +282,7 @@ class TestNoCodeExecution:
         assert not issubclass(captured[0], yaml.UnsafeLoader)
 
     def test_strategy_document_forbids_extra_fields(self) -> None:
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
             StrategyDocument.model_validate(
                 {
                     "id": "x_strat",
@@ -436,7 +436,7 @@ class TestParametersAreWhatTheyClaim:
             params=[ParamSpec(name="tag", type="str")],
         )
         for bad in (123, "", "x" * 65):
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError, match=r"'tag' must be (1\.\.64 characters|a string)"):
                 spec.validate_params({"tag": bad})
         spec.validate_params({"tag": "fine"})
 
@@ -477,7 +477,14 @@ class TestDeclaredConstraintsAreWellFormed:
     def test_applicability_that_reads_as_a_restriction_but_is_not_is_refused(
         self, applicability
     ) -> None:
-        with pytest.raises(ValidationError):
+        with pytest.raises(
+            ValidationError,
+            match=(
+                r"Input should be a finite number|"
+                r"List should have at least 1 item|"
+                r"every sector must be a non-blank name"
+            ),
+        ):
             StrategyDocument.model_validate(_doc(applicability=applicability))
 
 

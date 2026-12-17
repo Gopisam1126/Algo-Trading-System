@@ -390,7 +390,7 @@ class TestTheStoresTheLoopReads:
             repo = PositionRepository(await _as_app(session), None)  # type: ignore[arg-type]
             assert await repo.entries_on(DAY, "orb_a", "SLAAA") == 2
             assert await repo.entries_on(DAY, "orb_a", "SLCCC") == 0
-            with pytest.raises(UnknownSymbolError):
+            with pytest.raises(UnknownSymbolError, match="NOTLISTED"):
                 await repo.entries_on(DAY, "orb_a", "NOTLISTED")
 
     async def test_a_shadow_signal_is_a_row_under_the_application_role(

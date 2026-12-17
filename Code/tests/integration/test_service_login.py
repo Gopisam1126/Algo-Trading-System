@@ -84,7 +84,9 @@ class TestConnectedAsTheServicesNothingRewritesTheRecord:
     )
     def test_it_is_refused(self, deployed_database: dict[str, str], statement: str) -> None:
         with psycopg.connect(_plain(deployed_database["svc"]), autocommit=True) as conn:
-            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            with pytest.raises(
+                psycopg.errors.InsufficientPrivilege, match="permission denied for table"
+            ):
                 conn.execute(statement)
 
     def test_the_control_it_can_do_its_job(self, deployed_database: dict[str, str]) -> None:
@@ -132,7 +134,9 @@ class TestTheServicesRefuseALoginThatCould:
         self, deployed_database: dict[str, str], monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("DATABASE_URL", deployed_database["owner"])
-        with pytest.raises(LeastPrivilegeError):
+        with pytest.raises(
+            LeastPrivilegeError, match="is a superuser; can create roles; bypasses row-level"
+        ):
             asyncio.run(open_service_engine(DatabaseConfig()))
 
     def test_open_service_engine_returns_an_engine_for_the_services_login(

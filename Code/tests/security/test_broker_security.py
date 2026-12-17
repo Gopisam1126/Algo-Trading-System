@@ -141,7 +141,10 @@ class TestTheAccessTokenNeverRenders:
     def test_asking_for_a_token_without_a_session_raises(self) -> None:
         """Returning None would let a caller send an unauthenticated request and
         read the resulting 403 as a market condition."""
-        with pytest.raises(AuthenticationError):
+        with pytest.raises(
+            AuthenticationError,
+            match="no valid broker session; re-authentication is required before",
+        ):
             _auth().token()
 
     def test_an_expired_session_refuses_the_token(self) -> None:
@@ -156,15 +159,17 @@ class TestReadOnlyMeansReadOnly:
         return KiteMarketDataAdapter(auth=_auth(), client=object())
 
     async def test_place_order_is_refused(self, read_only: KiteMarketDataAdapter) -> None:
-        with pytest.raises(PermissionError):
+        with pytest.raises(
+            PermissionError, match="this adapter is read-only; only execution-svc may place"
+        ):
             await read_only.place_order(_market_request())
 
     async def test_modify_order_is_refused(self, read_only: KiteMarketDataAdapter) -> None:
-        with pytest.raises(PermissionError):
+        with pytest.raises(PermissionError, match="this adapter is read-only"):
             await read_only.modify_order("240101000000001")
 
     async def test_cancel_order_is_refused(self, read_only: KiteMarketDataAdapter) -> None:
-        with pytest.raises(PermissionError):
+        with pytest.raises(PermissionError, match="this adapter is read-only"):
             await read_only.cancel_order("240101000000001")
 
     def test_the_trading_adapter_does_not_inherit_the_guard(self) -> None:
@@ -298,7 +303,10 @@ class TestMarketProtectionCannotBeSkipped:
             order_type=OrderType.SLM, trigger_price=Decimal("990"), market_protection=Decimal(-1)
         )
         stripped = request.model_copy(update={"market_protection": None})
-        with pytest.raises(OrderRejectedError):
+        with pytest.raises(
+            OrderRejectedError,
+            match="SLM requires market_protection; Zerodha rejects unprotected market orders",
+        ):
             adapter._build_params(stripped)
 
     def test_a_limit_order_needs_no_protection(self) -> None:

@@ -255,6 +255,14 @@ guesses.
 - **Put the reasoning in the docstring** — what breaks if this fails, and how
   it was found. A test nobody understands gets deleted during the next
   refactor.
+- **A test must be able to fail.** The E22-S11 audit (17 Dec 2026) found the
+  shapes that pass while proving nothing: an assertion only inside a loop over
+  a collection that can be empty; a Hypothesis test that returns early (use
+  `assume()`); `pytest.raises(ValueError)` with no `match=` (any ValueError
+  passes, including one from an earlier check); several statements inside a
+  raises block; an assert inside `except`; a mock "assertion" such as
+  `called_once_with`. Ruff (PT011, PT012, PT015-PT017, PLR0124) and
+  `tests/security/test_test_hygiene.py` refuse them on every run.
 
 ---
 
@@ -385,6 +393,14 @@ DEV → QA, so PROD cannot be reached through it (28 Oct 2026 — it previously
 accepted any target). After promoting, it confirms the QA tree is DEV's minus
 the stripped paths.
 
+A hand-typed `git push` reaches neither gate. Since 17 Dec 2026 Claude Code
+runs `scripts/hooks/claude_guard.py` before every shell command (wired in
+`.claude/settings.json`, beside deny rules): a push naming PROD or QA in any
+form, a force push, a push hidden in a git alias, and staging a `.env` file or
+`data/` are refused before they run. It reads command text, so a push inside
+a script is beyond it - GitHub branch protection on PROD (the owner's action)
+is the gate that covers every route.
+
 ---
 
 ## 9. Blockers and corrections
@@ -489,6 +505,9 @@ Every entry cost real time here. The rung or phase that catches it is named.
 | Tests using the holiday-list defect as their fixture | Passed for the wrong reason; went quiet when fixed | §4.1 |
 | Tests calling a helper rather than the path that calls it | Coverage was 100% | Rung 4 mutation |
 | A fixture wiping a shared table | Passed alone | §4.1 |
+| 25 loops whose only assertions could run zero times, SIT invariants among them | Green with 0 skipped | E22-S11 audit; §4.1 |
+| A double putting a str in an enum field with `model_copy(update=)` | Right by accident: the str equalled the value; only a warning | pytest `filterwarnings` |
+| No golden value for the audit hash or client order id | Every test computed its expectation with the code under test | `test_hash_vectors.py` |
 
 ---
 

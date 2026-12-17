@@ -350,7 +350,7 @@ class TestAC8OrderAndRegistration:
         """A percentage and a count side by side is exactly the signature where
         a positional call swaps them and a 3-trade streak gets compared against
         3% of capital."""
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="positional arguments but"):
             build_loss_checks(Decimal("3.0"), 3)  # type: ignore[misc]
 
     def test_the_daily_limit_is_reported_before_the_streak(self) -> None:

@@ -123,7 +123,7 @@ class TestTheTables:
     ) -> None:
         with psycopg.connect(_plain(svc[0]), autocommit=True) as conn:
             self._run_row(conn)
-            with pytest.raises(psycopg.errors.CheckViolation):
+            with pytest.raises(psycopg.errors.CheckViolation, match="violates check constraint"):
                 conn.execute(
                     f"INSERT INTO premarket_checkpoint (trade_date, stage, {columns}) "
                     f"VALUES (%s, 'sync', {values})",
@@ -140,13 +140,20 @@ class TestTheTables:
                 " 'COMPLETED', now(), '{}', 1, now(), now(), %s)",
                 (DAY, "a" * 64),
             )
+            stored = conn.execute(
+                "SELECT status, inputs_digest FROM premarket_checkpoint"
+                " WHERE trade_date = %s AND stage = 'sync'",
+                (DAY,),
+            ).fetchall()
+            assert stored == [("COMPLETED", "a" * 64)]
 
     @pytest.mark.parametrize("stage", ["Sync", "1sync", "a-b", "a" * 33])
     def test_a_stage_name_is_a_key(self, svc: tuple[str, str], stage: str) -> None:
         with psycopg.connect(_plain(svc[0]), autocommit=True) as conn:
             self._run_row(conn)
             with pytest.raises(
-                (psycopg.errors.CheckViolation, psycopg.errors.StringDataRightTruncation)
+                (psycopg.errors.CheckViolation, psycopg.errors.StringDataRightTruncation),
+                match=r"ck_premarket_checkpoint_stage_name|value too long",
             ):
                 conn.execute(
                     "INSERT INTO premarket_checkpoint (trade_date, stage, status, deadline_at,"
@@ -157,13 +164,17 @@ class TestTheTables:
     def test_a_degraded_day_says_why_and_a_finished_one_when(self, svc: tuple[str, str]) -> None:
         with psycopg.connect(_plain(svc[0]), autocommit=True) as conn:
             self._run_row(conn)
-            with pytest.raises(psycopg.errors.CheckViolation):
+            with pytest.raises(
+                psycopg.errors.CheckViolation, match="ck_premarket_run_degraded_says_why"
+            ):
                 conn.execute(
                     "UPDATE premarket_run SET status = 'DEGRADED', finished_at = now() "
                     "WHERE trade_date = %s",
                     (DAY,),
                 )
-            with pytest.raises(psycopg.errors.CheckViolation):
+            with pytest.raises(
+                psycopg.errors.CheckViolation, match="ck_premarket_run_finished_when_ended"
+            ):
                 conn.execute(
                     "UPDATE premarket_run SET status = 'COMPLETE' WHERE trade_date = %s", (DAY,)
                 )
@@ -362,6 +373,7 @@ class TestOneRunPerDay:
     ) -> None:
         engine = db_engine.create_engine_from_url(svc[1])
         other = PremarketRunRepository(engine)
+        acquired = False
         try:
             async with repo.lock(DAY):
                 with psycopg.connect(_plain(svc[0]), autocommit=True) as owner:
@@ -371,11 +383,16 @@ class TestOneRunPerDay:
                     assert len(pids) == 1
                     owner.execute("SELECT pg_terminate_backend(%s)", (pids[0][0],))
                 async with other.lock(DAY):  # the dead holder's lock went with it
-                    pass
-        except Exception as exc:  # the first holder's own unlock fails: its connection is gone
-            assert not isinstance(exc, PipelineBusyError), exc
+                    acquired = True
+        except Exception:
+            # Only the first holder's own unlock may fail - its connection is gone.
+            # Anything before the second lock was taken - PipelineBusyError, or this
+            # test's own assert on the lock count - is the failure it looks like.
+            if not acquired:
+                raise
         finally:
             await engine.dispose()
+        assert acquired
 
     async def test_the_pipeline_refuses_a_second_run(
         self, svc: tuple[str, str], repo: PremarketRunRepository
@@ -389,7 +406,7 @@ class TestOneRunPerDay:
                     calendar=CAL,
                     clock=_clock,
                 )
-                with pytest.raises(PipelineBusyError):
+                with pytest.raises(PipelineBusyError, match="another pre-market run holds"):
                     await pipeline.run(DAY, fingerprint=FP)
             assert await repo.run_record(DAY) is None  # refused before it wrote anything
         finally:

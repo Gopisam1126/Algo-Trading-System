@@ -305,7 +305,7 @@ class TestOneDownloadPerFile:
         fetch.raises[("nifty50", SOURCES[0])] = OSError("reset")
         memo = once(fetch)
         for _ in range(2):
-            with pytest.raises(OSError):
+            with pytest.raises(OSError, match=r"^reset$"):
                 memo("nifty50", SOURCES[0])
         del fetch.raises[("nifty50", SOURCES[0])]
         assert memo("nifty50", SOURCES[0]) == memo("nifty50", SOURCES[0]) == _file("nifty50")
@@ -366,13 +366,13 @@ class TestTheBaseRefused:
 
     def test_a_store_gap_fails_the_stage_and_writes_no_verdict(self, world: World) -> None:
         world.filters.raises = StoreGapError("the store holds no daily bars for 1 of the 20")
-        with pytest.raises(StoreGapError):
+        with pytest.raises(StoreGapError, match="the store holds no daily bars"):
             world.run()
         assert world.stored == []
 
     def test_a_day_the_filters_cannot_judge_fails_the_stage(self, world: World) -> None:
         world.filters.raises = HardFilterError("2026-12-15 is not a trading day")
-        with pytest.raises(HardFilterError):
+        with pytest.raises(HardFilterError, match="is not a trading day"):
             world.run()
         assert world.stored == []
 
@@ -553,7 +553,7 @@ class TestTheSectors:
                 raise ConnectionError("the database is down")
 
         world.sectors = Down()
-        with pytest.raises(ConnectionError):
+        with pytest.raises(ConnectionError, match="the database is down"):
             world.run()
         assert world.stored == []
 

@@ -82,14 +82,18 @@ class TestPositionSafety:
         self, conn: psycopg.Connection, symbol_id: int
     ) -> None:
         """A naked position is the single most expensive failure. Nothing may create one."""
-        with pytest.raises(psycopg.errors.NotNullViolation):
+        with pytest.raises(
+            psycopg.errors.NotNullViolation, match='null value in column "stop_price"'
+        ):
             _insert_position(conn, symbol_id, stop_price=None)
 
     def test_br7_position_without_squareoff_deadline_is_rejected(
         self, conn: psycopg.Connection, symbol_id: int
     ) -> None:
         """Without a deadline the broker force-closes at an arbitrary auction price."""
-        with pytest.raises(psycopg.errors.NotNullViolation):
+        with pytest.raises(
+            psycopg.errors.NotNullViolation, match='null value in column "squareoff_deadline"'
+        ):
             _insert_position(conn, symbol_id, squareoff_deadline=None)
 
     def test_a_valid_position_is_accepted(self, conn: psycopg.Connection, symbol_id: int) -> None:
@@ -104,7 +108,7 @@ class TestPositionSafety:
         self, conn: psycopg.Connection, symbol_id: int
     ) -> None:
         """A CLOSED row with no exit price or reason is an unauditable hole."""
-        with pytest.raises(psycopg.errors.CheckViolation):
+        with pytest.raises(psycopg.errors.CheckViolation, match="ck_positions_closed_complete"):
             _insert_position(conn, symbol_id, status="CLOSED")
 
 
@@ -124,14 +128,14 @@ class TestSlotDiscipline:
         assert second is not None
 
         _insert_position(conn, symbol_id, slot_index=3)
-        with pytest.raises(psycopg.errors.UniqueViolation):
+        with pytest.raises(psycopg.errors.UniqueViolation, match="uq_open_slot"):
             _insert_position(conn, int(second[0]), slot_index=3)
 
     def test_the_same_symbol_cannot_be_held_twice(
         self, conn: psycopg.Connection, symbol_id: int
     ) -> None:
         _insert_position(conn, symbol_id, slot_index=0)
-        with pytest.raises(psycopg.errors.UniqueViolation):
+        with pytest.raises(psycopg.errors.UniqueViolation, match="uq_open_symbol"):
             _insert_position(conn, symbol_id, slot_index=1)
 
     def test_a_closed_position_frees_its_slot(
@@ -148,6 +152,11 @@ class TestSlotDiscipline:
             exit_reason="TARGET",
         )
         _insert_position(conn, symbol_id, slot_index=5, status="OPEN")
+        held = conn.execute(
+            "SELECT status FROM positions WHERE symbol_id = %s AND slot_index = 5 ORDER BY status",
+            (symbol_id,),
+        ).fetchall()
+        assert [row[0] for row in held] == ["CLOSED", "OPEN"]  # both rows, one slot
 
 
 class TestOrderIntegrity:
@@ -176,19 +185,19 @@ class TestOrderIntegrity:
         """This constraint is what makes query-don't-retry safe after a timeout."""
         cid = f"cid-{uuid.uuid4().hex[:12]}"
         self._insert_order(conn, symbol_id, client_order_id=cid)
-        with pytest.raises(psycopg.errors.UniqueViolation):
+        with pytest.raises(psycopg.errors.UniqueViolation, match="uq_client_order"):
             self._insert_order(conn, symbol_id, client_order_id=cid)
 
     def test_br12_filled_cannot_exceed_ordered(
         self, conn: psycopg.Connection, symbol_id: int
     ) -> None:
         """Catches a broker-response parsing bug before it corrupts sizing."""
-        with pytest.raises(psycopg.errors.CheckViolation):
+        with pytest.raises(psycopg.errors.CheckViolation, match="ck_orders_fill_not_over"):
             self._insert_order(conn, symbol_id, quantity=10, filled_quantity=11)
 
     def test_invalid_side_is_rejected(self, conn: psycopg.Connection, symbol_id: int) -> None:
         """`side` is a CHECK-constrained enum, not a free string."""
-        with pytest.raises(psycopg.errors.CheckViolation):
+        with pytest.raises(psycopg.errors.CheckViolation, match="ck_orders_side_enum"):
             self._insert_order(conn, symbol_id, side="SIDEWAYS")
 
 
@@ -216,7 +225,9 @@ class TestBarIntegrity:
     ) -> None:
         """A duplicate bar double-counts volume and corrupts every indicator."""
         self._insert_bar(conn, symbol_id)
-        with pytest.raises(psycopg.errors.UniqueViolation):
+        with pytest.raises(
+            psycopg.errors.UniqueViolation, match="duplicate key value violates unique constraint"
+        ):
             self._insert_bar(conn, symbol_id)
 
     @pytest.mark.parametrize(
@@ -237,11 +248,11 @@ class TestBarIntegrity:
         model entirely, and this is the one data-quality rule whose violation
         corrupts everything downstream without raising anything.
         """
-        with pytest.raises(psycopg.errors.CheckViolation):
+        with pytest.raises(psycopg.errors.CheckViolation, match="ck_ohlcv_ohlc_coherent"):
             self._insert_bar(conn, symbol_id, **kw)
 
     def test_negative_volume_is_rejected(self, conn: psycopg.Connection, symbol_id: int) -> None:
-        with pytest.raises(psycopg.errors.CheckViolation):
+        with pytest.raises(psycopg.errors.CheckViolation, match="ck_ohlcv_volume_non_negative"):
             self._insert_bar(conn, symbol_id, volume=-1)
 
 
@@ -254,18 +265,24 @@ class TestAppendOnlyEnforcement:
 
     def test_br3_decision_log_cannot_be_deleted(self, conn: psycopg.Connection) -> None:
         conn.execute("SET ROLE algotrader_app")
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        with pytest.raises(
+            psycopg.errors.InsufficientPrivilege, match="permission denied for table decision_log"
+        ):
             conn.execute("DELETE FROM decision_log")
 
     def test_br3_decision_log_cannot_be_updated(self, conn: psycopg.Connection) -> None:
         conn.execute("SET ROLE algotrader_app")
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        with pytest.raises(
+            psycopg.errors.InsufficientPrivilege, match="permission denied for table decision_log"
+        ):
             conn.execute("UPDATE decision_log SET outcome = 'TAMPERED'")
 
     def test_br4_strategy_trials_cannot_be_deleted(self, conn: psycopg.Connection) -> None:
         """Deleting failed trials corrupts the Deflated Sharpe denominator."""
         conn.execute("SET ROLE algotrader_app")
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        with pytest.raises(
+            psycopg.errors.InsufficientPrivilege, match="permission denied for table strategy_trial"
+        ):
             conn.execute("DELETE FROM strategy_trial")
 
     def test_decision_log_can_still_be_inserted(self, conn: psycopg.Connection) -> None:
@@ -317,7 +334,9 @@ class TestStrategyApprovalGate:
         conn.execute(f"INSERT INTO strategy ({cols}) VALUES ({ph})", tuple(values.values()))
 
     def test_br5_active_without_approval_is_rejected(self, conn: psycopg.Connection) -> None:
-        with pytest.raises(psycopg.errors.CheckViolation):
+        with pytest.raises(
+            psycopg.errors.CheckViolation, match="may not be ACTIVE: no approval of this"
+        ):
             self._insert_strategy(conn, state="ACTIVE")
 
     def test_br5_active_with_approval_is_accepted(self, conn: psycopg.Connection) -> None:
@@ -340,7 +359,9 @@ class TestStrategyApprovalGate:
         """A CHECK, not an application rule — so a bad UPDATE cannot promote one either."""
         sid = f"strat-{uuid.uuid4().hex[:8]}"
         self._insert_strategy(conn, id=sid, state="DRAFT")
-        with pytest.raises(psycopg.errors.CheckViolation):
+        with pytest.raises(
+            psycopg.errors.CheckViolation, match="may not be ACTIVE: no approval of this"
+        ):
             conn.execute("UPDATE strategy SET state = 'ACTIVE' WHERE id = %s", (sid,))
 
     def test_br5_cannot_be_bypassed_through_degraded(self, conn: psycopg.Connection) -> None:
@@ -348,7 +369,9 @@ class TestStrategyApprovalGate:
         Until E12-S01 the CHECK named ACTIVE alone, and this UPDATE passed."""
         sid = f"strat-{uuid.uuid4().hex[:8]}"
         self._insert_strategy(conn, id=sid, state="DRAFT")
-        with pytest.raises(psycopg.errors.CheckViolation):
+        with pytest.raises(
+            psycopg.errors.CheckViolation, match="may not be DEGRADED: no approval of this"
+        ):
             conn.execute("UPDATE strategy SET state = 'DEGRADED' WHERE id = %s", (sid,))
 
 
@@ -363,7 +386,7 @@ class TestHazardFlagsAndView:
             "INSERT INTO instrument_daily_status (symbol_id, trade_date) VALUES (%s, %s)",
             (symbol_id, "2026-08-06"),
         )
-        with pytest.raises(psycopg.errors.UniqueViolation):
+        with pytest.raises(psycopg.errors.UniqueViolation, match="pk_instrument_daily_status"):
             conn.execute(
                 "INSERT INTO instrument_daily_status (symbol_id, trade_date) VALUES (%s, %s)",
                 (symbol_id, "2026-08-06"),

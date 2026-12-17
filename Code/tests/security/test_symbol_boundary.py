@@ -120,12 +120,16 @@ REAL = ("INFY", "M&M", "BAJAJ-AUTO", "L&TFH", "IDEA_EQ", "NIFTY.NS", "20MICRONS"
 class TestSymbolValidationReachesEveryBoundary:
     @pytest.mark.parametrize("symbol", HOSTILE)
     def test_trigger_refuses_a_hostile_symbol(self, symbol: str) -> None:
-        with pytest.raises(ValueError):
+        with pytest.raises(
+            ValueError, match=r"is not a valid instrument symbol\. Allowed: letters"
+        ):
             _trigger(symbol)
 
     @pytest.mark.parametrize("symbol", HOSTILE)
     def test_recommendation_refuses_a_hostile_symbol(self, symbol: str) -> None:
-        with pytest.raises(ValueError):
+        with pytest.raises(
+            ValueError, match=r"is not a valid instrument symbol\. Allowed: letters"
+        ):
             _recommendation(symbol)
 
     @pytest.mark.parametrize("symbol", REAL)
@@ -137,7 +141,9 @@ class TestSymbolValidationReachesEveryBoundary:
         """``Recommendation.build`` copies ``trigger.symbol`` across. It is only
         safe because the Trigger was validated — assert the chain, since a
         future constructor that skipped Trigger would reopen the hole."""
-        with pytest.raises(ValueError):
+        with pytest.raises(
+            ValueError, match=r"is not a valid instrument symbol\. Allowed: letters"
+        ):
             _trigger("INFY\nCRITICAL")
 
     def test_one_definition_serves_every_boundary(self) -> None:

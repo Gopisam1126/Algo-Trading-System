@@ -498,7 +498,8 @@ class TestOpenFeedAlwaysClosesTheSocket:
             kite_ws.websockets, "connect", FakeConnect([FakeSocket([_ltp_frame()])])
         )
         feed = KiteFeed(api_key="k", access_token=_TOKEN, tokens=[TOKEN], max_attempts=1)
-        with pytest.raises(RuntimeError):
+        # How the context manager exits on an exception is what is under test.
+        with pytest.raises(RuntimeError, match="consumer blew up"):  # noqa: PT012
             async with open_feed(feed) as stream:
                 await stream.__anext__()
                 raise RuntimeError("consumer blew up")

@@ -497,7 +497,9 @@ class TestSlotCountsCannotInventCapacity:
         ],
     )
     def test_any_non_count_is_refused(self, overrides) -> None:
-        with pytest.raises(RiskContextError):
+        with pytest.raises(
+            RiskContextError, match="Slot counts are non-negative integers; a negative slots_used"
+        ):
             _ctx(**overrides)
 
     def test_an_honest_full_book_still_constructs_and_has_no_room(self) -> None:
@@ -543,7 +545,15 @@ class TestAnOpenPositionCannotLoosenTheCaps:
         ],
     )
     def test_a_position_that_would_shrink_a_total_is_refused(self, overrides) -> None:
-        with pytest.raises(RiskContextError):
+        with pytest.raises(
+            RiskContextError,
+            match=(
+                r"must name its symbol|has a blank sector|"
+                r"must be a positive finite Decimal|"
+                r"An open position holds shares|is not a Direction|"
+                r"quantity must be an int"
+            ),
+        ):
             self._position(**overrides)
 
     def test_the_negative_quantity_would_have_loosened_the_sector_cap(self) -> None:

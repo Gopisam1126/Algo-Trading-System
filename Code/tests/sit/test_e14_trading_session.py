@@ -641,6 +641,7 @@ class TestSit4WhatMustHoldAcrossTheEntireSession:
     def test_no_audit_entry_has_a_null_timestamp_or_correlation_id(self, session: Session) -> None:
         """Repudiation. A gap in the chain is worth finding here rather than
         during an incident."""
+        assert session.audit, "the session wrote no audit entry - nothing was checked"
         for entry in session.audit:
             assert isinstance(entry["ts"], dt.datetime)
             assert entry["ts"].tzinfo is not None  # type: ignore[union-attr]
@@ -650,6 +651,7 @@ class TestSit4WhatMustHoldAcrossTheEntireSession:
         """``decision_log.stage`` is String(28). A stage longer than that fails
         the insert at the moment a rejection happens — precisely when the
         record is wanted."""
+        assert session.audit, "the session wrote no audit entry - nothing was checked"
         for entry in session.audit:
             assert len(str(entry["stage"])) <= 28, entry["stage"]
 
@@ -717,6 +719,7 @@ class TestSit5ReplayAndRestart:
         """
         all_day = Session(calendar, TRADING_DAY).run()
         fresh = Session(calendar, TRADING_DAY).run(start=(14, 55), end=(15, 5))
+        assert fresh.decisions, "the restarted engine decided nothing - nothing compared"
         for moment, decision in fresh.decisions.items():
             assert decision.reason is all_day.decisions[moment].reason, moment  # type: ignore[attr-defined]
             assert (
@@ -1314,8 +1317,8 @@ class TestSit8LossLimitsAcrossASession:
             charges_today=Decimal(0),
             **{"symbol_sector": "IT", "correlations": {}},
         ).run(start=(10, 0), end=(11, 0))
-        for stage in session.stopped_by().values():
-            assert stage == "symbol_tradable"
+        # A set equality: an hour that stopped nothing would be an empty set.
+        assert set(session.stopped_by().values()) == {"symbol_tradable"}
 
     def test_every_decision_is_audited_with_all_twelve_registered(self, calendar) -> None:
         session = Session(calendar, TRADING_DAY, checks=_twelve(calendar), **self._clean()).run()
@@ -1635,9 +1638,9 @@ class TestSit10ASessionThatCanApprove:
         """An approval with no quantity, or a stop at the entry price, would
         reach the order gateway and do something indefensible."""
         session = self._session(calendar).run()
-        for decision in session.decisions.values():
-            if not decision.approved:
-                continue
+        approved = [d for d in session.decisions.values() if d.approved]
+        assert approved, "the day approved nothing - nothing was checked"
+        for decision in approved:
             assert decision.sizing is not None
             assert decision.sizing.quantity > 0
             assert decision.sizing.stop_price < decision.sizing.entry_price
@@ -3002,7 +3005,9 @@ class TestSit16ASessionThatRefusesToResumeWhatItCannotResume:
 
         gateway = self._gateway(broker, store)
         for decision, rec in signals:
-            with pytest.raises(IllegalTransitionError):
+            with pytest.raises(
+                IllegalTransitionError, match="illegal order transition RECONCILE_REQUIRED"
+            ):
                 _run_async(gateway.submit_entry(decision, rec, trade_date=TRADING_DAY))
         assert broker.orders == []
 
@@ -3830,7 +3835,9 @@ class TestSit18ASessionWhoseBookIsWhatItHolds:
         opened, _f = self._walk_the_day(session, manager, filled_fraction=Decimal("0.4"), limit=80)
 
         held = {p.position.symbol: p.position.quantity for p in opened}
-        for stop in broker.intents(OrderIntent.STOP):
+        stops = broker.intents(OrderIntent.STOP)
+        assert stops, "no stop was placed all day - nothing was checked"
+        for stop in stops:
             assert stop.quantity == held[stop.symbol]
 
     # -- the day the stops all fail ----------------------------------------
@@ -3985,6 +3992,7 @@ class TestSit18ASessionWhoseBookIsWhatItHolds:
         self._walk_the_day(session, manager, limit=5)
 
         path = [Decimal("1205"), Decimal("1240"), Decimal("1180"), Decimal("1150"), Decimal("1220")]
+        assert list(manager.open_positions()), "no position opened - the path marks nothing"
         for minute, price in enumerate(path):
             now = _at(TRADING_DAY, 11, minute)
             for tracked in list(manager.open_positions()):
@@ -3992,7 +4000,9 @@ class TestSit18ASessionWhoseBookIsWhatItHolds:
                     manager.mark(_SessionQuote(tracked.position.symbol, price, now), now=now)
                 )
 
-        for tracked in manager.open_positions():
+        still_open = list(manager.open_positions())
+        assert still_open, "every position closed on the path - nothing was checked"
+        for tracked in still_open:
             pnls = [tracked.position.unrealized_pnl(p) for p in path]
             assert tracked.marks.max_favourable_excursion == max(max(pnls), Decimal("0"))
             assert tracked.marks.max_adverse_excursion == min(min(pnls), Decimal("0"))
@@ -4008,7 +4018,9 @@ class TestSit18ASessionWhoseBookIsWhatItHolds:
         manager = self._manager(broker, store, mirror, calendar)
         self._walk_the_day(session, manager, limit=40)
 
-        for tracked in manager.open_positions():
+        book = list(manager.open_positions())
+        assert book, "the book is empty - nothing was checked"
+        for tracked in book:
             assert isinstance(tracked, ProtectedPosition | ExitingPosition)
 
     def test_no_credential_reached_the_log_on_a_day_of_failed_stops(self, calendar) -> None:

@@ -179,7 +179,7 @@ class TestAllocationPicksAFreeSlot:
     async def test_the_lock_is_released_even_when_the_block_raises(self) -> None:
         """A failed insert must not cost the slot for the rest of the session."""
         manager, redis, _ = _manager()
-        with pytest.raises(RuntimeError):
+        with pytest.raises(RuntimeError, match="the insert failed"):
             async with manager.claiming("INFY"):
                 raise RuntimeError("the insert failed")
         assert await redis.exists(keys.slot_lock(0)) == 0
@@ -188,7 +188,8 @@ class TestAllocationPicksAFreeSlot:
         """If the block raised, THAT is what the caller needs to see — not a
         secondary failure from releasing a lock. Same contract as locks.lock()."""
         manager, redis, _ = _manager()
-        with pytest.raises(RuntimeError, match="the insert failed"):
+        # How the context manager exits on an exception is what is under test.
+        with pytest.raises(RuntimeError, match="the insert failed"):  # noqa: PT012
             async with manager.claiming("INFY"):
                 redis.fail_on = "eval"
                 raise RuntimeError("the insert failed")
@@ -225,14 +226,14 @@ class TestAllocationFailsClosed:
         positions = FakePositions({0, 1})
         positions.fail = True
         manager, _, _ = _manager(positions=positions)
-        with pytest.raises(ConnectionError):
+        with pytest.raises(ConnectionError, match="the database is unreachable"):
             async with manager.claiming("INFY"):
                 pass
 
     async def test_an_unreachable_redis_refuses(self) -> None:
         manager, redis, _ = _manager()
         redis.fail_on = "set"
-        with pytest.raises(ConnectionError):
+        with pytest.raises(ConnectionError, match="redis is unreachable"):
             async with manager.claiming("INFY"):
                 pass
 
@@ -244,7 +245,7 @@ class TestTheSlotCountIsBounded:
             _manager(total_slots=0)
 
     async def test_a_negative_slot_count_is_refused(self) -> None:
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="A book with no slots cannot trade"):
             _manager(total_slots=-1)
 
     async def test_more_slots_than_the_hard_bound_is_refused(self) -> None:

@@ -101,7 +101,7 @@ class TestTheWriterRefusesAWrongEntryAndBuffersNothing:
     )
     async def test_it_raises_to_the_caller(self, payload: dict, tmp_path: Path) -> None:
         writer = AuditWriter(never_asked, buffer_dir=tmp_path / "buf")  # type: ignore[arg-type]
-        with pytest.raises(AuditError):
+        with pytest.raises(AuditError, match="the audit chain could not hold"):
             await writer.write(entry(payload))
         assert writer.buffered_count() == 0, "a wrong entry was buffered as an outage"
         assert writer.quarantined_count() == 0

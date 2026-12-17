@@ -206,7 +206,7 @@ class TestThePoints:
 
     def test_the_points_cannot_be_rewritten(self) -> None:
         points = _scores({"A": A}, S2)["A"].points()
-        with pytest.raises(TypeError):
+        with pytest.raises(TypeError, match="object does not support item assignment"):
             points[TREND] = D(0)  # type: ignore[index]
 
     @settings(max_examples=200, deadline=None)
@@ -243,9 +243,11 @@ class TestThePoints:
             for i, (*_, rs, _news) in enumerate(rows)
         }
         catalysts = {f"S{i}": news for i, (*_, news) in enumerate(rows)}
-        for score in tradeability(
+        scores = tradeability(
             inputs, session=S2, weights=weights, strengths=strengths, catalysts=catalysts
-        ).values():
+        )
+        assert set(scores) == set(inputs)  # every candidate is scored
+        for score in scores.values():
             points = score.points()
             if score.score is None:
                 assert dict(points) == {}
@@ -528,7 +530,9 @@ class TestExplain:
         assert len(lines) == 7 and all("\n" not in line for line in lines)
 
     def test_never_more_than_seven_lines(self) -> None:
-        for score in _scores({"A": A, "N": {"rs": None, "atr": None}}, S2).values():
+        scores = _scores({"A": A, "N": {"rs": None, "atr": None}}, S2)
+        assert set(scores) == {"A", "N"}
+        for score in scores.values():
             assert len(explain(score.symbol, Breakdown.of(score))) <= 7
 
 

@@ -214,7 +214,7 @@ class TestEveryKeyIsReadOrReserved:
     @pytest.mark.parametrize("key", ["order_type", "limit_offset_pct", "order_timeout_sec"])
     def test_the_dead_order_keys_are_gone(self, key: str) -> None:
         """ENG-003. Refused now, by extra='forbid', rather than ignored."""
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
             ExecutionConfig(**{key: "limit"})
 
 
@@ -224,11 +224,15 @@ class TestFixedFactsAreNotTunables:
             AppConfig.model_validate({"risk": {"square_off_times": {"non_cas_stocks": "15:25"}}})
 
     def test_another_timezone_is_refused(self) -> None:
-        with pytest.raises(ValidationError):
+        with pytest.raises(
+            ValidationError, match=r"system\.timezone\s+Input should be 'Asia/Kolkata'"
+        ):
             AppConfig.model_validate({"system": {"timezone": "UTC"}})
 
     def test_a_sizing_method_that_does_not_exist_is_refused(self) -> None:
-        with pytest.raises(ValidationError):
+        with pytest.raises(
+            ValidationError, match=r"risk\.per_trade\.sizing_method\s+Input should be 'atr_based'"
+        ):
             AppConfig.model_validate({"risk": {"per_trade": {"sizing_method": "kelly"}}})
 
     def test_a_trailing_stop_is_refused_until_one_exists(self) -> None:

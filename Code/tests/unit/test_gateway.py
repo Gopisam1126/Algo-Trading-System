@@ -477,7 +477,7 @@ class TestAc3TheRateLimiterIsTheAdapters:
 
     async def test_a_rejected_decision_never_reaches_the_placer(self) -> None:
         placer = RecordingPlacer()
-        with pytest.raises(NotApprovedError):
+        with pytest.raises(NotApprovedError, match="the gateway is the only path"):
             await _gateway(placer).submit_entry(_rejected(), _rec(), trade_date=TRADE_DATE)
         assert placer.submitted == []
 
@@ -533,7 +533,9 @@ class TestADecisionIsOnlyEverSentForWhatItDecided:
 
     async def test_a_crossed_rejection_names_the_mismatch_not_the_rejection(self) -> None:
         """Crossed wiring is the finding; "not approved" would hide it."""
-        with pytest.raises(DecisionMismatchError):
+        with pytest.raises(
+            DecisionMismatchError, match="Refusing: the approved quantity was sized"
+        ):
             _gateway().build_entry(_rejected(rec=_rec()), _rec(symbol="TCS"), trade_date=TRADE_DATE)
 
     async def test_the_matching_pair_builds(self) -> None:
@@ -666,7 +668,7 @@ class TestAc1TheIntentIsRecordedBeforeTheBrokerIsCalled:
 
     async def test_a_rejected_decision_records_nothing(self) -> None:
         store = RecordingStore()
-        with pytest.raises(NotApprovedError):
+        with pytest.raises(NotApprovedError, match="the gateway is the only path"):
             await _gateway(store=store).submit_entry(_rejected(), _rec(), trade_date=TRADE_DATE)
         assert store.rows == {}
 
@@ -676,7 +678,7 @@ class TestAc1TheIntentIsRecordedBeforeTheBrokerIsCalled:
         reconciliation hunting it every 30 seconds; it is written REJECTED."""
         placer, store = RecordingPlacer(), RecordingStore()
         placer.fail_with = RateLimitError("order rate limit reached")
-        with pytest.raises(RateLimitedError):
+        with pytest.raises(RateLimitedError, match="Recorded as REJECTED; nothing is in flight"):
             await _gateway(placer, store=store).submit_entry(
                 _approved(), _rec(), trade_date=TRADE_DATE
             )
@@ -782,7 +784,9 @@ class TestAc3AnAmbiguousFailureQueriesAndNeverRetries:
         )
         placer.fail_with = AmbiguousOrderError("read timed out")
         placer.landed(request, None)
-        with pytest.raises(OrderStateUnknownError):
+        with pytest.raises(
+            OrderStateUnknownError, match=r"with no broker order id\. That supports neither"
+        ):
             await _gateway(placer, store=store).submit_entry(
                 _approved(), _rec(), trade_date=TRADE_DATE
             )
@@ -802,7 +806,9 @@ class TestAc3AnAmbiguousFailureQueriesAndNeverRetries:
 
         placer, store = _DuplicatingPlacer(), RecordingStore()
         placer.fail_with = AmbiguousOrderError("read timed out")
-        with pytest.raises(DuplicateBrokerOrderError):
+        with pytest.raises(
+            DuplicateBrokerOrderError, match="do not place anything else for this id"
+        ):
             await _gateway(placer, store=store).submit_entry(
                 _approved(), _rec(), trade_date=TRADE_DATE
             )
@@ -813,7 +819,7 @@ class TestAc3AnAmbiguousFailureQueriesAndNeverRetries:
         query, and it must not be swallowed into an adoption."""
         placer, store = RecordingPlacer(), RecordingStore()
         placer.fail_with = OrderRejectedError("insufficient funds", reason_code="MARGIN")
-        with pytest.raises(OrderRejectedError):
+        with pytest.raises(OrderRejectedError, match="insufficient funds"):
             await _gateway(placer, store=store).submit_entry(
                 _approved(), _rec(), trade_date=TRADE_DATE
             )
@@ -845,7 +851,7 @@ class TestTheResumePathConsultsTheStateMachine:
         )
         store.preexisting(cid, broker_order_id=None, status=recorded)
 
-        with pytest.raises(IllegalTransitionError):
+        with pytest.raises(IllegalTransitionError, match="illegal order transition"):
             await _gateway(placer, store=store).submit_entry(
                 _approved(), _rec(), trade_date=TRADE_DATE
             )
@@ -864,7 +870,9 @@ class TestTheResumePathConsultsTheStateMachine:
         )
         store.preexisting(cid, broker_order_id=None, status="RECONCILE_REQUIRED")
 
-        with pytest.raises(IllegalTransitionError):
+        with pytest.raises(
+            IllegalTransitionError, match="illegal order transition RECONCILE_REQUIRED"
+        ):
             await _gateway(placer, store=store).submit_entry(
                 _approved(), _rec(), trade_date=TRADE_DATE
             )
@@ -1050,7 +1058,7 @@ class TestARefusedOrderIsRecordedAsRefused:
         placer, store = RecordingPlacer(), RecordingStore()
         placer.fail_with = OrderRejectedError("RMS: insufficient margin", reason_code="RMS")
 
-        with pytest.raises(OrderRejectedError):
+        with pytest.raises(OrderRejectedError, match="RMS: insufficient margin"):
             await _gateway(placer, store=store).submit_entry(
                 _approved(), _rec(), trade_date=TRADE_DATE
             )
@@ -1064,7 +1072,7 @@ class TestARefusedOrderIsRecordedAsRefused:
         placer, store = RecordingPlacer(), RecordingStore()
         placer.fail_with = OrderRejectedError("RMS: insufficient margin", reason_code="RMS")
 
-        with pytest.raises(OrderRejectedError):
+        with pytest.raises(OrderRejectedError, match="RMS: insufficient margin"):
             await _gateway(placer, store=store).submit_entry(
                 _approved(), _rec(), trade_date=TRADE_DATE
             )
@@ -1084,14 +1092,14 @@ class TestARefusedOrderIsRecordedAsRefused:
         """
         placer, store = RecordingPlacer(), RecordingStore()
         placer.fail_with = OrderRejectedError("RMS", reason_code="RMS")
-        with pytest.raises(OrderRejectedError):
+        with pytest.raises(OrderRejectedError, match="RMS"):
             await _gateway(placer, store=store).submit_entry(
                 _approved(), _rec(), trade_date=TRADE_DATE
             )
 
         placer.fail_with = None
         before = len(placer.submitted)
-        with pytest.raises(IllegalTransitionError):
+        with pytest.raises(IllegalTransitionError, match="illegal order transition REJECTED"):
             await _gateway(placer, store=store).submit_entry(
                 _approved(), _rec(), trade_date=TRADE_DATE
             )
@@ -1126,7 +1134,7 @@ class TestARefusedOrderIsRecordedAsRefused:
         placer, store = RecordingPlacer(), RecordingStore()
         placer.fail_with = RuntimeError("the socket closed mid-write")
 
-        with pytest.raises(RuntimeError):
+        with pytest.raises(RuntimeError, match="the socket closed mid-write"):
             await _gateway(placer, store=store).submit_entry(
                 _approved(), _rec(), trade_date=TRADE_DATE
             )
@@ -1171,13 +1179,13 @@ class TestARateLimitAfterTheRecordIsRecordedAsRefused:
         decision cannot queue up behind the bucket and fire on old reasoning."""
         placer, store = RecordingPlacer(), RecordingStore()
         placer.fail_with = RateLimitError("429")
-        with pytest.raises(RateLimitedError):
+        with pytest.raises(RateLimitedError, match="Recorded as REJECTED; nothing is in flight"):
             await _gateway(placer, store=store).submit_entry(
                 _approved(), _rec(), trade_date=TRADE_DATE
             )
         placer.fail_with = None
         attempted = len(placer.submitted)  # the refused attempt itself
-        with pytest.raises(IllegalTransitionError):
+        with pytest.raises(IllegalTransitionError, match="illegal order transition REJECTED"):
             await _gateway(placer, store=store).submit_entry(
                 _approved(), _rec(), trade_date=TRADE_DATE
             )
@@ -1217,12 +1225,16 @@ class TestTheAdapterSpeaksTheTaxonomy:
 
     async def test_a_refused_order_token_is_a_rate_limit_error(self) -> None:
         adapter = self._adapter()
-        with pytest.raises(RateLimitError):
+        with pytest.raises(
+            RateLimitError, match="order rate limit reached; refused rather than queued"
+        ):
             await adapter._mutate(adapter._client.place_order)
 
     async def test_a_refused_data_token_is_a_rate_limit_error(self) -> None:
         adapter = self._adapter()
-        with pytest.raises(RateLimitError):
+        with pytest.raises(
+            RateLimitError, match="data rate limit reached; refused rather than queued"
+        ):
             await adapter._call(adapter._client.orders)
 
 
@@ -1270,7 +1282,7 @@ class TestCancel:
         placer = RecordingPlacer()
         cid = _listed(placer)
         placer.cancel_fails_with = ConnectionError("timed out")
-        with pytest.raises(ConnectionError):
+        with pytest.raises(ConnectionError, match="timed out"):
             await _gateway(placer).cancel(cid)
 
 
@@ -1332,7 +1344,7 @@ class TestAProtectiveOrderTakesANewAttempt:
         gateway = _gateway(placer, store=store)
         position = _held_position()
         placer.fail_with = RateLimitError("429")
-        with pytest.raises(RateLimitedError):
+        with pytest.raises(RateLimitedError, match="Recorded as REJECTED; nothing is in flight"):
             await gateway.submit_stop(position, trade_date=TRADE_DATE)
         placer.fail_with = None
         await gateway.submit_stop(position, trade_date=TRADE_DATE)
@@ -1367,10 +1379,13 @@ class TestAProtectiveOrderTakesANewAttempt:
         gateway = _gateway(placer, store=store)
         position = _held_position()
         placer.fail_with = AmbiguousOrderError("timed out")
-        with pytest.raises(OrderNeverLandedError):
+        with pytest.raises(OrderNeverLandedError, match="is not in the broker's orderbook"):
             await gateway.submit_exit(position, trade_date=TRADE_DATE)
         placer.fail_with = None
-        with pytest.raises((OrderNeverLandedError, IllegalTransitionError)):
+        with pytest.raises(
+            (OrderNeverLandedError, IllegalTransitionError),
+            match="is not in the broker's orderbook",
+        ):
             await gateway.submit_exit(position, trade_date=TRADE_DATE)
         assert len(placer.submitted) == 1
 
@@ -1382,11 +1397,11 @@ class TestAProtectiveOrderTakesANewAttempt:
         gateway = _gateway(placer, store=store)
         position = _held_position()
         placer.fail_with = RateLimitError("429")
-        with pytest.raises(RateLimitedError):
+        with pytest.raises(RateLimitedError, match="Recorded as REJECTED; nothing is in flight"):
             await gateway.submit_exit(position, trade_date=TRADE_DATE)
         placer.fail_with = None
         _book(placer, placer.submitted[0], OrderStatus.OPEN)
-        with pytest.raises(IllegalTransitionError):
+        with pytest.raises(IllegalTransitionError, match="illegal order transition REJECTED"):
             await gateway.submit_exit(position, trade_date=TRADE_DATE)
         assert len(placer.submitted) == 1
 
@@ -1397,9 +1412,16 @@ class TestAProtectiveOrderTakesANewAttempt:
         for _ in range(MAX_PROTECTIVE_ATTEMPTS):
             await gateway.submit_exit(position, trade_date=TRADE_DATE)
             _book(placer, placer.submitted[-1], OrderStatus.REJECTED)
-        with pytest.raises(ProtectiveAttemptsExhaustedError):
+        with pytest.raises(
+            ProtectiveAttemptsExhaustedError, match="SQUAREOFF attempts for INFY today are dead"
+        ):
             await gateway.submit_exit(position, trade_date=TRADE_DATE)
         assert len(placer.submitted) == MAX_PROTECTIVE_ATTEMPTS
+
+
+class TestTheProtectiveAttemptKey:
+    """The key itself. Synchronous, so outside the asyncio-marked class above,
+    whose mark on a plain function is a warning and a no-op."""
 
     def test_an_entry_never_takes_a_second_attempt(self) -> None:
         with pytest.raises(GatewayError, match="only a stop or an exit"):

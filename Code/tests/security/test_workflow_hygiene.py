@@ -45,9 +45,10 @@ def test_every_action_is_pinned_to_a_commit(workflow: Path) -> None:
 def test_each_pin_says_which_release_it_is(workflow: Path) -> None:
     """A bare SHA is unreviewable; the comment is what a reader checks."""
     text = workflow.read_text(encoding="utf-8")
-    for line in text.splitlines():
-        if re.search(r"\buses:\s", line):
-            assert re.search(r"@[0-9a-f]{40} # v\d+\.\d+\.\d+$", line), line.strip()
+    pins = [line for line in text.splitlines() if re.search(r"\buses:\s", line)]
+    assert pins, f"{workflow.name} uses no action - nothing was checked"
+    for line in pins:
+        assert re.search(r"@[0-9a-f]{40} # v\d+\.\d+\.\d+$", line), line.strip()
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS, ids=lambda p: p.name)

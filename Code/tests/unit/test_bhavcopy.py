@@ -349,7 +349,7 @@ class TestTheFetch:
         def opener(request, timeout):
             raise _http_error(404)
 
-        with pytest.raises(BhavcopyMissingError):
+        with pytest.raises(BhavcopyMissingError, match="NSE has no bhavcopy"):
             fetch_bhavcopy(REAL_DAY, opener=opener)
 
     def test_another_http_error_is_a_refusal(self) -> None:
@@ -608,13 +608,13 @@ class TestTheBackfill:
     ) -> None:
         network = Network({})
         loader = _loader(calendar, tmp_path, network)
-        with pytest.raises(HolidayDataError):
+        with pytest.raises(HolidayDataError, match="the loaded holiday list covers"):
             asyncio.run(loader.backfill(dt.date(2025, 12, 1), dt.date(2026, 1, 9)))
         assert network.asked == []
 
     def test_an_inverted_range_is_refused(self, calendar, tmp_path) -> None:
         loader = _loader(calendar, tmp_path, Network({}))
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="an inverted range would silently select no days"):
             asyncio.run(loader.backfill(dt.date(2026, 11, 20), dt.date(2026, 11, 16)))
 
 
@@ -643,7 +643,7 @@ class TestTheCommand:
         assert caught.value.code == 2
 
     def test_a_date_that_is_not_one(self, script) -> None:
-        with pytest.raises(SystemExit):
+        with pytest.raises(SystemExit, match=r"^2$"):
             script.main(["--start", "20-11-2026", "--end", "2026-11-20", "--database-url", "x"])
 
     def test_a_password_on_the_command_line_is_refused(self, script, capsys) -> None:
@@ -659,7 +659,7 @@ class TestTheCommand:
 
     def test_control_a_url_without_a_password_passes_the_guard(self, script, capsys) -> None:
         url = "postgresql+psycopg://svc@localhost/algotrader"
-        with pytest.raises(SystemExit):
+        with pytest.raises(SystemExit, match=r"^2$"):
             script.main(["--start", "2026-11-20", "--end", "2026-11-16", "--database-url", url])
         err = capsys.readouterr().err
         assert "carries a password" not in err and "before --start" in err
