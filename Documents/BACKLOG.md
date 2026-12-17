@@ -43,7 +43,9 @@ Multiply by 1.5 if you are learning the domain as you go.
 - [ ] 🔴 stories: property-based test covering the invariant
 - [ ] Docstrings explain *why*, not *what*
 - [ ] No secret, no `float` in a money path, no naive datetime
-- [ ] `make doctor` still exits 0
+- [ ] `scripts/doctor.py`: no FAIL in Configuration, Broker SDK, Market calendar or Strategies on any
+      machine (Datastores fails and Secrets, SEBI and Network warn on a development machine, by
+      design); every section passes on the trading host *(corrected 17 Dec 2026, QA-E23-15)*
 - [ ] Relevant design document updated if behaviour diverged from spec
 
 ### Epic map
@@ -1553,7 +1555,7 @@ on E07-S08.*
 ---
 
 ### E11-S05 · News and macro sweep stage (08:15)
-`P0` `Phase 3` `🟠` `FEAT` · **0.5 day** · deps: E08, E09
+`P0` `Phase 3` `🟠` `FEAT` · **0.5 day** · deps: E08-S08, E09-S07 *(narrowed 17 Dec 2026 from "E08, E09": the whole-epic form pulled the news UI page and intermarket signals into the must-have set - QA-E23-13)*
 
 ---
 
@@ -2760,7 +2762,7 @@ stage, latency, and rejection reason.
 ---
 
 ### E19-S02 · Pre-market briefing delivery
-`P0` `Phase 3` `🟢` `FEAT` · **1 day** · deps: E11-S08, E19-S01
+`P0` `Phase 3` `🟢` `FEAT` · **1 day** · deps: E19-S01, E07-S05 *(corrected 17 Dec 2026 from "E11-S08, E19-S01": E11-S08 depends on this story, so neither could start - QA-E23-12; E11-S08 locks the plan and calls this delivery)*
 
 ---
 
@@ -3029,6 +3031,54 @@ can silently reopen a closed hole.
 
 Full universe tick rates; multi-day soak for memory leaks.
 
+### E22-S09 · Parallel test execution
+`P1` `Phase 7` `🟠` `TEST` · **1.5 days** · raised 17 Dec 2026 (delivery research) · M1
+
+> As the developer, I want the whole suite to run in parallel, each worker with its own datastores,
+> so that the gate takes minutes rather than an hour and stays inside CI's 30-minute limit.
+
+- [ ] pytest-xdist pinned in the dev extra and `constraints.txt`
+- [ ] Container and database fixtures per worker - no mutable state shared across workers
+- [ ] CI's Tests job and the local gate run with `-n auto`; coverage combined
+- [ ] Any order-dependent test the parallel run exposes fixed, and recorded as a finding
+
+**Acceptance** - the whole suite passes under `-n auto` with 0 skipped and the serial run's test
+count, locally and in CI; (CONTROL) the serial run still passes; CI's Tests job well inside 30 min.
+CI's Tests job took 25.5 min against its 30-min timeout (Run 270).
+
+### E22-S10 · SIT scenarios committed and replayable
+`P1` `Phase 7` `🟠` `TEST` · **2 days** · raised 17 Dec 2026 · M1
+
+> As the developer, I want every SIT scenario committed under `Code/tests/sit` and replayable
+> offline, so that what SIT proved once is proved again on every run.
+
+- [ ] Recorded responses (VCR.py / pytest-recording) for the web sources SIT reads
+- [ ] A `live_data` marker for checks that must reach the real source - excluded by default
+- [ ] Back-fill the SIT scripts of E04-S06, E04-S12, E07-S02, E07-S04, E07-S05, E11-S01, E11-S02,
+      E11-S03 (copies outside git in `_audit/sit_scripts_2026-12/`)
+- [ ] /sdlc Phase 10 writes each new scenario there
+
+**Acceptance** - the back-filled scenarios pass in CI with the network blocked; (CONTROL) a
+recorded response altered fails the scenario that reads it; `pytest -m live_data` runs the live
+checks.
+
+### E22-S11 · Every test checked: correct, valid, not misleading
+`P1` `Phase 7` `🟠` `TEST` · **1 day** · raised 17 Dec 2026 at the owner's request · M1
+
+> As the owner, I want every test checked for the patterns that let a test pass without proving
+> anything, so that a green suite means what it says.
+
+- [ ] A static audit of `Code/tests`: shadowed tests, tests with no assertion, comparisons without
+      `assert`, mock calls that look like assertions, assertions only inside loops, swallowed
+      failures, tests pytest never collects, `pytest.raises` with no reason checked
+- [ ] Every finding read: fixed, or recorded with why it is sound
+- [ ] The mechanical rules enforced on every run, so they cannot return
+- [ ] The full run's warnings explained or removed
+
+**Acceptance** - no unresolved finding, and the enforcement fails on a planted example of each
+pattern (CONTROL: passes on the tree); every warning removed or explained; the test count changes
+only by tests deliberately added, merged or corrected, each named.
+
 ---
 ---
 
@@ -3120,6 +3170,52 @@ Starts the pre-market pipeline (E11), the daily broker re-auth (E02-S02) and the
 
 `market-ingest` needs the day's broker token (E02-S01); `signal-engine` reads the locked plan, and `tests/security/test_signal_isolation.py` keeps the database out of `signals/` - a boundary to decide before its root is written.
 
+### E23-S11 · CI: a documents-only push skips the container suite, never a red head
+`P1` `Phase 7` `🔴` `OPS` · **1 day** · deps: E23-S05 · raised 17 Dec 2026 · M1
+
+A push that changes only `Documents/` skips the ~20-minute container suite - but only when the
+previous head's CI passed (checked through the API, never assumed); otherwise everything runs. The
+tests that read documents still run. 🔴 because `promote.py` trusts a green head: a skip after a red
+head would promote untested code. **Acceptance** - documents-only on a green head skips and the gate
+passes; (RED) documents-only on a red or unfinished head runs the full suite; (CONTROL) any other
+push runs everything.
+
+### E23-S12 · The delivery lifecycle: faster, with every gate kept
+`P1` `Phase 7` `🟠` `OPS` · **1.5 days** · raised 17 Dec 2026 · M1
+
+- [ ] `scripts/tracker/next_story.py` - the dependency graph checked (loops, unknown stories,
+      whole-epic dependencies, milestone closure), ready stories ranked longest chain first
+- [ ] A reusable gate script and mutation runner (named mutations plus mutants on the changed
+      lines; byte-for-byte restore)
+- [ ] /sdlc rewritten: short driver plus reference files; batch mode; parallel lanes with tracker
+      writes serialised; no local re-run of the whole suite on the QA tree (QA CI runs it);
+      reinstall only when constraints change; SIT scenarios committed; the verification pipeline
+      kept for milestones
+- [ ] `Code/CLAUDE.md` cut to what the code cannot tell - its history moved, not deleted
+- [ ] Tracker: the E11-S08/E19-S02 loop (QA-E23-12), whole-epic dependencies (QA-E23-13), the
+      Dashboard's row-219 ranges (QA-E23-14), the doctor line (QA-E23-15); M1 recorded
+
+**Acceptance** - `next_story.py --self-test` passes and the backlog checks clean with M1 closed;
+every check the old lifecycle ran before a promotion still runs before one (mapped phase by phase);
+(CONTROL) the mutation runner kills a planted mutant and restores the file byte for byte.
+
+### E23-S13 · Guard rails Claude Code enforces: no push to PROD or QA, no secret staged
+`P0` `Phase 7` `🔴` `SEC` · **0.5 day** · raised 17 Dec 2026 · M1
+
+Deny rules and a PreToolUse hook (`.claude/settings.json`) refuse any `git push` naming PROD or QA
+in any refspec form - QA moves only through `scripts/promote.py` - and any `git add` of a `.env`
+file or of `data/`. **Acceptance** - (RED) `origin PROD`, `HEAD:PROD`, `DEV:refs/heads/PROD`,
+`+PROD`, `--all`, `--mirror` and a direct push to QA refused before they run; (CONTROL) `git push
+origin DEV` and `python scripts/promote.py --from DEV --to QA` allowed; `.env` and `data/` staging
+refused. GitHub branch protection on PROD stays the owner's action.
+
+### E23-S14 · The working copy outside OneDrive
+`P1` `Phase 7` `🟢` `OPS` · **0.5 day** · raised 17 Dec 2026 · M1
+
+A fresh clone outside OneDrive, its constrained venv, the untracked files the gate needs copied
+(never committed), the whole suite green there with 0 skipped; the OneDrive copy left until the
+owner removes it. Five OneDrive incidents are recorded in /sdlc.
+
 ---
 ---
 
@@ -3137,6 +3233,28 @@ These gate multiple epics and are not code. Resolve first.
 | **B6** | Static IP not procured | E23-S02, all live trading | Select provider, procure |
 
 ---
+
+# MILESTONE M1 - THE FIRST FULL PAPER-TRADING DAY (from 17 Dec 2026)
+
+**The owner's decision, 17 Dec 2026:** build the thin end-to-end slice first. One NSE session run
+unattended on the paper broker - 05:30 sync, plan locked by 09:12, signals reviewed by the AI,
+approved entries on paper with their stops, square-off, EOD reconciliation; alerts, approvals and
+the kill switch on Telegram. It starts the pre-live clocks that only calendar time can fill (20
+re-auth sessions, 20 shadow sessions, 30 paper trades) before the backlog is finished.
+
+- **Membership is the tracker's**: Backlog column *Sprint* = `M1` (55 open stories, ~77 estimated
+  days on 17 Dec), closed under dependencies. `python scripts/tracker/next_story.py --milestone M1`
+  checks the closure and ranks the ready stories, longest chain first.
+- **AI review is built** - the design's rule stands (no unreviewed order); a scores-only setting
+  would need the owner's explicit yes.
+- **The longest chain is the backtest:** a strategy reaches PAPER only through the gauntlet and
+  shadow mode (`strategy/lifecycle.py`), so E10-S01 > E10-S06 > E12-S03 > E12-S06 > E12-S07 >
+  E12-S08 (13 days) gates the first paper trade.
+- **Not in M1:** the dashboard and admin UI beyond E17-S01 (*Sprint* = `post-M1`), and E11-S05 with
+  the news chain E08 - nothing in M1 needs them built; the first paper days run with news absent,
+  said so to the AI synthesis (note on E11-S06).
+
+The sprint table below is the August plan, kept for history; M1 supersedes its order.
 
 # SUGGESTED SPRINT SEQUENCE
 
