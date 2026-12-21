@@ -9,7 +9,9 @@ project.**
 >
 > **`/sdlc` is the driver that calls into this.** The skill at
 > `.claude/skills/sdlc/SKILL.md` sequences the phases and their exit gates,
-> adds SIT after promotion, and stops hard before PROD. This file stays the
+> adds SIT after promotion, and stops hard before PROD - for one story, a
+> batch in sequence, or parallel lanes - with each phase's full procedure in
+> `.claude/skills/sdlc/references/` (E23-S12, 21 Dec 2026). This file stays the
 > reference for *how* to do each phase well; where the two disagree on
 > process, this one wins and the skill is corrected.
 

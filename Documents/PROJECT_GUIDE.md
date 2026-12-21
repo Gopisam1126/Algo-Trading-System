@@ -593,7 +593,14 @@ Every backlog item goes through the same phases (`.claude/skills/sdlc/SKILL.md`)
 | P5-P8 QA rounds | Component; integration with real neighbours; adversarial (bandit, pip-audit, gitleaks, STRIDE); regression, mutation and the full gate |
 | P9 Sign-off | Commit with findings, push, CI green, promote DEV → QA |
 | P10-P11 SIT | Run the system tests on the QA tree; log every defect |
+| Milestone close | Is what we WROTE about the milestone true? The verification pipeline over its prose (`scripts/gates.sh`) |
 | P12 PROD | **Stop.** Report and ask - PROD is never promoted without the owner's explicit permission |
+
+One story at a time, a batch in sequence (`/sdlc batch N`), or two or three
+independent stories in parallel worktrees (`/sdlc lanes ...`) - each story
+through every phase, with integration, promotion, SIT and tracker writes one
+at a time. `references/promotion-checks.md` maps every check the lifecycle
+runs before a promotion (E23-S12).
 
 **Story statuses:** New → Development Completed (code done, something recorded
 as remaining) → QA-Success (promoted, CI green on DEV and QA, SIT clean) →

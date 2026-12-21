@@ -112,14 +112,21 @@ def test_a_step_s_command_runs_under_ci_s_environment_and_is_logged(
     (tmp_path / "Code").mkdir()
     (tmp_path / ".gates" / "story").mkdir(parents=True)
     ctx = gate.Context(root=tmp_path, python=sys.executable, base="origin/DEV")
-    probe = "import os, sys; print(os.environ['REQUIRE_DOCKER']); print(os.getcwd()); sys.exit(3)"
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path / "elsewhere"))
+    probe = (
+        "import os, sys; print(os.environ['REQUIRE_DOCKER']); print(os.getcwd());"
+        " print(os.environ['PYTHONPATH']); sys.exit(3)"
+    )
     code, text = ctx.capture("probe", [sys.executable, "-c", probe])
-    docker, cwd = text.splitlines()
+    docker, cwd, path = text.splitlines()
     assert (code, docker) == (3, "1")
     assert Path(cwd).resolve() == (tmp_path / "Code").resolve()
+    # this tree's src, whatever the caller had: from a worktree the venv's editable
+    # install would otherwise hand the tests another checkout's code
+    assert path == str(tmp_path / "Code" / "src")
     log = (tmp_path / ".gates" / "story" / "probe.log").read_text(encoding="utf-8")
     assert log.startswith("$ ")
-    assert log.rstrip().endswith(f"1\n{cwd}\n[exit 3]")
+    assert log.rstrip().endswith(f"{path}\n[exit 3]")
 
 
 def test_the_default_root_is_the_repository_this_file_sits_in() -> None:
@@ -438,13 +445,17 @@ def test_the_venv_step_fails_on_an_unreadable_listing_and_on_each_problem(tmp_pa
     site = tmp_path / "site"
     site.mkdir()
     good = (0, json.dumps([["alpha", "1.0"]]) + "\n")
-    state: dict[str, tuple[int, str]] = {"list": good, "kite": (0, "")}
+    own = (0, str(tmp_path / "Code" / "src" / "algotrader" / "__init__.py") + "\n")
+    state: dict[str, tuple[int, str]] = {"list": good, "kite": (0, ""), "own": own}
 
     def answer(step: str, argv: list[str]) -> tuple[int, str]:
         if "sysconfig" in argv[-1]:
             return 0, json.dumps([str(tmp_path), str(site), True]) + "\n"
         if "distributions" in argv[-1]:
             return state["list"]
+        if "algotrader" in argv[-1]:
+            assert "-I" not in argv  # -I would ignore the PYTHONPATH being checked
+            return state["own"]
         return state["kite"]
 
     ctx = Scripted(tmp_path, answer)
@@ -456,6 +467,16 @@ def test_the_venv_step_fails_on_an_unreadable_listing_and_on_each_problem(tmp_pa
     state["kite"] = (1, "")
     assert gate.step_venv(ctx) == gate.Result(False, "kiteconnect does not import")
     state["kite"] = (0, "")
+    other = tmp_path / "main" / "Code" / "src" / "algotrader" / "__init__.py"
+    state["own"] = (0, f"{other}\n")
+    assert gate.step_venv(ctx) == gate.Result(
+        False,
+        f"algotrader imports from {other.resolve()}, not this tree's"
+        f" {(tmp_path / 'Code' / 'src').resolve()}",
+    )
+    state["own"] = (1, "ModuleNotFoundError")
+    assert "algotrader imports from nowhere" in gate.step_venv(ctx).note
+    state["own"] = own
     (site / "~lpha").mkdir()
     debris = gate.step_venv(ctx)
     assert not debris.ok and "interrupted-swap debris in site-packages: ['~lpha']" in debris.note

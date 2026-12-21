@@ -143,7 +143,15 @@ class Context:
     ) -> tuple[int, str]:
         """Run ``argv`` (no shell), append its output to the step's log, return both."""
         log = self.out / f"{step}.log"
-        environment = {**os.environ, **CI_ENV, "PYTHONIOENCODING": "utf-8", **(env or {})}
+        environment = {
+            **os.environ,
+            **CI_ENV,
+            "PYTHONIOENCODING": "utf-8",
+            # This tree's code, not the checkout the venv's editable install names:
+            # from a worktree (a /sdlc lane) the gate would otherwise test another tree.
+            "PYTHONPATH": str(self.code / "src"),
+            **(env or {}),
+        }
         with log.open("a", encoding="utf-8") as fh:
             fh.write(f"$ {shlex.join(argv)}\n")
             fh.flush()
@@ -453,6 +461,13 @@ def step_venv(ctx: Context) -> Result:
     code, _ = ctx.capture("venv", [ctx.python, "-I", "-c", "import kiteconnect"])
     if code:
         problems.append("kiteconnect does not import")
+    own = (ctx.code / "src").resolve()
+    code, text = ctx.capture(
+        "venv", [ctx.python, "-c", "import algotrader;print(algotrader.__file__)"]
+    )
+    where = Path(text.strip().splitlines()[-1]).resolve() if not code and text.strip() else None
+    if where is None or not where.is_relative_to(own):
+        problems.append(f"algotrader imports from {where or 'nowhere'}, not this tree's {own}")
     if problems:
         return Result(False, "; ".join(problems))
     return Result(
