@@ -3197,7 +3197,7 @@ push runs everything.
 ### E23-S12 · The delivery lifecycle: faster, with every gate kept
 `P1` `Phase 7` `🟠` `OPS` · **1.5 days** · raised 17 Dec 2026 · M1
 
-- [ ] `scripts/tracker/next_story.py` - the dependency graph checked (loops, unknown stories,
+- [x] `scripts/tracker/next_story.py` - the dependency graph checked (loops, unknown stories,
       whole-epic dependencies, milestone closure), ready stories ranked longest chain first
 - [x] A reusable gate script and mutation runner (named mutations plus mutants on the changed
       lines; byte-for-byte restore) - `scripts/story_gate.py`, `scripts/mutate.py`, 21 Dec 2026
@@ -3206,7 +3206,7 @@ push runs everything.
       reinstall only when constraints change; SIT scenarios committed; the verification pipeline
       kept for milestones
 - [ ] `Code/CLAUDE.md` cut to what the code cannot tell - its history moved, not deleted
-- [ ] Tracker: the E11-S08/E19-S02 loop (QA-E23-12), whole-epic dependencies (QA-E23-13), the
+- [x] Tracker: the E11-S08/E19-S02 loop (QA-E23-12), whole-epic dependencies (QA-E23-13), the
       Dashboard's row-219 ranges (QA-E23-14), the doctor line (QA-E23-15); M1 recorded
 
 **Acceptance** - `next_story.py --self-test` passes and the backlog checks clean with M1 closed;
