@@ -255,6 +255,19 @@ def test_a_timeout_is_reported_as_one(repo: Path) -> None:
     assert tail == "timed out after 2s"
 
 
+def test_the_tests_import_this_tree_s_code_not_the_venv_s_checkout(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With no ``pythonpath`` in pytest's config - the repository's own case - the
+    tests still import the package under Code/src: the venv's editable install
+    names ONE checkout, and from a worktree (a /sdlc lane) every mutant written
+    there would otherwise survive unseen."""
+    (repo / "Code" / "pytest.ini").write_bytes(b"[pytest]\n")
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    rc, tail = mutate.run_pytest(sys.executable, repo / "Code", ["tests/test_limits.py"], 120)
+    assert (rc, tail.split(" in ")[0]) == (0, "2 passed")
+
+
 def test_no_bytecode_is_written_for_the_code_under_test(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

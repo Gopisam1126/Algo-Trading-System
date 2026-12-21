@@ -564,6 +564,10 @@ def run_pytest(
     # No .pyc from a mutant: a restore in the same second with the same size would
     # leave the mutant's bytecode looking current to every later run.
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    # This tree's code: the venv's editable install points at ONE checkout's src,
+    # so from a worktree the tests would import that checkout's code and every
+    # mutant written here would survive unseen (/sdlc parallel lanes).
+    env["PYTHONPATH"] = str(code / "src")
     try:
         # An argv list, no shell; every node id passed check_test (no leading '-',
         # under Code/tests), so a spec cannot hand pytest an option.
