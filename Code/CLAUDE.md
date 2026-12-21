@@ -92,6 +92,7 @@ Prefer a failing test over a comment asserting correctness.
 ## Before you commit
 
 ```bash
+python ../scripts/story_gate.py             # all of the below, plus the audit, secret scan, pins
 ruff check . && ruff format --check .       # = make lint - CI's exact commands
 mypy src                                    # = make types
 pytest tests/ -q                            # = make test; Docker up, 0 skipped

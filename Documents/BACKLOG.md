@@ -3199,8 +3199,8 @@ push runs everything.
 
 - [ ] `scripts/tracker/next_story.py` - the dependency graph checked (loops, unknown stories,
       whole-epic dependencies, milestone closure), ready stories ranked longest chain first
-- [ ] A reusable gate script and mutation runner (named mutations plus mutants on the changed
-      lines; byte-for-byte restore)
+- [x] A reusable gate script and mutation runner (named mutations plus mutants on the changed
+      lines; byte-for-byte restore) - `scripts/story_gate.py`, `scripts/mutate.py`, 21 Dec 2026
 - [ ] /sdlc rewritten: short driver plus reference files; batch mode; parallel lanes with tracker
       writes serialised; no local re-run of the whole suite on the QA tree (QA CI runs it);
       reinstall only when constraints change; SIT scenarios committed; the verification pipeline

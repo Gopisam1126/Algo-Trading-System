@@ -228,6 +228,10 @@ changed nothing any assertion could see.
 
 **Test the public entry point, not just the helper it delegates to.**
 
+The tool is `scripts/mutate.py`: named mutations from a spec plus mutants on
+the changed lines; the baseline must pass first, each file is restored byte for
+byte, and only failing tests, a broken collection or a timeout count as a kill.
+
 ### Rung 5 — Integration and end-to-end
 
 A component tested against its own fixtures agrees with itself by

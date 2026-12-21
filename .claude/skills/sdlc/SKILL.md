@@ -366,7 +366,9 @@ python -m pip_audit --skip-editable $(python -c "from tests.security.test_depend
 pytest tests/security/ -q
 ```
 
-**Re-run the audit immediately before pushing.** Advisories are published
+**Re-run the audit immediately before pushing** -
+`python scripts/story_gate.py --only audit,secrets` runs both it and gitleaks
+(below) over the unpushed commits and the uncommitted files. Advisories are published
 against the world, not against a commit: on 27 Oct 2026 they landed between a
 clean local run and the CI run twice in one morning. A red audit is a new
 finding, never a flake. An advisory that cannot be fixed is accepted only by
@@ -416,6 +418,16 @@ findings recorded in `Security Findings`.
 ## Phase 8 — QA round 4: regression, mutation and the full gate
 
 You are the QA lead. The question is **"does the whole thing still hold".**
+
+**`python scripts/story_gate.py` runs this whole block in one go** (from the
+repository root, with the venv's interpreter), plus Phase 7's audit and secret
+scan and Phase 9's image build when the Dockerfile or the pins changed. It
+reinstalls only when `constraints.txt` or `pyproject.toml` changed since its
+last install and otherwise verifies the venv against every pin; every step runs
+even after one fails; the summary carries pytest's own exit code and skip
+count; logs are in `.gates/story/`. Its command lines are CI's, held to
+`ci.yml` by `tests/security/test_story_gate.py`. The block below is what it
+runs - read it as the definition, run the script.
 
 ```bash
 cd Code
@@ -495,13 +507,19 @@ removes the `caplog` fixture, and every test using it *errors* — 14 of them on
 were wrong.** Inject plausible defects into real source and confirm the suite
 fails. A surviving mutation is a hole in the *tests*.
 
-Write the harness to `scratchpad/`, run it, revert every mutation, and record
-the result. When a mutation survives, **verify why before fixing** — one
+Run `scripts/mutate.py` (E23-S12): named mutations in a TOML spec kept in the
+scratchpad (`--spec`) - "the defect I fear here" - plus token mutants on the
+lines the story changed (`--diff origin/DEV`, `--tests` to name the tests,
+`--max` to bound them). Record killed/total. When a mutation survives,
+**verify why before fixing** — one
 survivor here turned out benign, because Pydantic already copied the list the
 mutation targeted; another (27 Oct 2026, YAML aliases) was benign and still
 exposed an untested edge, which got its own test.
 
-Three harness rules, each learned the hard way:
+The runner holds the three rules each copied harness learned the hard way,
+and refuses before the first write when it cannot keep them - a bad anchor, a
+failing baseline, a mutant that does not compile, a journal a killed run left
+(`--restore` puts that file back):
 
 - **Restore byte-for-byte** (`read_bytes` / `write_bytes`). On Windows,
   `write_text` turns LF into CRLF, so a "reverted" file is not the original —
