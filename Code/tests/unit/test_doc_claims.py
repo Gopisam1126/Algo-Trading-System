@@ -64,6 +64,35 @@ def test_every_document_named_exists() -> None:
     assert not missing, f"named but absent: {missing}"
 
 
+#: Code/CLAUDE.md is loaded into every Claude Code session. Each story appended
+#: its lessons and it reached 1,854 lines, most of them history (E23-S12 part 4
+#: moved that to Documents/ENGINEERING_HISTORY.md on 22 Dec 2026).
+CLAUDE_MD_MAX_LINES = 300
+
+
+def test_claude_md_holds_guidance_not_history() -> None:
+    """A cap rather than a rule in prose: the prose rule existed (ENGINEERING_STANDARD
+    §10, "stale content there is worse") while the file grew sevenfold."""
+    text = (CODE / "CLAUDE.md").read_text(encoding="utf-8")
+    lines = len(text.splitlines())
+    assert lines <= CLAUDE_MD_MAX_LINES, (
+        # Named, not pathed: QA strips the design documents, and a quoted path to
+        # one fails test_promotion_hygiene's check for reads of stripped paths.
+        f"Code/CLAUDE.md is {lines} lines: a story's lessons go in the design "
+        "documents' ENGINEERING_HISTORY.md, and only a rule for every story here"
+    )
+    # Control: the cap is not met by emptying the file - the guidance is all there.
+    for heading in (
+        "## Non-negotiable invariants",
+        "## Conventions",
+        "## Things that will bite you",
+        "### Lessons that apply everywhere",
+        "### Blockers",
+        "### How to do the work",
+    ):
+        assert f"\n{heading}\n" in text, f"Code/CLAUDE.md lost {heading!r}"
+
+
 #: A count of tests or a coverage figure written as prose (ENG-037). "100%
 #: coverage" as a TARGET is a requirement, not a measurement, and is allowed.
 TEST_COUNT = (

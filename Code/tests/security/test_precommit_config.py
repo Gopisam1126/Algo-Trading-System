@@ -101,6 +101,9 @@ def test_the_doc_claims_hook_checks_the_pre_live_checklist() -> None:
     assert re.search(hook["files"], "Code/tests/unit/test_doc_claims.py")
     text = (REPO / "scripts" / "hooks" / "doc_claims.py").read_text(encoding="utf-8")
     assert '"PRE_LIVE_CHECKLIST"' in text and '"MASTER_REFERENCE"' in text
+    # E23-S12: the history moved out of Code/CLAUDE.md, where the suite checked
+    # it on every branch; this list is now the only thing that checks it.
+    assert '"ENGINEERING_HISTORY"' in text
     assert "DOC_CLAIMS_EXTRA" in text
     assert "DOC_CLAIMS_EXTRA" in (
         REPO / "Code" / "tests" / "unit" / "test_doc_claims.py"
