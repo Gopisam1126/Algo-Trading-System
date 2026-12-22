@@ -742,7 +742,7 @@ classified by what it needs:
 
 | | Stories | Est. days |
 |---|---|---|
-| Done (QA-Success or Closed) | 108 of 238 | - |
+| Done (QA-Success or Closed) | 109 of 238 | - |
 | Removed (E21-S01, cancelled - the broker applies the generic algo ID) | 1 | - |
 | Can be **completed now**, with nothing from the owner | 74 | ~95.5 |
 | Can be **built now**; one real-world check needs an owner item | 30 | ~44.5 |

@@ -3037,12 +3037,12 @@ Full universe tick rates; multi-day soak for memory leaks.
 > As the developer, I want the whole suite to run in parallel, each worker with its own datastores,
 > so that the gate takes minutes rather than an hour and stays inside CI's 30-minute limit.
 
-- [ ] pytest-xdist pinned in the dev extra and `constraints.txt`
-- [ ] Container and database fixtures per worker - no mutable state shared across workers
-- [ ] CI's Tests job and the local gate run with `-n auto`; coverage combined
-- [ ] Any order-dependent test the parallel run exposes fixed, and recorded as a finding
+- [x] pytest-xdist pinned in the dev extra and `constraints.txt` - 3.9.0, with execnet 2.1.2
+- [x] Container and database fixtures per worker - no mutable state shared across workers (each worker is its own session; `tests/security/test_parallel_run.py`)
+- [x] CI's Tests job and the local gate run with `-n 4` (not `auto`: measured, see the tracker); coverage combined
+- [x] Any order-dependent test the parallel run exposes fixed, and recorded as a finding (QA-E22-15..17)
 
-**Acceptance** - the whole suite passes under `-n auto` with 0 skipped and the serial run's test
+**Acceptance** - the whole suite passes under `-n 4` with 0 skipped and the serial run's test
 count, locally and in CI; (CONTROL) the serial run still passes; CI's Tests job well inside 30 min.
 CI's Tests job took 25.5 min against its 30-min timeout (Run 270).
 
