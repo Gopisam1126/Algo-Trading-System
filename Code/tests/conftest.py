@@ -116,7 +116,12 @@ DOCKER_AVAILABLE = _docker_available()
 #: fold took 317 ms against the 200 ms default, then 0.04 ms on the re-run, and
 #: Hypothesis failed the test as flaky. A deadline is a speed check, never a
 #: correctness one, and most property tests here already set ``deadline=None``;
-#: a serial run keeps the default. A test's own ``@settings`` still wins.
+#: a serial run keeps the profile it had. A test's own ``@settings`` still wins.
+#:
+#: A profile registered without a parent falls back to the one already loaded,
+#: so only the deadline changes. Under CI that is Hypothesis's own ``ci`` profile
+#: (derandomized, no example database - and no deadline either, which CI Run
+#: 289's serial Security job showed by failing a test that expected 200 ms).
 PARALLEL_HYPOTHESIS_PROFILE = "parallel"
 if os.environ.get("PYTEST_XDIST_WORKER"):
     from hypothesis import settings as _hypothesis_settings

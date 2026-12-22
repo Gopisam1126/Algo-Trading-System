@@ -30,6 +30,7 @@ from typing import Any
 
 import yaml
 from hypothesis import settings
+from hypothesis._settings import is_in_ci
 
 REPO = Path(__file__).resolve().parents[3]
 DIST_EACH = ("--dist", "each", "-p", "no:cacheprovider")
@@ -99,10 +100,18 @@ def test_each_worker_is_its_own_session_with_its_own_fixtures(tmp_path: Path) ->
 
 
 def test_hypothesis_has_no_deadline_only_under_a_worker() -> None:
-    """The conftest profile: a parallel run drops the per-example deadline, a
-    serial run keeps Hypothesis's default (the control: a serial run of this
-    test proves the profile is not loaded everywhere)."""
+    """The conftest profile: a parallel run drops the per-example deadline and
+    changes nothing else; a serial run keeps the profile Hypothesis chose - its
+    ``default`` locally, its own ``ci`` under CI (which has no deadline either:
+    CI Run 289's serial Security job failed an assertion of 200 ms here). The
+    control: a serial run proves the parallel profile is not loaded everywhere."""
+    current = settings.get_current_profile_name()
     if os.environ.get("PYTEST_XDIST_WORKER"):
-        assert settings.default.deadline is None
+        assert current == "parallel" and settings.default.deadline is None
+        parent = settings.get_profile("ci" if is_in_ci() else "default")
+        for name in ("derandomize", "database", "max_examples", "suppress_health_check"):
+            assert getattr(settings.default, name) == getattr(parent, name), name
     else:
-        assert settings.default.deadline == dt.timedelta(milliseconds=200)
+        assert current == ("ci" if is_in_ci() else "default"), current
+        if not is_in_ci():
+            assert settings.default.deadline == dt.timedelta(milliseconds=200)
