@@ -110,6 +110,25 @@ def _docker_available() -> bool:
 
 DOCKER_AVAILABLE = _docker_available()
 
+#: E22-S09. Under parallel workers (pytest-xdist sets ``PYTEST_XDIST_WORKER`` in
+#: each worker before collection) Hypothesis's per-example deadline measures the
+#: neighbours, not the code: at twelve workers one example of a pure three-valued
+#: fold took 317 ms against the 200 ms default, then 0.04 ms on the re-run, and
+#: Hypothesis failed the test as flaky. A deadline is a speed check, never a
+#: correctness one, and most property tests here already set ``deadline=None``;
+#: a serial run keeps the profile it had. A test's own ``@settings`` still wins.
+#:
+#: A profile registered without a parent falls back to the one already loaded,
+#: so only the deadline changes. Under CI that is Hypothesis's own ``ci`` profile
+#: (derandomized, no example database - and no deadline either, which CI Run
+#: 289's serial Security job showed by failing a test that expected 200 ms).
+PARALLEL_HYPOTHESIS_PROFILE = "parallel"
+if os.environ.get("PYTEST_XDIST_WORKER"):
+    from hypothesis import settings as _hypothesis_settings
+
+    _hypothesis_settings.register_profile(PARALLEL_HYPOTHESIS_PROFILE, deadline=None)
+    _hypothesis_settings.load_profile(PARALLEL_HYPOTHESIS_PROFILE)
+
 #: Set to "1" where a run must be COMPLETE - CI and the QA gate. There a
 #: Docker daemon that cannot be reached fails the session instead of skipping
 #: every container-backed test: pytest exits 0 on skips, and on 15 Oct 2026 a
