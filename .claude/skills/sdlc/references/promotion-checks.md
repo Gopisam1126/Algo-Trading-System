@@ -46,7 +46,7 @@ Change this table in the same commit as any change to a phase.
 | P8 | Each install command's exit code; no `~*` stash in site-packages; kiteconnect imports | gate `install` stops at a failed line; gate `venv` checks the stash and the import every run | gate | now checked on every run, not only after an install |
 | P8 | Each distribution once; every package on its pin (autobahn 26.10.2 and Windows' uvloop excepted) | gate `venv` | gate | - |
 | P8 | - | gate `venv`: `algotrader` imports from this tree's `Code/src`, which is put on `PYTHONPATH` for every command | gate | **added** (lanes) |
-| P8 | The whole suite with coverage | gate `tests` | gate | - |
+| P8 | The whole suite with coverage | gate `tests` | gate | on four xdist workers, as CI (E22-S09); coverage combined across them; a serial run remains a valid control |
 | P8 | "Green" is N passed, 0 failed, 0 errors, 0 skipped | gate `tests`, read from pytest's JUnit report | gate | - |
 | P8 | pytest's own exit code, never a pipe's | gate `tests` | gate | - |
 | P8 | Coverage does not regress | gate `coverage`: `coverage_gate.py`, and no fall below the last passing run | gate | `coverage_gate.py` now runs locally too; the old Phase 8 block left it to CI, though `Code/CLAUDE.md` listed it |

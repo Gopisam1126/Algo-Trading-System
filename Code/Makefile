@@ -64,8 +64,8 @@ types:  ## Static type check
 	mypy src
 
 .PHONY: test
-test:  ## Run the full test suite
-	pytest
+test:  ## Run the full test suite - four workers, as CI (E22-S09)
+	pytest -n 4
 
 .PHONY: test-fast
 test-fast:  ## Unit + property tests only (no containers)
@@ -77,7 +77,7 @@ test-safety:  ## Verify the architecture's safety invariants still hold
 
 .PHONY: cov
 cov:  ## Test with coverage, then the gate CI runs (risk engine + sizer fully covered)
-	pytest --cov=src/algotrader --cov-report=term-missing --cov-report=html --cov-report=json:coverage.json
+	pytest -n 4 --cov=src/algotrader --cov-report=term-missing --cov-report=html --cov-report=json:coverage.json
 	python scripts/coverage_gate.py coverage.json
 
 .PHONY: check

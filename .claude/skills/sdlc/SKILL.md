@@ -204,7 +204,7 @@ clean: CI's commands, over the whole tree.
   The gate runs CI's own commands in the constrained venv:
 
   - it reinstalls only when the pins changed, and verifies them otherwise;
-  - the whole suite, with Docker required;
+  - the whole suite on four workers, with Docker required;
   - coverage and its gate, doctor, the audit and gitleaks;
   - the image build when its inputs changed.
 

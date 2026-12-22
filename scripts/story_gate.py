@@ -74,7 +74,7 @@ CI_TYPES = ("mypy src",)
 CI_SAST = ("bandit -r src/ -q --severity-level medium --confidence-level medium",)
 CI_AUDIT = ("pip-audit --desc --skip-editable",)
 CI_TESTS = (
-    "pytest -q --junitxml=test-results.xml --cov=src/algotrader --cov-report=term"
+    "pytest -q -n 4 --junitxml=test-results.xml --cov=src/algotrader --cov-report=term"
     " --cov-report=json:coverage.json",
 )
 CI_COVERAGE = ("python scripts/coverage_gate.py coverage.json",)

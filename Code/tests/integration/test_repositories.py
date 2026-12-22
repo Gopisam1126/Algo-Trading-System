@@ -16,6 +16,7 @@ deadline in production, so the query count is asserted directly.
 from __future__ import annotations
 
 import datetime as dt
+import os
 import subprocess
 import time
 import uuid
@@ -417,9 +418,30 @@ class TestBulkInsertPerformance:
         or the parameter chunking breaking — and that costs an order of
         magnitude, not 30%. A 10% drift is the laptop; a 10x drift is the bug.
         Run this test on its own to check the strict 10 s figure.
+
+        **The path is asserted, the clock only when the machine is ours
+        (E22-S09).** Under parallel workers the same COPY took 16.6 s with four
+        and 37 s with twelve, while the row path takes about 24 s alone: no
+        wall-clock budget separates the two on a shared machine. So the test
+        asserts the structure every run - each chunk went through COPY and none
+        through the row path - and holds the budget only outside xdist, where
+        the measurement is of this code and not of its neighbours.
         """
         budget = 20.0
         bars = BarRepository(session, instruments)
+        taken: list[str] = []
+        via_copy, via_rows = bars._bulk_upsert_via_copy, bars._bulk_upsert_rows
+
+        async def copy_spy(*args: object, **kwargs: object) -> int:
+            taken.append("copy")
+            return await via_copy(*args, **kwargs)  # type: ignore[arg-type]
+
+        async def rows_spy(*args: object, **kwargs: object) -> int:
+            taken.append("rows")
+            return await via_rows(*args, **kwargs)  # type: ignore[arg-type]
+
+        bars._bulk_upsert_via_copy = copy_spy  # type: ignore[method-assign]
+        bars._bulk_upsert_rows = rows_spy  # type: ignore[method-assign]
         sid = await instruments.symbol_id("INFY")
         rows = [_bar(sid, m) for m in range(100_000)]
         await session.execute(text("TRUNCATE ohlcv"))
@@ -430,6 +452,10 @@ class TestBulkInsertPerformance:
         await session.flush()
         elapsed = time.perf_counter() - started
 
+        assert taken == ["copy"] * 10, f"10 chunks of 10k must each take COPY: {taken}"
+        assert await bars.count("INFY", Timeframe.M5) == 100_000
+        if os.environ.get("PYTEST_XDIST_WORKER"):
+            return  # the path is the claim under parallel workers; see the docstring
         assert elapsed < budget, (
             f"bulk insert of 100k bars took {elapsed:.1f}s, over the {budget:.0f}s "
             f"suite budget. The acceptance figure is 10s in isolation; this much "

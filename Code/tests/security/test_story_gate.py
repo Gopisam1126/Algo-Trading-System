@@ -88,8 +88,8 @@ def test_a_ci_line_runs_through_the_venv_with_its_reports_under_gates(tmp_path: 
         "PY", "-m", "pip_audit", "--desc", "--skip-editable",
     ]  # fmt: skip
     assert gate.argv(gate.CI_TESTS[0], ctx) == [
-        "PY", "-m", "pytest", "-q", f"--junitxml={out}/junit.xml", "--cov=src/algotrader",
-        "--cov-report=term", f"--cov-report=json:{out}/coverage.json",
+        "PY", "-m", "pytest", "-q", "-n", "4", f"--junitxml={out}/junit.xml",
+        "--cov=src/algotrader", "--cov-report=term", f"--cov-report=json:{out}/coverage.json",
     ]  # fmt: skip
     assert gate.argv(gate.CI_COVERAGE[0], ctx) == [
         "PY", "scripts/coverage_gate.py", f"{out}/coverage.json",

@@ -637,7 +637,7 @@ cp .env.example .env                                  # then fill in the passwor
 ```bash
 ruff check . && ruff format --check .
 mypy src
-REQUIRE_DOCKER=1 pytest tests/ -q --cov=src/algotrader --cov-report=json:coverage.json
+REQUIRE_DOCKER=1 pytest tests/ -q -n 4 --cov=src/algotrader --cov-report=json:coverage.json
 python scripts/coverage_gate.py coverage.json
 python scripts/doctor.py        # pre-flight; Datastores fails on a dev machine by design
 ```

@@ -355,7 +355,7 @@ the *switch*: each role asks questions the others do not.
 ```bash
 ruff check . && ruff format --check .        # = make lint (CI's exact commands)
 mypy src                                     # = make types
-pytest tests/ -q --cov=src/algotrader        # = make test; includes tests/security
+pytest tests/ -q -n 4 --cov=src/algotrader   # = make test; four workers as CI (E22-S09)
 python scripts/doctor.py                     # = make doctor
 ```
 

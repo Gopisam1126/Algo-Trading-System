@@ -147,9 +147,18 @@ ruff check . && ruff format --check .
 mypy src
 # REQUIRE_DOCKER=1: an unreachable Docker FAILS the run instead of skipping
 # every container-backed test (tests/conftest.py; CI sets it too - ENG-036).
-REQUIRE_DOCKER=1 pytest tests/ -q --cov=src/algotrader --cov-report=term   # includes tests/security
+REQUIRE_DOCKER=1 pytest tests/ -q -n 4 --cov=src/algotrader --cov-report=term   # four workers, as CI
 python scripts/doctor.py                                  # = make doctor; see below
 ```
+
+**The suite runs on four pytest-xdist workers (E22-S09)**, locally and in CI,
+each its own session with its own containers. Four, not `auto`: twelve workers
+on the 12-CPU development machine were no faster and timed out starting
+databases. A test that passes serially and fails in parallel is a finding, the
+same as one that passes alone and fails in the suite - parallel runs exposed a
+Hypothesis deadline and a wall-clock budget that measured the neighbours
+(`tests/security/test_parallel_run.py`). A serial run (`pytest tests/ -q`)
+remains a valid control.
 
 **"Green" means `N passed`, with 0 failed, 0 errors, and 0 skipped.** Without
 Docker the integration and SIT suites *skip*, and pytest still exits 0: on
