@@ -43,6 +43,10 @@ DOCUMENTS = [
         # The one-document overview (23 Nov 2026). It restates status, so it is
         # held to the same claims - an overview is where a stale claim is READ.
         "PROJECT_GUIDE",
+        # The record moved out of Code/CLAUDE.md (E23-S12, 22 Dec 2026). On
+        # Code/ it was checked on every branch; moved here and left off this
+        # list, it would be checked by nothing.
+        "ENGINEERING_HISTORY",
     )
 ]
 

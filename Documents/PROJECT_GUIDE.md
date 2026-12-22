@@ -616,8 +616,9 @@ Closed (accepted by the owner, in practice reached PROD).
 - **Probe every safety claim:** build the invalid thing and watch it fail; pass
   a real-shaped secret and grep the output. Static review missed real bugs here;
   running the claim found them in seconds.
-- `Documents/ENGINEERING_STANDARD.md` is the reference; `Code/CLAUDE.md` records
-  every belief that turned out false, so it is not believed twice.
+- `Documents/ENGINEERING_STANDARD.md` is the reference;
+  `Documents/ENGINEERING_HISTORY.md` records every belief that turned out false,
+  so it is not believed twice, and `Code/CLAUDE.md` indexes the lessons.
 
 ### 10.3 Local setup (Windows development machine)
 
@@ -809,7 +810,8 @@ ready-to-send support ticket.
 | `ENGINEERING_STANDARD.md` | invariants, the verification ladder, anti-patterns |
 | `RESEARCH_ALGO_TAGGING_AND_HOSTING.md` | the B1/B10 research and the support ticket |
 | `BACKLOG_Tracker.xlsx` | every story, blocker, QA result and defect |
-| `Code/CLAUDE.md` | conventions and the record of beliefs that turned out false |
+| `ENGINEERING_HISTORY.md` | how each package was built, and every belief that turned out false |
+| `Code/CLAUDE.md` | the guidance every session loads: invariants, conventions, traps, the lessons index |
 | `Code/SETUP.md` | the development machine |
 
 ---

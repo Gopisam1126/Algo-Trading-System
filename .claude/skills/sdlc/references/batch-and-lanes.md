@@ -128,7 +128,8 @@ Phases 1-8 in its worktree:
 
 **It does not write the tracker or any shared document.** For the tracker it
 writes a record script (to the scratchpad): the status, notes, QA rows and
-security rows its story needs. Lessons for `Code/CLAUDE.md`, the design
+security rows its story needs. Lessons for `Documents/ENGINEERING_HISTORY.md`
+(and `Code/CLAUDE.md`'s index, for a rule every story needs), the design
 documents or this skill go in the same handoff. The driver applies them.
 
 **The fresh-context review.** Before a lane's work is integrated, a context

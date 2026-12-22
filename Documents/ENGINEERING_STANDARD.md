@@ -455,7 +455,9 @@ Documentation drifts silently and then misleads confidently.
 - **When behaviour changes, update the governing document in the same commit.**
 - **When a document is found wrong, fix it and say what the wrong belief cost.**
 - **`CLAUDE.md` is loaded into every session** — stale content there is worse
-  than stale content anywhere else.
+  than stale content anywhere else. It holds standing guidance only; a story's
+  lessons go in `ENGINEERING_HISTORY.md`, and a test caps the file at 300 lines
+  (it reached 1,854 by accretion before E23-S12 moved the history out).
 - **The tracker is the system of record** for status, findings and blockers.
   Update `QA Results`, `Security Findings` and `Blockers` as part of the work,
   not afterwards.

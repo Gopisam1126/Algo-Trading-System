@@ -248,7 +248,7 @@ class TestLoadingAConfigDoesNotDragInTheBrokerStack:
     — the most natural edit in the world, and one no reviewer would question —
     and every process that validates a config starts importing ``kiteconnect``,
     which imports ``.ticker`` unconditionally, which loads autobahn and
-    Twisted. That is recorded in CLAUDE.md as an already-made mistake:
+    Twisted. That is recorded in Documents/ENGINEERING_HISTORY.md as an already-made mistake:
     *not using a package is not the same as not having it.*
 
     The cost is not only startup time. It pulls the one dependency in this

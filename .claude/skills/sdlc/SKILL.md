@@ -225,7 +225,8 @@ Sign-off checklist:
 - S1: all four QA rounds passed.
 - S2: findings recorded.
 - S3: the story's status set, and stories raised for any discovered work.
-- S4: documents updated in the same commit as the behaviour they describe.
+- S4: documents updated in the same commit as the behaviour they describe;
+  the story's lessons in `Documents/ENGINEERING_HISTORY.md`.
 - S5: the commit message records what was found and what was believed and
   turned out false.
 - S6: no `.env`, no credential, nothing under `data/`.
@@ -391,6 +392,8 @@ P12 PROD             STOP. Report (checklist, doctor). Ask.
 
 - `Documents/ENGINEERING_STANDARD.md`: invariants, the verification ladder,
   the anti-pattern catalogue.
-- `Code/CLAUDE.md`: current state, and things that turned out false.
+- `Code/CLAUDE.md`: standing guidance and the lessons index.
+- `Documents/ENGINEERING_HISTORY.md`: how each package was built, and every
+  belief that turned out false. A story's lessons go here.
 - `Documents/MASTER_REFERENCE.md`: the system.
 - `Documents/PRE_LIVE_CHECKLIST.md`: the gate before real capital.

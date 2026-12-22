@@ -46,7 +46,7 @@ When SIT is clean, report that PROD is *ready* and **stop**.
 | S1 | All four QA rounds passed |
 | S2 | Findings recorded in `QA Results` and `Security Findings` |
 | S3 | Story status updated (see the status lifecycle in Phase 1); any new stories created for discovered work |
-| S4 | Documents updated **in the same commit** as the behaviour they describe |
+| S4 | Documents updated **in the same commit** as the behaviour they describe; the story's lessons in `Documents/ENGINEERING_HISTORY.md`, not `Code/CLAUDE.md` (capped at 300 lines, E23-S12) |
 | S5 | Commit message records what was found, including falsified beliefs |
 | S6 | Pre-commit sweep: no `.env`, no credential, nothing under `data/` |
 
