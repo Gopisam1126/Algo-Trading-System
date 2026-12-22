@@ -3205,7 +3205,8 @@ push runs everything.
       writes serialised; no local re-run of the whole suite on the QA tree (QA CI runs it);
       reinstall only when constraints change; SIT scenarios committed; the verification pipeline
       kept for milestones - `.claude/skills/sdlc/references/`, 21 Dec 2026
-- [ ] `Code/CLAUDE.md` cut to what the code cannot tell - its history moved, not deleted
+- [x] `Code/CLAUDE.md` cut to what the code cannot tell - its history moved, not deleted
+      - `Documents/ENGINEERING_HISTORY.md`, 22 Dec 2026
 - [x] Tracker: the E11-S08/E19-S02 loop (QA-E23-12), whole-epic dependencies (QA-E23-13), the
       Dashboard's row-219 ranges (QA-E23-14), the doctor line (QA-E23-15); M1 recorded
 
