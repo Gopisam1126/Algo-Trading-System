@@ -1668,6 +1668,17 @@ E24) records each. The shapes worth remembering, because each passed QA:
   OQ-20). E00-S05a masks it where it is logged, to its last two characters
   (`mask_identifier`), and drops it from the session models' repr. A value
   too short for the redactor has to be masked at the point of use.
+- **"`doctor.py` fails when the current date runs past the last covered
+  year."** The holiday file said so, and it was false. Doctor checked only
+  26 Jan 2026. On 1 Jan 2027 it would have passed while the calendar refused
+  every date. That refusal is fail-closed, but it comes with no notice on
+  the first trading day of the year. E04-S14 gives the notice in trading
+  days: WARN at 20 left while next year is missing, FAIL at 5, and FAIL in
+  a year not covered (the owner's numbers, review OQ-27). The sanity check
+  reads this year's 26 January. One cost is deliberate: from 24 Dec 2026,
+  doctor's Market calendar FAILs, and the local gate with it, until the 2027
+  list is added. A comment that promises a check is a claim. It needs a
+  test.
 
 ### What the whole-system audit checked and did not break
 

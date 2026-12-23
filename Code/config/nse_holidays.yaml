@@ -34,10 +34,13 @@ meta:
   verified_against_nse_circular: true
   source: "NSE 2026 trading holiday list, cross-checked across three publications"
   last_updated: "2026-08-24"
-  # Renew EVERY YEAR. The list is published in the preceding December and this
-  # file covers 2026 only; `doctor.py` fails when the current date runs past
-  # the last covered year rather than letting an empty list read as "no
+  # Renew EVERY YEAR. NSE publishes the list in the preceding December, and
+  # this file covers 2026 only. In a year not listed here the calendar refuses
+  # every date (HolidayDataError) rather than reading an empty list as "no
   # holidays this year", which would look exactly like a working calendar.
+  # `doctor.py` gives notice first: while next year is missing it WARNs at 20
+  # trading days left in the covered year and FAILs at 5 (today included;
+  # 3 Dec and 24 Dec for 2026), and FAILs in a year not covered (E04-S14).
   covers_years: [2026]
 
 holidays:

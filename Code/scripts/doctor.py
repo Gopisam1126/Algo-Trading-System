@@ -15,7 +15,12 @@ from __future__ import annotations
 
 import sys
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from algotrader.common.calendar import MarketCalendar
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
@@ -352,7 +357,53 @@ def _egress_ip() -> str:
         return str(resp.read().decode().strip())
 
 
-def check_market_calendar(r: Report) -> None:
+#: Trading days of holiday coverage left, today included, at which doctor warns
+#: and then fails while next year's list is missing (owner, 23 Dec 2026, review
+#: OQ-27). Code, not configuration: the owner's numbers. For the 2026 list they
+#: mean WARN from 3 Dec and FAIL from 24 Dec.
+CALENDAR_WARN_TRADING_DAYS = 20
+CALENDAR_FAIL_TRADING_DAYS = 5
+
+
+@dataclass(frozen=True)
+class LeadTime:
+    """How long the holiday list lasts from a given day: doctor's verdict on it."""
+
+    level: str  # "ok" | "warn" | "fail"
+    days_left: int
+    message: str
+
+
+def calendar_lead_time(cal: MarketCalendar, today: date) -> LeadTime:
+    """Trading days the holiday list has left from ``today``, judged (E04-S14).
+
+    The calendar refuses every date in a year it does not cover
+    (``HolidayDataError``). So the day the list runs out, every date-dependent
+    path stops: fail-closed, but with no notice. This gives the notice. It
+    counts the calendar's own trading days from ``today``, included, to
+    31 December. With next year covered there is nothing to warn about, and
+    the count runs to the end of next year.
+    """
+    if not cal.covers(today):
+        return LeadTime(
+            "fail", 0, f"holiday list does not cover {today.year}: every date is refused"
+        )
+    nxt = today.year + 1
+    if cal.covers(date(nxt, 1, 1)):
+        left = len(cal.trading_days_between(today, date(nxt, 12, 31)))
+        return LeadTime("ok", left, f"holiday list covers {today.year} and {nxt}")
+    left = len(cal.trading_days_between(today, date(today.year, 12, 31)))
+    if left > CALENDAR_WARN_TRADING_DAYS:
+        return LeadTime("ok", left, f"holiday list covers {today.year}: {left} trading days left")
+    level = "fail" if left <= CALENDAR_FAIL_TRADING_DAYS else "warn"
+    return LeadTime(
+        level,
+        left,
+        f"holiday list ends 31 Dec {today.year}: {left} trading days left and {nxt} not listed",
+    )
+
+
+def check_market_calendar(r: Report, today: date | None = None) -> None:
     """An incomplete holiday list is a SILENT failure.
 
     The system would treat a market holiday as a normal trading day, run the
@@ -364,6 +415,8 @@ def check_market_calendar(r: Report) -> None:
     incomplete list warns in development, where trading against a phantom
     session costs nothing, and fails in live mode, where it means real orders
     on a day the exchange is shut.
+
+    ``today`` is the IST date, injectable so tests freeze the clock.
     """
     section("Market calendar")
 
@@ -398,25 +451,37 @@ def check_market_calendar(r: Report) -> None:
             "fixed-date only; lunar festivals missing - populate from the NSE circular",
         )
 
-    # Sanity: a known fixed holiday must actually be excluded.
-    from datetime import date as _date
+    from datetime import datetime
 
-    from algotrader.common.calendar import HolidayDataError, MarketCalendar
+    from algotrader.common.calendar import IST, MarketCalendar
 
+    if not status.count:
+        return
+    today = today or datetime.now(IST).date()
     # With its years (audit ENG-024): built without them it answered for any
     # year, and an undeclared calendar now refuses every date.
     cal = MarketCalendar(status.dates, covers_years=status.covers_years)
-    republic_day = _date(2026, 1, 26)
-    if status.count:
-        try:
-            excluded = not cal.is_trading_day(republic_day)
-        except HolidayDataError as exc:
-            r.fail("holiday list does not cover 2026", str(exc)[:80])
-            return
-        if not excluded:
-            r.fail("Republic Day treated as a trading day", "holiday list is not applied")
-        else:
-            r.ok("holiday exclusion works", "26 Jan 2026 correctly excluded")
+
+    # Lead time first: in a year the list does not cover, nothing below can run.
+    lead = calendar_lead_time(cal, today)
+    missing = today.year if not cal.covers(today) else today.year + 1
+    fix = f"add NSE's {missing} holidays to {DEFAULT_HOLIDAY_FILE}"
+    if lead.level == "fail":
+        r.fail(lead.message, fix)
+        return
+    if lead.level == "warn":
+        r.warn(lead.message, fix)
+    else:
+        r.ok(lead.message)
+
+    # Sanity: a known fixed holiday must actually be excluded. This year's
+    # 26 January (it was 2026's in every year until E04-S14). In a year where
+    # it falls on a weekend the check passes without proving anything.
+    republic_day = date(today.year, 1, 26)
+    if cal.is_trading_day(republic_day):
+        r.fail("Republic Day treated as a trading day", "holiday list is not applied")
+    else:
+        r.ok("holiday exclusion works", f"26 Jan {today.year} correctly excluded")
 
 
 def check_broker_sdk(r: Report) -> None:
