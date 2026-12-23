@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import importlib.util
 import json
 import os
@@ -134,3 +135,119 @@ class TestDoctorChecksTheProjectsEnvFile:
         report = doctor.Report()
         doctor.check_env_file_permissions(report, tmp_path / ".env", posix=True)
         assert report.warnings == [] and report.failures == []
+
+
+@pytest.fixture(scope="module")
+def cal2026():
+    """The real 2026 holiday file's calendar, and its load status."""
+    from algotrader.common.calendar import MarketCalendar, load_holidays_with_status
+
+    status = load_holidays_with_status(str(CODE / "config" / "nse_holidays.yaml"))
+    assert status.covers_years == frozenset({2026}), "fixture assumes the 2026-only file"
+    return MarketCalendar(status.dates, covers_years=status.covers_years), status
+
+
+class TestDoctorWarnsBeforeTheHolidayListRunsOut:
+    """E04-S14: the calendar refuses every date past its covered years, so doctor
+    must say so while there is still time to add the next year's list.
+
+    Frozen clock throughout: each case passes ``today``, so none depends on the
+    day the suite runs (review DC9). The calendar is the real 2026 file's, so
+    the counts are the exchange's, not a fixture's.
+    """
+
+    def _verdict(self, doctor: ModuleType, cal2026, today: dt.date, years=None):
+        cal, status = cal2026
+        if years is not None:
+            from algotrader.common.calendar import MarketCalendar
+
+            cal = MarketCalendar(status.dates, covers_years=frozenset(years))
+        return doctor.calendar_lead_time(cal, today)
+
+    # AC1, at both boundaries, with the dates the owner was given (WARN 3 Dec, FAIL 24 Dec)
+    @pytest.mark.parametrize(
+        ("today", "left", "level"),
+        [
+            (dt.date(2026, 12, 2), 21, "ok"),
+            (dt.date(2026, 12, 3), 20, "warn"),
+            (dt.date(2026, 12, 23), 6, "warn"),
+            (dt.date(2026, 12, 24), 5, "fail"),
+            (dt.date(2026, 12, 31), 1, "fail"),
+        ],
+    )
+    def test_ok_then_warn_then_fail_as_the_year_runs_out(
+        self, doctor: ModuleType, cal2026, today: dt.date, left: int, level: str
+    ) -> None:
+        verdict = self._verdict(doctor, cal2026, today)
+        assert (verdict.level, verdict.days_left) == (level, left)
+
+    def test_the_thresholds_are_the_owners_numbers(self, doctor: ModuleType) -> None:
+        assert (doctor.CALENDAR_WARN_TRADING_DAYS, doctor.CALENDAR_FAIL_TRADING_DAYS) == (20, 5)
+
+    def test_a_weekend_day_counts_only_the_trading_days_after_it(
+        self, doctor: ModuleType, cal2026
+    ) -> None:
+        # Sat 26 Dec: Christmas Fri 25 and the weekend are closed; 28-31 Dec remain.
+        assert self._verdict(doctor, cal2026, dt.date(2026, 12, 26)).days_left == 4
+
+    # AC2
+    def test_a_year_the_list_does_not_cover_fails(self, doctor: ModuleType, cal2026) -> None:
+        verdict = self._verdict(doctor, cal2026, dt.date(2027, 1, 4))
+        assert verdict.level == "fail"
+        assert "2027" in verdict.message
+
+    # AC3: the next year present removes the lead-time verdict at the same dates
+    @pytest.mark.parametrize("today", [dt.date(2026, 12, 3), dt.date(2026, 12, 24)])
+    def test_with_the_next_year_covered_there_is_nothing_to_warn_about(
+        self, doctor: ModuleType, cal2026, today: dt.date
+    ) -> None:
+        verdict = self._verdict(doctor, cal2026, today, years={2026, 2027})
+        assert verdict.level == "ok"
+        assert verdict.days_left > doctor.CALENDAR_WARN_TRADING_DAYS
+
+    # The section as doctor prints it, with a frozen clock
+    def test_the_section_fails_from_24_dec_and_names_the_fix(
+        self, doctor: ModuleType, capsys
+    ) -> None:
+        report = doctor.Report()
+        doctor.check_market_calendar(report, today=dt.date(2026, 12, 24))
+        assert any("5 trading days" in f for f in report.failures), report.failures
+        assert "nse_holidays.yaml" in capsys.readouterr().out
+
+    def test_the_section_only_warns_on_23_dec(self, doctor: ModuleType) -> None:
+        report = doctor.Report()
+        doctor.check_market_calendar(report, today=dt.date(2026, 12, 23))
+        assert report.failures == []
+        assert any("6 trading days" in w for w in report.warnings), report.warnings
+
+    def test_republic_day_is_checked_in_the_current_year(self, doctor: ModuleType, capsys) -> None:
+        report = doctor.Report()
+        doctor.check_market_calendar(report, today=dt.date(2026, 6, 1))
+        assert "26 Jan 2026 correctly excluded" in capsys.readouterr().out
+        assert report.failures == []
+
+    def test_republic_day_follows_the_year_not_2026(
+        self, doctor: ModuleType, monkeypatch, tmp_path: Path, capsys
+    ) -> None:
+        # A 2027-only list, today in 2027: the check must ask about 26 Jan 2027.
+        # Asking about 2026 would hit an uncovered year and raise.
+        from algotrader.common import calendar as calmod
+
+        listed = tmp_path / "holidays_2027.yaml"
+        listed.write_text(
+            "meta:\n  verified_against_nse_circular: true\n  covers_years: [2027]\n"
+            "holidays:\n  - 2027-01-26\n",
+            encoding="utf-8",
+        )
+        real = calmod.load_holidays_with_status
+        monkeypatch.setattr(calmod, "load_holidays_with_status", lambda _p: real(str(listed)))
+        report = doctor.Report()
+        doctor.check_market_calendar(report, today=dt.date(2027, 6, 1))
+        assert "26 Jan 2027 correctly excluded" in capsys.readouterr().out
+        assert report.failures == []
+
+    def test_the_holiday_file_says_what_doctor_does(self) -> None:
+        # AC5: the comment once promised a failure doctor never made.
+        text = (CODE / "config" / "nse_holidays.yaml").read_text(encoding="utf-8")
+        assert "fails when the current date runs past" not in text
+        assert "WARNs at 20" in text and "FAILs at 5" in text
