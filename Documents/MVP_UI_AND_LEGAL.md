@@ -342,7 +342,7 @@ Legend: **★ MVP** · ○ Phase 2 · ◇ Phase 3+
 
 | ID | Feature | Pri | Notes |
 |---|---|---|---|
-| C-1 | GIFT Nifty gap prediction | ★ | Direction reliable ~85–90%; magnitude is not |
+| C-1 | GIFT Nifty gap prediction | ★ | Direction at most, not magnitude; accuracy unsourced (removed 23 Dec 2026, OQ-19) |
 | C-2 | India VIX regime classification | ★ | |
 | C-3 | FII/DII flow ingestion | ★ | |
 | C-4 | Economic calendar + event blackout windows | ★ | Stand down around RBI/CPI |

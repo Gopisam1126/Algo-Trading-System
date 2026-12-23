@@ -25,6 +25,11 @@ have made another ready, and the ranking changes with it. With named stories,
 take them in the order given. If one depends on another in the list, check
 with `next_story.py` and put the dependency first.
 
+**Sessions** (owner, 23 Dec 2026, review OQ-33): continue in the same
+session. Each story ends committed, pushed, promoted and recorded before the
+next starts. Start a fresh session at a milestone boundary, or sooner if
+quality drops in a long session.
+
 **Between stories.** Phase 0 again, from ground truth: git, the tracker, CI.
 Never start from the previous story's summary. Each story starts on a green
 tree. The previous story is committed, pushed, CI green on DEV and QA,
@@ -45,7 +50,11 @@ commit still costs a full CI run. Rules:
 
 - a CRITICAL or HIGH defect cannot be fixed in this session;
 - CI stays red after one reproduce-and-fix cycle (Phase 9);
-- a blocker needs the owner (money, credentials, identity, a business decision);
+- a blocker needs the owner (money, credentials, identity, a business decision)
+  and holds every remaining story. A requirement question (a missing,
+  contradictory or untestable criterion, rule, threshold or number, or criteria
+  not yet approved) holds only its own story: write it on the row and in the
+  report, and the batch goes on (SKILL.md Rule 2);
 - the guard refuses something (a refusal is a stop sign);
 - usage nears 90%.
 

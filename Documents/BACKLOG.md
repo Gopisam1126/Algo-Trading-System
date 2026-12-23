@@ -1235,7 +1235,7 @@ Show today's articles and decayed older contributions on symbol detail.
 **Tasks**
 - [ ] Fetch GIFT Nifty at ~09:00
 - [ ] Compute premium/discount vs previous Nifty close
-- [ ] **Direction only** — magnitude is unreliable (~85–90% direction accuracy)
+- [ ] **Direction only** — magnitude is unreliable
 
 ---
 
@@ -1582,7 +1582,7 @@ on E07-S08.*
 ---
 
 ### E11-S07 · Pre-open gap adjustment (09:02)
-`P0` `Phase 3` `🔴` `FEAT` · **1.5 days** · deps: E09-S01, E11-S06
+`P0` `Phase 3` `🔴` `FEAT` · **1.5 days** · deps: E11-S06 (E09-S01 dropped, owner 23 Dec 2026, review OQ-19)
 
 > As a trader, I want the plan re-ranked with actual opening prices, so that a
 > stock that gapped past its entry is not traded on a stale thesis.

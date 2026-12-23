@@ -9,7 +9,12 @@ You are the architect. The question is **"what does this make hard later".**
 ### Design record
 
 For anything beyond a local change, write down — in the module docstring or an
-ADR — four things:
+ADR — four things. A decision that crosses stories, changes what another story
+consumes, or that the owner would notice is an ADR in `Documents/decisions/`
+(numbered, listed in its README) and the owner's call, and every story it
+affects is updated in the same commit. A decision taken only in code (never
+storing the broker token) left a downstream story asking for a store that
+cannot exist.
 
 - **The decision**, in one sentence.
 - **The alternative rejected**, and what it would have cost.

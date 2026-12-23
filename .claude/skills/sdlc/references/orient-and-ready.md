@@ -2,6 +2,8 @@
 
 Moved from SKILL.md on 21 Dec 2026 (E23-S12), unchanged. The driver keeps each
 phase's commands and exit gate; this file keeps the reasons and the incidents.
+R1 and the falsifiability rule changed on 23 Dec 2026 (E24-S10, the owner's
+answers to the requirements review: CL14, CL19).
 
 ## Phase 0 — Orient
 
@@ -18,8 +20,10 @@ python scripts/tracker/next_story.py --milestone M1    # which story next
 ```
 
 `next_story.py` checks the backlog's dependency graph and ranks the READY
-stories (every dependency `QA-Success` or `Closed`) by the longest chain of
-open work each one starts - critical path first. It exits 1 on a dependency
+stories (every dependency `QA-Success` or `Closed`, and criteria the owner has
+approved in `AC Approved`) by the longest chain of open work each one starts -
+critical path first. It lists the unblocked stories still waiting for the
+owner, with no criteria or with criteria not approved, apart. It exits 1 on a dependency
 loop, a dependency on a story that does not exist, or a milestone that needs a
 story outside itself: fix the graph before picking. Take its top story unless
 the owner named one; drop `--milestone` once M1 (the first full paper-trading
@@ -74,7 +78,7 @@ dependencies, risk tier, estimate, notes, build concerns.
 
 | | Gate |
 |---|---|
-| R1 | The item exists in the tracker with an ID, estimate, risk tier and priority. Work with no story? **Create the story first.** |
+| R1 | The item exists in the tracker with an ID, estimate, risk tier, priority and acceptance criteria the owner approved: the owner-only `AC Approved` column (Backlog column Y) is filled. Editing a story's criteria clears `AC Approved` and `AC Approved By` in the same change. Work with no story? **Propose the story** (title, criteria, estimate) and build once the owner approves. |
 | R2 | Dependencies are `QA-Success` or `Closed` — checked in the tracker, not remembered |
 | R3 | No open blocker covers it |
 | R4 | The governing design document has been read **this session** |
@@ -116,10 +120,17 @@ R2 said `Closed`.)
 - **What is explicitly out of scope?** Write it down; scope creep in a
   safety-critical path is how a 1.5-day story becomes a week.
 - **Is the acceptance criterion testable as written?** "Works correctly" is
-  not. Rewrite it in the tracker if it is not falsifiable.
+  not. If it is not falsifiable, propose a falsifiable rewrite to the owner;
+  the tracker changes when the owner agrees, and the edit clears the
+  approval columns.
+
+> The 23 Dec 2026 review found 24 of M1's 52 open stories with no criteria,
+> and criteria the lifecycle had written or rewritten itself with no owner
+> sign-off. The owner's answer (OQ-23): Claude proposes, the owner approves,
+> and an unapproved story waits while other work goes on.
 
 **Exit gate:** DoR satisfied (or a correction recorded), criteria are
-falsifiable, scope boundary written.
+falsifiable and owner-approved, scope boundary written.
 
 ---
 

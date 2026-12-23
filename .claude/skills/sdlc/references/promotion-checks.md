@@ -23,9 +23,9 @@ Change this table in the same commit as any change to a phase.
 | P0 | Docker is up | P0; gate `docker` | gate | now also a gate step |
 | P0 | The tracker reconciled with the code; the code wins | P0 | judgement | - |
 | P0 | - | P0 `next_story.py`: dependency loops, unknown stories, milestone closure; ready stories ranked by critical path | script | **added** |
-| P1 | Definition of Ready R1-R5 | P1 | judgement | - |
+| P1 | Definition of Ready R1-R5 | P1; `next_story.py` ranks only stories whose criteria are written and owner-approved (R1, 23 Dec 2026) | script + judgement | stronger |
 | P1 | Dependencies are `QA-Success` or `Closed` | P1; `next_story.py` lists only READY stories | script + judgement | stronger |
-| P1 | Falsifiable criteria; scope written | P1 | judgement | - |
+| P1 | Falsifiable criteria; scope written | P1: proposed to the owner, never rewritten by the lifecycle | judgement | changed |
 | P2 | Primary sources; triangulation; installed artifact; dated facts | P2 | judgement | - |
 | P2 | Blockers researched, escalated only if they need the owner, recorded | P2 | judgement | - |
 | P3 | Design record (decision, alternative, failure prevented, what would make it wrong) | P3 | judgement | - |

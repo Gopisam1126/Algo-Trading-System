@@ -1647,6 +1647,18 @@ E24) records each. The shapes worth remembering, because each passed QA:
   the documents every branch carries; the design documents, which QA does not
   carry and nothing running there may read, are held by the same tests from
   the pre-commit hook `scripts/hooks/doc_claims.py` (E24-S09).
+- **"A criterion the lifecycle rewrites to be falsifiable is a better
+  criterion."** It is a different requirement. The 23 Dec 2026 requirements
+  review found M1 stories with no acceptance criteria and criteria the
+  lifecycle had written or rewritten itself, which no owner had seen. And
+  `next_story.py` ranked them as ready, because it read only dependencies.
+  A falsifiable criterion nobody approved tests the builder's guess. The owner's
+  rule now (E24-S10): Claude proposes, the owner approves in the Backlog's
+  `AC Approved` column, and `next_story.py` ranks nothing else. A tabletop
+  evaluation of the skill (`.claude/skills/sdlc/references/evals.md`,
+  results in `Documents/skill-evals/`) showed the old text wrote criteria,
+  chose between two numbers and built an unapproved story. The changed text
+  did none of these.
 
 ### What the whole-system audit checked and did not break
 

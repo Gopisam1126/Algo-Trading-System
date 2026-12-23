@@ -1,6 +1,7 @@
 ---
 name: sdlc
 description: Drive backlog items end-to-end for the AI Algo Trading system — orient, business analysis, research and blocker resolution, architecture, development, four rounds of QA, promote to the QA branch, then SIT with defects logged to the tracker. One story, a batch of stories in sequence, or parallel lanes in worktrees. Stops hard before PROD. Use when asked to build the next thing, take a story to QA, continue development, or run the full delivery lifecycle.
+disable-model-invocation: true
 ---
 
 # SDLC — the delivery lifecycle for this project
@@ -63,12 +64,21 @@ GitHub branch protection on PROD is off. Turning it on is the owner's action
 and is recommended: it is the only gate that also covers a hand-typed push.
 The history of each gate is in `references/promotion.md`.
 
-### 2. Do not get stuck.
+### 2. Do not get stuck, and do not guess.
 
 Getting stuck is a failure mode, and §11 below is the procedure for not
 having it. The short version: decide what you can decide, escalate only what
 genuinely needs money, credentials, identity or a business choice, and always
 leave the tree green.
+
+A requirement is a business choice. A missing, contradictory or untestable
+acceptance criterion, business rule, threshold or NFR number is never
+researched into existence or decided in code: stop that item, write the
+question in its row's `Comments` cell and in the report, and take the next
+ready item. In a
+batch the item waits and the batch goes on. Moving to other work is how you
+avoid getting stuck; inventing the answer is not. (Owner, 23 Dec 2026, review
+CL5.)
 
 ---
 
@@ -81,8 +91,9 @@ leave the tree green.
   whole-suite run after the fix says otherwise.
 - **The six invariants (Phase 4) are never relaxed.** Wanting to relax one is a
   design conflict: stop and raise it.
-- **Commits carry no `Co-Authored-By` trailer** (owner, 17 Dec 2026). A commit
-  never holds a `.env`, a credential, or anything under `data/`.
+- **Commits carry no `Co-Authored-By` trailer and no other AI build marker**
+  (owner, 17 and 23 Dec 2026). A commit never holds a `.env`, a credential, or
+  anything under `data/`.
 - **Never force-push a shared branch, and never hand-roll a promotion.**
 - **A test that passes alone and fails in the suite is a finding, not a flake.**
 - **Run nothing that reads `src/` while `scripts/mutate.py` runs.**
@@ -118,18 +129,25 @@ that is the next item.
 
 Check the Definition of Ready:
 
-- R1: the story exists with an ID, estimate, risk tier and priority.
+- R1: the story exists with an ID, estimate, risk tier and priority, and
+  acceptance criteria the owner approved: the owner-only `AC Approved` column
+  is filled. `next_story.py` ranks nothing else.
 - R2: its dependencies are `QA-Success` or `Closed`.
 - R3: no open blocker covers it.
 - R4: the governing design document was read this session.
 - R5: you can state the acceptance criteria without looking them up.
 
 Verify a wrongly stated dependency and correct it with the reason. Only a
-*build* dependency blocks. Write down what is out of scope, and make every
-acceptance criterion falsifiable.
+*build* dependency blocks. Write down what is out of scope.
 
-**Exit gate:** DoR satisfied (or a correction recorded), criteria are
-falsifiable, scope boundary written.
+Where R1 fails (criteria missing, vague or not approved) or a criterion is not
+falsifiable, propose the criteria or a falsifiable rewrite to the owner. Do not
+write, rewrite or reinterpret a criterion in the tracker yourself, and do not
+start the item until the owner approves; take the next ready item meanwhile.
+Never fill `AC Approved` or `AC Approved By`.
+
+**Exit gate:** DoR satisfied (or a dependency correction recorded), criteria
+falsifiable and owner-approved, scope boundary written.
 
 ### Phase 2 — Research and blockers · `references/orient-and-ready.md`
 
@@ -148,7 +166,10 @@ as an explicit assumption with its risk.
 ### Phase 3 — Architecture · `references/design-and-build.md`
 
 - **Design record:** the decision, the alternative rejected, the failure it
-  prevents, and what would make it wrong.
+  prevents, and what would make it wrong. A decision that crosses stories,
+  changes what another story consumes, or that the owner would notice is an
+  ADR in `Documents/decisions/` and the owner's call; update every story it
+  affects. A module docstring is enough only for a local decision.
 - **Structure over discipline**, strongest first:
   1. the dangerous state cannot be represented;
   2. construction validates it;
@@ -219,6 +240,10 @@ run with 0 skipped, the mutation score is recorded, and coverage is flat or
 better.
 
 ### Phase 9 — Sign-off and promotion · `references/promotion.md`
+
+No pull-request review precedes DEV: promotion to QA, after every check below
+has passed, is the owner's review point (owner, 23 Dec 2026, review OQ-31).
+PROD stays under Rule 1.
 
 Sign-off checklist:
 
@@ -358,7 +383,7 @@ found, what is next, and what is blocked.
 
 ```
 P0  Orient           git + promote dry-run + next_story + CI + Docker; reconcile
-P1  Business         DoR R1-R5 (deps QA-Success+); falsifiable criteria; scope
+P1  Business         DoR R1-R5 (owner-approved AC; deps QA-Success+); propose, never write, AC
 P2  Research         triangulate; resolve or escalate blockers
 P3  Architecture     design record; structure over discipline
 P4  Development      contracts -> probe -> code -> control
@@ -387,6 +412,8 @@ P12 PROD             STOP. Report (checklist, doctor). Ask.
 - `references/milestones.md`: the verification pipeline.
 - `references/promotion-checks.md`: every pre-promotion check, then and now
   (AC2).
+- `references/evals.md`: the scenarios every change to this skill is run
+  against, and where the results go.
 
 **Elsewhere:**
 

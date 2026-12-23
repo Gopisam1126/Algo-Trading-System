@@ -382,7 +382,7 @@ attended-to, and conflating those loses information.
 
 ### 5.3 Pipeline C — Macro monitoring
 
-GIFT Nifty (gap direction — reliable ~85–90% for direction, poor for magnitude),
+GIFT Nifty (gap direction at most, not magnitude; accuracy unsourced, out of M1),
 India VIX, FII/DII flows, sector rotation (EOD, not intraday — intraday sector
 ranks are noise), economic calendar with event blackout windows.
 
