@@ -76,7 +76,9 @@ class BrokerSession(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     broker: str
-    client_id: str
+    #: Personal data (E00-S05a): kept out of repr and str, so logging a
+    #: session cannot print it.
+    client_id: str = Field(repr=False)
     authenticated_at: datetime
     expires_at: datetime
 

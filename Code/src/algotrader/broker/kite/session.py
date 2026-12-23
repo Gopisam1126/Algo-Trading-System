@@ -20,7 +20,7 @@ from typing import Any
 from algotrader.broker.adapter import AuthenticationError
 from algotrader.broker.kite.auth import KiteAuthManager
 from algotrader.broker.kite.errors import classify
-from algotrader.common.secrets import SecretString
+from algotrader.common.secrets import SecretString, mask_identifier
 
 log = logging.getLogger(__name__)
 
@@ -85,4 +85,9 @@ async def exchange_request_token(
             "broker completed the session exchange without returning an access token"
         )
     auth.adopt_token(access_token)
-    log.info("redirect login completed for %s", data.get("user_id", "unknown"))
+    # The client ID is personal data: its last two characters only (E00-S05a).
+    user_id = str(data.get("user_id") or "")
+    log.info(
+        "redirect login completed for %s",
+        mask_identifier(user_id) if user_id else "an unnamed account",
+    )

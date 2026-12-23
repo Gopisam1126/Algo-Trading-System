@@ -1659,6 +1659,15 @@ E24) records each. The shapes worth remembering, because each passed QA:
   results in `Documents/skill-evals/`) showed the old text wrote criteria,
   chose between two numbers and built an unapproved story. The changed text
   did none of these.
+- **"Holding the client ID in a `SecretString` keeps it out of the logs."**
+  It keeps the object from rendering. But the composition root reveals it into
+  the auth manager as a plain `str`, and the log redactor scrubs registered
+  values only from eight characters up (`MIN_SCRUB_LENGTH`). A Zerodha client
+  ID is six. So the two login log lines printed it in full, and so did any
+  log of a session object. The owner counts it as personal data (review
+  OQ-20). E00-S05a masks it where it is logged, to its last two characters
+  (`mask_identifier`), and drops it from the session models' repr. A value
+  too short for the redactor has to be masked at the point of use.
 
 ### What the whole-system audit checked and did not break
 
