@@ -41,6 +41,31 @@ MIN_SCRUB_LENGTH: Final = 8
 _KNOWN_VALUES: set[str] = set()
 
 
+#: How many trailing characters of a personal identifier (the broker client ID)
+#: a log line, alert or error message may show (owner, 23 Dec 2026, review
+#: OQ-20). A Zerodha client ID is six characters, under ``MIN_SCRUB_LENGTH``, so
+#: the log redactor never scrubs it by value: it must be masked where it is
+#: logged.
+IDENTIFIER_VISIBLE_TAIL: Final = 2
+
+
+def mask_identifier(value: str) -> str:
+    """``value`` with every character but the last two replaced by ``*``.
+
+    The length is kept, so one ID still reads as one ID across log lines.
+    Two characters or fewer are masked entirely: a tail that long would be the
+    whole identifier.
+
+    >>> mask_identifier("AB1234")
+    '****34'
+    >>> mask_identifier("AB")
+    '**'
+    """
+    if len(value) <= IDENTIFIER_VISIBLE_TAIL:
+        return "*" * len(value)
+    return "*" * (len(value) - IDENTIFIER_VISIBLE_TAIL) + value[-IDENTIFIER_VISIBLE_TAIL:]
+
+
 def known_secret_values() -> frozenset[str]:
     """A snapshot of every registered secret value, for the log redactor."""
     return frozenset(_KNOWN_VALUES)

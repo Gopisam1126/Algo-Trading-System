@@ -32,10 +32,10 @@ import logging
 import re
 from dataclasses import dataclass
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from algotrader.broker.adapter import AuthenticationError, BrokerSession
-from algotrader.common.secrets import SecretString
+from algotrader.common.secrets import SecretString, mask_identifier
 
 log = logging.getLogger(__name__)
 
@@ -80,7 +80,9 @@ class SessionEnvelope(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     broker: str
-    client_id: str
+    #: Personal data (E00-S05a): kept out of repr and str, so logging an
+    #: envelope cannot print it. Still a field: the envelope is read back by it.
+    client_id: str = Field(repr=False)
     authenticated_at: dt.datetime
     expires_at: dt.datetime
 
@@ -241,10 +243,11 @@ class KiteAuthManager:
         )
         # Note what is NOT logged: the token, or any prefix of it. A "first six
         # characters" debug line is still a credential leak once the log ships
-        # somewhere.
+        # somewhere. The client ID is personal data: its last two characters
+        # only (E00-S05a).
         log.info(
             "broker session established for %s, valid until %s",
-            self._client_id,
+            mask_identifier(self._client_id),
             expires.isoformat(),
         )
         return self._session
