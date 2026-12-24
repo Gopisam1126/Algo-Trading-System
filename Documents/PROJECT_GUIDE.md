@@ -720,7 +720,7 @@ Runs on every push and pull request to DEV, QA, PROD and main:
 |---|---|---|
 | `Code/config/system.yaml` | every tunable: mode, risk, universe, execution, AI, autonomy | validated in three gates at load; a key nothing reads fails a test (`test_config_honesty.py`) |
 | `Code/config/strategies/*.yaml` | strategy documents | validated and compiled at load |
-| `Code/config/nse_holidays.yaml` | the trading calendar | covers 2026; the calendar refuses an uncovered year - **renew every December** |
+| `Code/config/nse_holidays.yaml` | the trading calendar | covers 2026 and 2027; the calendar refuses an uncovered year - **renew every December** |
 | `Code/.env` | passwords and API keys | never committed; each value reaches only the container that uses it |
 
 Today's key settings: paper mode; ₹5,00,000 capital; 5 slots; 1% risk per trade

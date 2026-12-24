@@ -483,7 +483,7 @@ class TestTheLoader:
     async def test_a_year_the_calendar_does_not_cover_is_refused(self, tmp_path: Path) -> None:
         loader, _store, asked = _loader(tmp_path)
         with pytest.raises(HolidayDataError, match="the loaded holiday list covers"):
-            await loader.backfill(dt.date(2027, 1, 1), dt.date(2027, 1, 5))
+            await loader.backfill(dt.date(2099, 1, 1), dt.date(2099, 1, 5))
         assert asked == []
 
 

@@ -334,10 +334,10 @@ class TestASourceNotStoredStopsTheStage:
     def test_a_trade_date_the_calendar_does_not_cover_is_refused_before_any_source(
         self, world: World
     ) -> None:
-        day = dt.date(2027, 1, 4)
-        deadline = dt.datetime(2027, 1, 4, 1, tzinfo=dt.UTC)
+        day = dt.date(2099, 1, 5)
+        deadline = dt.datetime(2099, 1, 5, 1, tzinfo=dt.UTC)
         ctx = StageContext(trade_date=day, deadline=deadline, upstream={})
-        with pytest.raises(HolidayDataError, match="2027"):
+        with pytest.raises(HolidayDataError, match="2099"):
             asyncio.run(world.stage().run(ctx))
         assert world.calls == []
 

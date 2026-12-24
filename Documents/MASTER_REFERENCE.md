@@ -670,7 +670,7 @@ Algo-Trading-System/
     │
     ├── config/
     │   ├── system.yaml          Main config — version controlled, no secrets
-    │   ├── nse_holidays.yaml    Trading holidays (2026 VERIFIED — 19 dates, 245 sessions)
+    │   ├── nse_holidays.yaml    Trading holidays (2026 and 2027 VERIFIED — 19 dates each; 245 and 251 sessions)
     │   └── strategies/
     │       └── orb_classic.yaml Reference strategy in the DSL
     │
@@ -1772,6 +1772,11 @@ three independent publications because the first two disagreed: one omitted
 elections, not part of the annual circular. Both are real. **When sources
 disagree, the disagreement usually encodes something; resolve it rather than
 picking a side.**
+
+The 2027 list (E04-S07, 24 Dec 2026) comes from NSE's own circulars,
+NSE/CMTR/78111 and NSE/FAOP/78112, which agree on all 19 dates. Its Muhurat
+falls on a weekday, Friday 29 October, so the date is in `holidays` as well as
+`special_sessions`, and the loader refuses a file that forgets the first.
 
 ### 22.2 B6 and B8 meet at the production host
 

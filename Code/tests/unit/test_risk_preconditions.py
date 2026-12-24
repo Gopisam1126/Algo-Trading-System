@@ -325,12 +325,12 @@ class TestAC6Order:
 
 
 class TestAC7AnUncoveredYearFailsClosed:
-    """The holiday list covers 2026 only, and the calendar RAISES rather than
-    guessing for a year it does not describe. That must become a rejection."""
+    """The holiday list covers only the years added to it, and the calendar RAISES
+    rather than     guessing for a year it does not describe. That must become a rejection."""
 
     def test_the_calendar_raises_for_an_uncovered_year(self, calendar) -> None:
         with pytest.raises(HolidayDataError, match="the loaded holiday list covers"):
-            calendar.is_market_open(_ist(10, 0, day=5, month=1).replace(year=2027))
+            calendar.is_market_open(_ist(10, 0, day=5, month=1).replace(year=2099))
 
     def test_the_engine_turns_that_into_a_rejection_not_a_crash(self, calendar) -> None:
         """The framework catches a raising check. Verified here rather than
@@ -338,8 +338,8 @@ class TestAC7AnUncoveredYearFailsClosed:
         claim that stops being true."""
         engine = RiskEngine(checks=build_precondition_checks(calendar, WINDOWS))
         future = _ctx(
-            now=_ist(10, 0).replace(year=2027),
-            squareoff_deadline=DEADLINE.replace(year=2027),
+            now=_ist(10, 0).replace(year=2099),
+            squareoff_deadline=DEADLINE.replace(year=2099),
         )
         decision = engine.evaluate(_rec(), future)
         assert not decision.approved
@@ -357,8 +357,8 @@ class TestAC7AnUncoveredYearFailsClosed:
         lapsed = engine.evaluate(
             _rec(),
             _ctx(
-                now=_ist(10, 0).replace(year=2027),
-                squareoff_deadline=DEADLINE.replace(year=2027),
+                now=_ist(10, 0).replace(year=2099),
+                squareoff_deadline=DEADLINE.replace(year=2099),
             ),
         )
         sick = engine.evaluate(_rec(), _ctx(unhealthy_services=("ingest-svc",)))
@@ -370,8 +370,8 @@ class TestAC7AnUncoveredYearFailsClosed:
         holidays', so the system trades on Republic Day."""
         engine = RiskEngine(checks=build_precondition_checks(calendar, WINDOWS))
         future = _ctx(
-            now=_ist(10, 0).replace(year=2027),
-            squareoff_deadline=DEADLINE.replace(year=2027),
+            now=_ist(10, 0).replace(year=2099),
+            squareoff_deadline=DEADLINE.replace(year=2099),
         )
         assert engine.evaluate(_rec(), future).approved is False
 

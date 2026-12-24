@@ -139,12 +139,30 @@ class TestDoctorChecksTheProjectsEnvFile:
 
 @pytest.fixture(scope="module")
 def cal2026():
-    """The real 2026 holiday file's calendar, and its load status."""
+    """The shipped file's 2026 list alone, as it stood until 2027 was added
+    (E04-S07), and the shipped file's own load status."""
     from algotrader.common.calendar import MarketCalendar, load_holidays_with_status
 
     status = load_holidays_with_status(str(CODE / "config" / "nse_holidays.yaml"))
-    assert status.covers_years == frozenset({2026}), "fixture assumes the 2026-only file"
-    return MarketCalendar(status.dates, covers_years=status.covers_years), status
+    assert {2026, 2027} <= status.covers_years
+    only_2026 = frozenset(d for d in status.dates if d.year == 2026)
+    return MarketCalendar(only_2026, covers_years=frozenset({2026})), status
+
+
+@pytest.fixture
+def lists_2026_only(cal2026, monkeypatch: pytest.MonkeyPatch) -> None:
+    """doctor reads a holiday file whose next year is missing."""
+    from algotrader.common import calendar as calmod
+
+    _, status = cal2026
+    listed = calmod.HolidayCalendarStatus(
+        frozenset(d for d in status.dates if d.year == 2026),
+        verified=True,
+        source="the shipped 2026 list alone",
+        path=status.path,
+        covers_years=frozenset({2026}),
+    )
+    monkeypatch.setattr(calmod, "load_holidays_with_status", lambda _p: listed)
 
 
 class TestDoctorWarnsBeforeTheHolidayListRunsOut:
@@ -207,14 +225,16 @@ class TestDoctorWarnsBeforeTheHolidayListRunsOut:
 
     # The section as doctor prints it, with a frozen clock
     def test_the_section_fails_from_24_dec_and_names_the_fix(
-        self, doctor: ModuleType, capsys
+        self, doctor: ModuleType, lists_2026_only: None, capsys
     ) -> None:
         report = doctor.Report()
         doctor.check_market_calendar(report, today=dt.date(2026, 12, 24))
         assert any("5 trading days" in f for f in report.failures), report.failures
         assert "nse_holidays.yaml" in capsys.readouterr().out
 
-    def test_the_section_only_warns_on_23_dec(self, doctor: ModuleType) -> None:
+    def test_the_section_only_warns_on_23_dec(
+        self, doctor: ModuleType, lists_2026_only: None
+    ) -> None:
         report = doctor.Report()
         doctor.check_market_calendar(report, today=dt.date(2026, 12, 23))
         assert report.failures == []
@@ -245,6 +265,35 @@ class TestDoctorWarnsBeforeTheHolidayListRunsOut:
         doctor.check_market_calendar(report, today=dt.date(2027, 6, 1))
         assert "26 Jan 2027 correctly excluded" in capsys.readouterr().out
         assert report.failures == []
+
+    def test_the_date_has_no_default(self, doctor: ModuleType) -> None:
+        """A default of "now" is how three tests came to read the real clock."""
+        with pytest.raises(TypeError, match="today"):
+            doctor.check_market_calendar(doctor.Report())
+
+    def test_main_asks_about_todays_date_in_ist(
+        self, doctor: ModuleType, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``today`` has no default (E04-S07), so ``main`` supplies it: the
+        exchange's date, not UTC's, which is still yesterday until 05:30 IST.
+        Two zones 26 hours apart are never on the same date, so a ``main`` that
+        ignored the calendar's zone gets at least one of them wrong."""
+        from zoneinfo import ZoneInfo
+
+        from algotrader.common import calendar as calmod
+
+        for name in [n for n in vars(doctor) if n.startswith("check_")]:
+            monkeypatch.setattr(doctor, name, lambda *_a, **_k: None)
+        asked: list[dt.date] = []
+        monkeypatch.setattr(
+            doctor, "check_market_calendar", lambda _r, *, today: asked.append(today)
+        )
+        for zone in (ZoneInfo("Etc/GMT-14"), ZoneInfo("Etc/GMT+12")):
+            monkeypatch.setattr(calmod, "IST", zone)
+            before = dt.datetime.now(zone).date()
+            assert doctor.main() == 0
+            assert before <= asked[-1] <= dt.datetime.now(zone).date()
+        assert len(asked) == 2 and asked[0] > asked[1]
 
     def test_the_holiday_file_says_what_doctor_does(self) -> None:
         # AC5: the comment once promised a failure doctor never made.

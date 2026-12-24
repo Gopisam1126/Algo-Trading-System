@@ -38,3 +38,7 @@ strategies are validated on its conditions. Note for the 2027 list: Muhurat
 falls on Friday 29 Oct 2027, not a Sunday. That date must be in `holidays` as
 well as `special_sessions`. The function's docstring ("which falls on a
 Sunday") must be corrected when the 2027 list is added (E04-S07).
+
+**Applied 24 Dec 2026 (E04-S07).** Both are done, and the loader now refuses a
+special session on a weekday that `holidays` does not close
+(`_require_special_sessions_closed`).

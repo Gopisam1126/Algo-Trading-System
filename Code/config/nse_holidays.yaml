@@ -1,7 +1,15 @@
 # ===========================================================================
-# NSE trading holidays — 2026 equity segment
+# NSE trading holidays — equity segment, 2026 and 2027
 #
-# Transcribed 24 Aug 2026 from NSE's published 2026 trading-holiday list,
+# 2027 (E04-S07, 24 Dec 2026): transcribed from NSE circular NSE/CMTR/78111
+# (Capital Market, 22 Dec 2026) and checked line by line against NSE/FAOP/78112
+# (F&O, same day), which lists the same 19 dates: 10 weekday closures and 9 on
+# a weekend.
+# NSE can amend the list by a later circular (2026 gained a special closure,
+# 15 Jan, after its annual list). Nothing here can detect that: re-read
+# NSE's holiday page when one is announced.
+#
+# 2026: transcribed 24 Aug 2026 from NSE's published 2026 trading-holiday list,
 # cross-checked across three independent publications of the circular. This
 # closes blocker B3.
 #
@@ -19,29 +27,35 @@
 # finds no data, and either fails loudly (best case) or computes indicators
 # across a phantom session (worse). `doctor.py` warns while it is unverified.
 #
-# Weekends are handled in code and do NOT need listing here. The circular's
-# four weekend-falling holidays are accounted for anyway, so that a future
+# Weekends are handled in code and do NOT need listing here. The 2026
+# circular's four weekend-falling holidays are accounted for anyway, so that a future
 # reader comparing this file against it finds every line: three are ordinary
 # entries at the end of `holidays` (harmless - a weekend is closed either way),
 # and the fourth, Diwali Laxmi Pujan on Sunday 8 Nov, is under
 # `special_sessions`, because it carries the Muhurat session. (Until 21 Nov
 # 2026 this said all four were listed "commented"; none was - audit ENG-051.)
+# 2027's nine weekend holidays are listed the same way. Its Muhurat falls on a
+# WEEKDAY, Friday 29 Oct, so that date is in `holidays` as well as in
+# `special_sessions` (ADR-0001); the loader refuses a special session on a
+# weekday that `holidays` does not close.
 #
 # Source: https://www.nseindia.com/resources/exchange-communication-holidays
+#         https://nsearchives.nseindia.in/content/circulars/CMTR78111.pdf (2027)
 # ===========================================================================
 
 meta:
   verified_against_nse_circular: true
-  source: "NSE 2026 trading holiday list, cross-checked across three publications"
-  last_updated: "2026-08-24"
+  source: "NSE 2026 list (three publications); 2027: NSE/CMTR/78111, checked against NSE/FAOP/78112"
+  last_updated: "2026-12-24"
   # Renew EVERY YEAR. NSE publishes the list in the preceding December, and
-  # this file covers 2026 only. In a year not listed here the calendar refuses
+  # this file covers 2026 and 2027. In a year not listed here the calendar refuses
   # every date (HolidayDataError) rather than reading an empty list as "no
   # holidays this year", which would look exactly like a working calendar.
   # `doctor.py` gives notice first: while next year is missing it WARNs at 20
   # trading days left in the covered year and FAILs at 5 (today included;
-  # 3 Dec and 24 Dec for 2026), and FAILs in a year not covered (E04-S14).
-  covers_years: [2026]
+  # 3 Dec and 24 Dec for 2026; 6 Dec and 27 Dec for 2027), and FAILs in a
+  # year not covered (E04-S14).
+  covers_years: [2026, 2027]
 
 holidays:
   # --- January ---
@@ -85,11 +99,38 @@ holidays:
   - 2026-03-21   # Id-Ul-Fitr / Ramzan Id (Saturday)
   - 2026-08-15   # Independence Day (Saturday)
 
+  # ===== 2027: NSE/CMTR/78111 (22 Dec 2026) =====
+  # --- Weekday closures (10) ---
+  - 2027-01-26   # Republic Day (Tuesday)
+  - 2027-03-10   # Id-Ul-Fitr (Ramadan Eid) (Wednesday)
+  - 2027-03-22   # Holi (Monday)
+  - 2027-03-26   # Good Friday
+  - 2027-04-14   # Dr. Baba Saheb Ambedkar Jayanti (Wednesday)
+  - 2027-04-15   # Shri Ram Navami (Thursday)
+  - 2027-04-19   # Shri Mahavir Jayanti (Monday)
+  - 2027-05-17   # Bakri Id (Monday)
+  - 2027-06-16   # Muharram (Wednesday)
+  - 2027-10-29   # Diwali Laxmi Pujan (Friday) - Muhurat session that day, see special_sessions
+
+  # --- Falling on a weekend in 2027 (9); listed for completeness only ---
+  - 2027-03-06   # Mahashivratri (Saturday)
+  - 2027-05-01   # Maharashtra Day (Saturday)
+  - 2027-08-15   # Independence Day (Sunday)
+  - 2027-09-04   # Ganesh Chaturthi (Saturday)
+  - 2027-10-02   # Mahatma Gandhi Jayanti (Saturday)
+  - 2027-10-09   # Dussehra (Saturday)
+  - 2027-10-30   # Diwali - Balipratipada (Saturday)
+  - 2027-11-14   # Prakash Gurpurb Sri Guru Nanak Dev (Sunday)
+  - 2027-12-25   # Christmas (Saturday)
+
 # ---------------------------------------------------------------------------
 # Days that are otherwise closed but carry a special trading session.
 #
-# Muhurat trading is a real session on a SUNDAY. Anything that reasons
-# "weekend implies closed" is wrong on this one date. It is listed separately
+# Muhurat trading is a real session on a day that is otherwise closed: a
+# Sunday in 2026, and a weekday holiday, Friday 29 Oct, in 2027. Anything that
+# reasons "weekend implies closed" or "weekday implies open" is wrong on it.
+# A weekday entry here must also be in `holidays`, or the loader refuses the
+# file: nothing else closes the day. It is listed separately
 # rather than merged into `holidays` so that trading it stays a deliberate
 # decision: the system's default is to stand down, because a one-hour
 # ceremonial session has different liquidity and different spreads from the
@@ -99,3 +140,6 @@ special_sessions:
   - date: 2026-11-08          # Sunday
     name: "Diwali Laxmi Pujan — Muhurat Trading"
     trade: false              # stand down unless deliberately changed
+  - date: 2027-10-29          # Friday; also in holidays above
+    name: "Diwali Laxmi Pujan — Muhurat Trading (timings to be notified by NSE)"
+    trade: false              # stand down (ADR-0001)

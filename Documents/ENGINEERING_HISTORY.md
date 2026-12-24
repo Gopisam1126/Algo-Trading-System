@@ -1679,6 +1679,21 @@ E24) records each. The shapes worth remembering, because each passed QA:
   doctor's Market calendar FAILs, and the local gate with it, until the 2027
   list is added. A comment that promises a check is a claim. It needs a
   test.
+- **"Frozen-clock tests prove it without depending on today's date."** True of
+  E04-S14's own tests, and not of three older ones that called the same doctor
+  check without a date. They read the real clock, passed on 23 Dec 2026, and on
+  24 Dec one of them turned DEV CI red under a commit that changed only the
+  tracker. A check that starts reading the clock changes every existing
+  caller, not only the new tests. The date is now a required argument, so a
+  test that omits it fails on any day (E04-S07).
+- **"Muhurat stands down because the calendar closes the day."** It did in 2026
+  because 8 November was a Sunday. In 2027 the session falls on Friday 29
+  October, and `is_trading_day` never reads `special_sessions`: a file listing
+  the date only there, with `trade: false` beside it, would have been traded as
+  a full day. The date is in `holidays` as well, and the loader refuses a file
+  where it is not (E04-S07). Seven test files had also used 2027 as their
+  example of a year the list lacks; they now use 2099, so the December
+  renewal does not edit them.
 
 ### What the whole-system audit checked and did not break
 
