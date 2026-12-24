@@ -605,7 +605,7 @@ class TestOneTradeDate:
 
     async def test_an_uncovered_year_raises(self, calendar, tmp_path) -> None:
         with pytest.raises(HolidayDataError, match="the loaded holiday list covers"):
-            await _sync(calendar, tmp_path).sync_day(dt.date(2027, 1, 4))
+            await _sync(calendar, tmp_path).sync_day(dt.date(2099, 1, 5))
 
     async def test_an_instrument_master_that_cannot_be_the_right_one_refuses(
         self, calendar, tmp_path

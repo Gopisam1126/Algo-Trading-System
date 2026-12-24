@@ -16,9 +16,10 @@ to be there — a silent, recurring source of slippage.
 Holidays are not in this module: they are loaded from
 ``config/nse_holidays.yaml`` (:func:`load_holidays_with_status`), which records
 whether it was checked against NSE's circular and which years it covers.  The
-2026 file was verified on 24 Aug 2026 (blocker B3); ``doctor`` warns while a
-file is unverified and fails once today is past the last covered year, so the
-file must be renewed each December, when NSE publishes the next year's list.
+2026 list was verified on 24 Aug 2026 (blocker B3) and 2027's on 24 Dec 2026
+(E04-S07).  ``doctor`` warns while a file is unverified, and warns and then
+fails as its last covered year runs out (E04-S14), so the file must be renewed
+each December, when NSE publishes the next year's list.
 """
 
 from __future__ import annotations
@@ -516,16 +517,18 @@ def _reject_unimplemented_special_sessions(entries: list[Any], path: str) -> Non
     """Refuse to start if the file asks for a session this code cannot run.
 
     ``special_sessions`` describes days that are otherwise closed but carry a
-    real session — Muhurat trading, which falls on a **Sunday**. The file
-    carries a ``trade:`` flag per entry, and the recorded decision
-    (SPRINT02 Q5) is to stand down: one ceremonial hour has different liquidity
-    and different spreads from every session the strategies were validated
-    against.
+    real session — Muhurat trading, on Diwali: a Sunday in 2026, Friday
+    29 October in 2027. The file carries a ``trade:`` flag per entry, and the
+    recorded decision (SPRINT02 Q5, ADR-0001) is to stand down: one ceremonial
+    hour has different liquidity and different spreads from every session the
+    strategies were validated against.
 
-    Standing down is what happens today, but only because ``is_trading_day``
-    sees a Sunday. Nothing reads this block. So an operator who flipped
-    ``trade: true`` — a field that sits right there and describes itself —
-    would change nothing at all, and would have no way to discover that.
+    Standing down is what happens, but only because ``is_trading_day`` sees a
+    weekend or a listed holiday (:func:`_require_special_sessions_closed`
+    holds the file to that). It never reads this block. So an operator who
+    flipped ``trade: true`` — a field that sits right there and describes
+    itself — would change nothing at all, and would have no way to discover
+    that.
 
     That is the "configuring a limit means the limit is enforced" mistake this
     project has already made once, with two exposure caps that were configured
@@ -544,11 +547,52 @@ def _reject_unimplemented_special_sessions(entries: list[Any], path: str) -> Non
             raise HolidayDataError(
                 f"{path} asks to TRADE the special session on {when} "
                 f"({entry.get('name', 'unnamed')}), and that is not implemented. "
-                f"The calendar treats the day as closed because it is a Sunday, "
-                f"so setting `trade: true` would change nothing while reading as "
-                f"though it had. Standing down is the recorded decision "
-                f"(SPRINT02 Q5); to trade it, the session's hours have to be "
-                f"modelled first."
+                f"The calendar treats the day as closed (a weekend, or a date in "
+                f"`holidays`), so setting `trade: true` would change nothing while "
+                f"reading as though it had. Standing down is the recorded decision "
+                f"(SPRINT02 Q5, ADR-0001); to trade it, the session's hours have to "
+                f"be modelled first."
+            )
+
+
+def _require_special_sessions_closed(
+    entries: list[Any], holidays: frozenset[date], path: str
+) -> None:
+    """Refuse a special session on a day the calendar would trade (E04-S07).
+
+    **The decision.** Every ``special_sessions`` date must already be closed: a
+    weekend, or a date in ``holidays``. An entry with no readable date is
+    refused too, because it cannot be checked.
+
+    **The failure it prevents.** ``is_trading_day`` never reads
+    ``special_sessions``. While Muhurat fell on a Sunday that did not matter.
+    In 2027 it falls on a Friday, and a file listing it only here would have
+    the system trade Diwali as a full session, against ADR-0001, with
+    ``trade: false`` written beside the date.
+
+    **The alternative rejected.** Closing the day from this block. It is as
+    safe, but it hides a file that disagrees with NSE's circular, which lists
+    the day among its holidays.
+
+    **What would make it wrong.** The owner choosing to trade Muhurat, once
+    its hours are modelled (ADR-0001).
+    """
+    for entry in entries:
+        when = entry.get("date") if isinstance(entry, dict) else None
+        try:
+            day = when if isinstance(when, date) else date.fromisoformat(str(when))
+        except ValueError:
+            raise HolidayDataError(
+                f"{path} has a special session with no readable date: {entry!r:.120}. "
+                f"Write it as `date: YYYY-MM-DD`; without one nothing can check that "
+                f"the calendar closes the day."
+            ) from None
+        if day.weekday() not in WEEKEND and day not in holidays:
+            raise HolidayDataError(
+                f"{path} lists a special session on {day:%A %d %B %Y} that `holidays` "
+                f"does not close, so the calendar would trade it as a full session. "
+                f"Add {day} to `holidays` as NSE's circular does; standing down is the "
+                f"recorded decision (ADR-0001)."
             )
 
 
@@ -584,7 +628,9 @@ def load_holidays_with_status(path: str | None = None) -> HolidayCalendarStatus:
     for entry in raw.get("holidays") or []:
         parsed.add(entry if isinstance(entry, date) else date.fromisoformat(str(entry)))
 
-    _reject_unimplemented_special_sessions(raw.get("special_sessions") or [], path)
+    special = raw.get("special_sessions") or []
+    _reject_unimplemented_special_sessions(special, path)
+    _require_special_sessions_closed(special, frozenset(parsed), path)
 
     meta = raw.get("meta") or {}
     covers = frozenset(int(y) for y in (meta.get("covers_years") or []))

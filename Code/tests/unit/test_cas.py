@@ -693,6 +693,24 @@ class TestOneTradeDate:
         assert asked == [NOV08]  # never Saturday's, never Friday's
         assert result.master_session == NOV08
 
+    async def test_a_weekday_muhurat_is_read_as_a_closed_day_too(self, calendar, tmp_path) -> None:
+        """2027's Muhurat is Friday 29 Oct, closed by the shipped holiday list and
+        not by a weekend (E04-S07). Monday 1 Nov must read the master written
+        after it, not Thursday's. Served here: 8 Nov 2026's real master, renamed."""
+        thursday, friday = dt.date(2027, 10, 28), dt.date(2027, 10, 29)
+        saturday, sunday, monday = (friday + dt.timedelta(days=n) for n in (1, 2, 3))
+        served = {
+            day: Fetched(_real(NOV08), dt.datetime(2027, 10, day.day, 14, 0, tzinfo=GMT))
+            for day in (thursday, friday)
+        }
+        asked: list[dt.date] = []
+        now = dt.datetime(2027, 11, 1, 6, 0, tzinfo=IST)
+        sync = _sync(calendar, tmp_path, served=served, asked=asked, now=now)
+        result = await sync.sync_day(monday)
+        assert result.outcome is SyncOutcome.STORED, result.detail
+        assert asked == [sunday, saturday, friday]
+        assert result.master_session == friday
+
     async def test_a_closed_day_not_yet_over_is_not_an_absence(self, calendar, tmp_path) -> None:
         """At 23:00 IST on Sunday 2 Aug a 404 cannot say there was no session."""
         store = _Store()
@@ -751,7 +769,7 @@ class TestOneTradeDate:
 
     async def test_an_uncovered_year_raises(self, calendar, tmp_path) -> None:
         with pytest.raises(HolidayDataError, match="the loaded holiday list covers"):
-            await _sync(calendar, tmp_path).sync_day(dt.date(2027, 1, 4))
+            await _sync(calendar, tmp_path).sync_day(dt.date(2099, 1, 5))
 
     async def test_an_instrument_master_that_cannot_be_the_right_one_refuses(
         self, calendar, tmp_path

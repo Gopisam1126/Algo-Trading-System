@@ -403,7 +403,7 @@ def calendar_lead_time(cal: MarketCalendar, today: date) -> LeadTime:
     )
 
 
-def check_market_calendar(r: Report, today: date | None = None) -> None:
+def check_market_calendar(r: Report, *, today: date) -> None:
     """An incomplete holiday list is a SILENT failure.
 
     The system would treat a market holiday as a normal trading day, run the
@@ -416,7 +416,11 @@ def check_market_calendar(r: Report, today: date | None = None) -> None:
     session costs nothing, and fails in live mode, where it means real orders
     on a day the exchange is shut.
 
-    ``today`` is the IST date, injectable so tests freeze the clock.
+    ``today`` is the IST date, and it is required. It used to default to
+    "now": three tests that never passed it read the real clock and turned
+    red on 24 Dec 2026, the first day the lead-time check FAILs (E04-S07).
+    A required date makes such a test fail on any day, not only in the last
+    weeks of December. ``main`` passes the IST date.
     """
     section("Market calendar")
 
@@ -451,13 +455,10 @@ def check_market_calendar(r: Report, today: date | None = None) -> None:
             "fixed-date only; lunar festivals missing - populate from the NSE circular",
         )
 
-    from datetime import datetime
-
-    from algotrader.common.calendar import IST, MarketCalendar
+    from algotrader.common.calendar import MarketCalendar
 
     if not status.count:
         return
-    today = today or datetime.now(IST).date()
     # With its years (audit ENG-024): built without them it answered for any
     # year, and an undeclared calendar now refuses every date.
     cal = MarketCalendar(status.dates, covers_years=status.covers_years)
@@ -685,6 +686,16 @@ def check_env_file_permissions(
         r.ok(".env permissions look sane")
 
 
+def _today_ist() -> date:
+    """Today in IST, the exchange's date. Imported late, like every
+    algotrader import here, so a broken install still reaches the report."""
+    from datetime import datetime
+
+    from algotrader.common.calendar import IST
+
+    return datetime.now(IST).date()
+
+
 def main() -> int:
     print("=" * 62)
     print("  AI Algo Trading - pre-flight check")
@@ -698,7 +709,7 @@ def main() -> int:
     check_compliance(r)
     check_secrets(r)
     check_broker_sdk(r)
-    check_market_calendar(r)
+    check_market_calendar(r, today=_today_ist())
     check_strategies(r)
     check_egress_ip(r)
 

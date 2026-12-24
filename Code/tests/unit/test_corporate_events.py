@@ -31,7 +31,12 @@ from typing import Any
 
 import pytest
 
-from algotrader.common.calendar import IST, HolidayDataError, MarketCalendar
+from algotrader.common.calendar import (
+    IST,
+    HolidayDataError,
+    MarketCalendar,
+    load_holidays,
+)
 from algotrader.common.db.corporate_actions import check_ratio, factors_for
 from algotrader.common.enums import CorporateActionType
 from algotrader.premarket import corporate_events as ce
@@ -71,6 +76,13 @@ from tests.pr_files import (
 
 CODE = Path(__file__).resolve().parents[2]
 CAL = MarketCalendar.from_file(CODE / "config" / "nse_holidays.yaml")
+#: 2026's holidays with the next year missing, as every December until it is added.
+CAL_2026 = MarketCalendar(
+    frozenset(
+        d for d in load_holidays(str(CODE / "config" / "nse_holidays.yaml")) if d.year == 2026
+    ),
+    covers_years=frozenset({2026}),
+)
 
 
 def parsed(stem: str) -> PrFile:
@@ -790,9 +802,9 @@ class TestTheEarningsWindow:
 
     def test_a_meeting_in_a_year_the_calendar_lacks_is_not_asked_about_needlessly(self) -> None:
         late = dt.date(2027, 1, 18)  # ULTRACEMCO's, intimated 10 Dec 2026
-        assert in_window(late, dt.date(2026, 12, 31), EarningsWindow(), CAL) is False
+        assert in_window(late, dt.date(2026, 12, 31), EarningsWindow(), CAL_2026) is False
         with pytest.raises(HolidayDataError, match="the loaded holiday list covers"):
-            in_window(late, dt.date(2026, 12, 31), EarningsWindow(before=1), CAL)
+            in_window(late, dt.date(2026, 12, 31), EarningsWindow(before=1), CAL_2026)
 
     @pytest.mark.parametrize(("before", "after"), [(-1, 0), (0, 6), (6, 1)])
     def test_the_window_is_bounded(self, before: int, after: int) -> None:

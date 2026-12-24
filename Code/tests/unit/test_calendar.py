@@ -8,6 +8,7 @@ catch a regression that would otherwise show up as unexplained daily slippage.
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -458,7 +459,8 @@ class TestTheHolidayListIsNowVerified:
         assert date(2026, 1, 15) in dates, "Maharashtra election closure"
         assert date(2026, 11, 24) in dates, "Guru Nanak Jayanti"
 
-    def test_the_trading_day_count_is_plausible(self) -> None:
+    @pytest.mark.parametrize("year", [2026, 2027])
+    def test_the_trading_day_count_is_plausible(self, year: int) -> None:
         """A sanity bound rather than an exact figure: NSE runs roughly 245-250
         sessions a year, and a list that produced 260 or 200 would be wrong in
         a way no individual date check would catch."""
@@ -467,7 +469,7 @@ class TestTheHolidayListIsNowVerified:
         status = self._status()
         cal = MarketCalendar(status.dates, covers_years=status.covers_years)
         trading = sum(
-            1 for i in range(365) if cal.is_trading_day(date(2026, 1, 1) + timedelta(days=i))
+            1 for i in range(365) if cal.is_trading_day(date(year, 1, 1) + timedelta(days=i))
         )
         assert 240 <= trading <= 252, f"{trading} trading days is implausible for NSE"
 
@@ -531,8 +533,9 @@ class TestAnUncoveredYearIsRefusedNotAnswered:
         path = Path(__file__).resolve().parents[2] / "config" / "nse_holidays.yaml"
         calendar = MarketCalendar.from_file(str(path))
         assert not calendar.is_trading_day(date(2026, 1, 26))
+        # A year no list covers. This named 2027 until its list was added.
         with pytest.raises(HolidayDataError, match="the loaded holiday list covers"):
-            calendar.is_trading_day(date(2027, 1, 5))
+            calendar.is_trading_day(date(2099, 1, 5))
 
     def test_the_factory_refuses_a_missing_file(self, tmp_path: Path) -> None:
         from algotrader.common.calendar import HolidayDataError, MarketCalendar
@@ -631,7 +634,8 @@ class TestASpecialSessionFlagCannotLieAboutItsOwnEffect:
         path = Path(__file__).resolve().parents[2] / "config" / "nse_holidays.yaml"
         status = load_holidays_with_status(str(path))
         assert status.verified
-        assert len(status.dates) == 19
+        per_year = Counter(d.year for d in status.dates)
+        assert (per_year[2026], per_year[2027]) == (19, 19)
 
     def test_muhurat_still_stands_down(self) -> None:
         """The behaviour the decision asks for, asserted directly rather than

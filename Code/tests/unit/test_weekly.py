@@ -29,6 +29,10 @@ from algotrader.common.weekly import Week, sealed_weeks, weekly_bar, weekly_bars
 CODE = Path(__file__).resolve().parents[2]
 _STATUS = load_holidays_with_status(str(CODE / "config" / "nse_holidays.yaml"))
 CAL = MarketCalendar(_STATUS.dates, covers_years=_STATUS.covers_years)
+#: The same list before 2027's was added (E04-S07): the next year is missing.
+CAL_2026 = MarketCalendar(
+    frozenset(d for d in _STATUS.dates if d.year == 2026), covers_years=frozenset({2026})
+)
 STORE_FIRST = dt.date(2026, 1, 1)  # where the bhavcopy backfill begins: a Thursday
 
 
@@ -131,13 +135,23 @@ class TestSealedWeeks:
         """Thursday 31 Dec 2026: the week of 28 Dec ends in 2027, which the
         calendar does not cover - its last session cannot be known, so it is
         not sealed. The one before it is (Christmas off)."""
-        weeks = sealed_weeks(CAL, through=dt.date(2026, 12, 31), store_first=STORE_FIRST, count=1)
+        weeks = sealed_weeks(
+            CAL_2026, through=dt.date(2026, 12, 31), store_first=STORE_FIRST, count=1
+        )
         assert [w.monday for w in weeks] == [dt.date(2026, 12, 21)]
         assert len(weeks[0].sessions) == 4
 
+    def test_a_week_across_the_year_end_is_sealed_when_both_years_are_listed(self) -> None:
+        """The control, on the shipped list: Friday 1 Jan 2027 ends the week of
+        28 Dec, so on the 8th that week and the next are both sealed."""
+        weeks = sealed_weeks(CAL, through=dt.date(2027, 1, 8), store_first=STORE_FIRST, count=2)
+        assert [w.monday for w in weeks] == [dt.date(2026, 12, 28), dt.date(2027, 1, 4)]
+        assert weeks[0].sessions[-1] == dt.date(2027, 1, 1)
+        assert [len(w.sessions) for w in weeks] == [5, 5]
+
     def test_a_through_the_calendar_does_not_cover_is_refused(self) -> None:
         with pytest.raises(HolidayDataError, match="the loaded holiday list covers"):
-            sealed_weeks(CAL, through=dt.date(2027, 1, 8), store_first=STORE_FIRST, count=1)
+            sealed_weeks(CAL_2026, through=dt.date(2027, 1, 8), store_first=STORE_FIRST, count=1)
 
     def test_an_earlier_uncovered_year_is_where_the_walk_stops(self) -> None:
         """A store reaching into 2025 still yields no week the calendar cannot

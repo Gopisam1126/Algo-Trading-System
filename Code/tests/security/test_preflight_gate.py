@@ -197,7 +197,15 @@ class TestHolidayCalendarBlocksLiveTrading:
     real defect as the fixture. Closing blocker B3 removed the defect and the
     tests failed — correctly, and usefully. The bad condition is now
     constructed deliberately, so the gate is tested rather than the bug.
+
+    The clock is frozen too. These three read the real date until 24 Dec 2026,
+    when the holiday list's lead-time check (E04-S14) began to FAIL and the
+    paper-mode test failed with it in CI: the condition under test is the
+    list's verification, not how long it lasts. A mid-year day leaves the lead
+    time out of it (E04-S07).
     """
+
+    A_MID_YEAR_DAY = date(2026, 6, 1)
 
     @staticmethod
     def _unverified() -> calendar_mod.HolidayCalendarStatus:
@@ -220,7 +228,7 @@ class TestHolidayCalendarBlocksLiveTrading:
                 calendar_mod, "load_holidays_with_status", return_value=self._unverified()
             ),
         ):
-            doctor.check_market_calendar(r)
+            doctor.check_market_calendar(r, today=self.A_MID_YEAR_DAY)
 
         assert any("INCOMPLETE" in f and "LIVE" in f for f in r.failures), (
             "BR-20 requires an unverified holiday list to block live trading; "
@@ -236,7 +244,7 @@ class TestHolidayCalendarBlocksLiveTrading:
                 calendar_mod, "load_holidays_with_status", return_value=self._unverified()
             ),
         ):
-            doctor.check_market_calendar(r)
+            doctor.check_market_calendar(r, today=self.A_MID_YEAR_DAY)
 
         assert not r.failures, f"paper mode should not be blocked: {r.failures}"
         assert any("INCOMPLETE" in w for w in r.warnings)
@@ -246,7 +254,7 @@ class TestHolidayCalendarBlocksLiveTrading:
         B3 closed the real file must satisfy BR-20 rather than merely warn."""
         r = doctor.Report()
         with patch("algotrader.common.config.load_config", return_value=_Cfg(SystemMode.LIVE)):
-            doctor.check_market_calendar(r)
+            doctor.check_market_calendar(r, today=self.A_MID_YEAR_DAY)
         assert not any("INCOMPLETE" in f for f in r.failures), (
             f"the shipped holiday list should now pass BR-20: {r.failures}"
         )
