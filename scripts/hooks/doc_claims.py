@@ -52,7 +52,11 @@ DOCUMENTS = [
 
 
 def environment() -> dict[str, str]:
-    return {**os.environ, "DOC_CLAIMS_EXTRA": os.pathsep.join(DOCUMENTS)}
+    return {
+        **os.environ,
+        "DOC_CLAIMS_EXTRA": os.pathsep.join(DOCUMENTS),
+        "PYTHONPATH": str(CODE / "src"),  # as in safety_invariants.py
+    }
 
 
 def main() -> int:

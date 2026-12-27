@@ -78,6 +78,12 @@ dependencies = [
     # tests/security/test_dependency_hygiene.py, which fails on a vulnerable
     # autobahn — the enforcement is the test, not the documentation.
 
+    # --- AI ---
+    # The Claude client (E10-S01, ai/client.py). Below 1.0 on purpose: 1.x
+    # changes the HTTP library under the SDK (httpx -> httpx2) and 2.x the API
+    # version it sends, so crossing either is its own change with its own tests.
+    "anthropic>=0.121.0,<1",
+
     # --- Ops ---
     "structlog>=24.4",
     "prometheus-client>=0.21",
@@ -87,7 +93,6 @@ dependencies = [
 # One extra per PLANNED service, installed with it and moved into
 # `dependencies` the day its code imports them (ENG-039). constraints.txt keeps
 # their pins, so `pip install -c constraints.txt .[api]` is still reproducible.
-ai = ["anthropic>=0.40"]                    # E10: the Claude client
 api = [                                     # E19: the dashboard and its auth
     "fastapi>=0.115",
     "uvicorn[standard]>=0.31",

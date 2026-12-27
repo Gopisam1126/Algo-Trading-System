@@ -81,6 +81,19 @@ def test_the_exceptions_are_still_declared() -> None:
 def test_the_planned_service_packages_are_extras_not_runtime() -> None:
     project = tomllib.loads((CODE / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     extras = project["optional-dependencies"]
-    for extra, package in (("ai", "anthropic"), ("api", "fastapi"), ("scheduler", "apscheduler")):
+    for extra, package in (("api", "fastapi"), ("scheduler", "apscheduler")):
         assert any(_norm(d).startswith(package) for d in extras[extra]), (extra, package)
         assert package not in _runtime(), package
+
+
+def test_the_ai_sdk_is_a_pinned_runtime_dependency() -> None:
+    """E10-S01, AC7: the client is built, so the SDK ships - at one version, and
+    below the majors that change its HTTP library and API version."""
+    project = tomllib.loads((CODE / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    [declared] = [d for d in project["dependencies"] if _norm(d).startswith("anthropic")]
+    assert declared.endswith(",<1"), declared
+    assert "ai" not in project["optional-dependencies"]
+    pins = (CODE / "constraints.txt").read_text(encoding="utf-8").splitlines()
+    assert [p for p in pins if p.startswith("anthropic==")] == [
+        f"anthropic=={md.version('anthropic')}"
+    ]

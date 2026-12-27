@@ -176,13 +176,12 @@ execution:
 ai:
   provider: anthropic
 
-  # PLANNED - nothing calls a model yet (E10-S01 owns these keys). The IDs are
-  # UNVERIFIED (audit HAL-003): check each against Anthropic's published model
-  # list on the day E10-S01 is built; it validates them at load.
+  # Checked against Anthropic's published model list on 24 Dec 2026 (E10-S01).
+  # An ID that is not on it is refused at load: PUBLISHED_MODEL_IDS, config.py.
   models:
-    deep_synthesis: claude-opus-5      # once daily, pre-market — depth over speed
-    session_reasoning: claude-sonnet-5 # in-session confirmations
-    news_triage: claude-haiku-4-5      # high-volume classification
+    deep_synthesis: claude-opus-5-6      # once daily, pre-market — depth over speed
+    session_reasoning: claude-sonnet-5-6 # in-session confirmations
+    news_triage: claude-haiku-5-5        # high-volume classification
 
   confidence:
     min_to_act: 0.65              # below this -> no trade at all
@@ -194,7 +193,13 @@ ai:
     alert_at_pct: 80
     hard_stop_at_pct: 100
 
-  session_timeout_sec: 15
+  # Seconds for one call, its retries included. A value comes from a timing test
+  # and goes to the owner first. null = not measured yet, NOT "no limit": the
+  # call is refused unless its caller says when it must finish.
+  timeouts_sec:
+    deep_synthesis: null          # caller's limit: done by 09:00 IST
+    session_reasoning: 30         # the owner's working ceiling until measured
+    news_triage: null
   fallback_on_timeout: skip_trade # cannot be changed — the system fails closed
 
 # ---------------------------------------------------------------------------
@@ -235,7 +240,7 @@ strategy_engine:
     cadence: weekly               # 'continuous' is rejected by validation
     max_proposals_per_cycle: 5
     max_active_ai_strategies: 3
-    model: claude-opus-5
+    model: claude-opus-5-6        # the deep-synthesis model
     modes: [observation, journal]
     require_hypothesis: true      # cannot be disabled
     min_journal_trades: 50

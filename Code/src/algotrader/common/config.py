@@ -23,15 +23,23 @@ from __future__ import annotations
 
 import ipaddress
 import os
-from datetime import time
+from datetime import date, time
 from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from algotrader.common.enums import AutonomyLevel, SystemMode, Timeframe
+from algotrader.common.text import one_safe_line
 
 # ---------------------------------------------------------------------------
 # HARD BOUNDS — config may not exceed these.  Changing them is a code change
@@ -98,6 +106,43 @@ CONFIRM_LIVE_VARIABLE = "ALGOTRADER_CONFIRM_LIVE"
 #: signal acted on late is sized for a price that has moved - and the stop
 #: distance is measured from a price the fill never saw.
 MAX_SIGNAL_AGE_SECONDS = 300
+#: The longest an in-session AI review may be configured to take (owner, OQ-9:
+#: 30 s is the working ceiling until the timing test E10-S05 opens with). A
+#: measured value above it is the owner's decision and a change here.
+MAX_SESSION_AI_TIMEOUT_SEC = 30
+
+#: The day :data:`PUBLISHED_MODEL_IDS` was read from Anthropic's pages.
+PUBLISHED_MODELS_CHECKED_ON = date(2026, 12, 24)
+#: The model IDs Anthropic publishes as Active - the "API model name" column of
+#: platform.claude.com/docs/en/about-claude/model-deprecations, with the current
+#: four read again on its models overview page (audit HAL-003; owner, OQ-15).
+#:
+#: Exact IDs, so a typo, an alias and a retired model all fail at load instead
+#: of at 08:45. Deprecated IDs are left out: each has a retirement date, after
+#: which every call to it fails. A model released later is added here by the
+#: change that starts using it, with the date above moved to that day.
+PUBLISHED_MODEL_IDS = frozenset(
+    {
+        "claude-fable-5-2",
+        "claude-mythos-5-2",
+        "claude-fable-5-1",
+        "claude-mythos-5-1",
+        "claude-fable-5",
+        "claude-mythos-5",
+        "claude-opus-5-6",
+        "claude-opus-5-5",
+        "claude-opus-5",
+        "claude-opus-4-8",
+        "claude-opus-4-7",
+        "claude-opus-4-6",
+        "claude-sonnet-5-6",
+        "claude-sonnet-5-5",
+        "claude-sonnet-5",
+        "claude-sonnet-4-6",
+        "claude-haiku-5-5",
+        "claude-haiku-4-5-20251001",
+    }
+)
 
 
 def _assert_below_registration_threshold(cap: int, threshold: int) -> None:
@@ -755,18 +800,45 @@ class ExecutionConfig(_Model):
         return self
 
 
-class AIModels(_Model):
-    """Model IDs for the PLANNED AI layer - read by nothing yet (E10-S01).
+def _published_model(model_id: str) -> str:
+    if model_id not in PUBLISHED_MODEL_IDS:
+        raise ValueError(
+            f"{one_safe_line(model_id)!r} is not an Active model on Anthropic's published "
+            f"list as read on {PUBLISHED_MODELS_CHECKED_ON:%d %b %Y}. Check the ID; a model "
+            f"released since is added to PUBLISHED_MODEL_IDS in common/config.py"
+        )
+    return model_id
 
-    Unverified (audit HAL-003): no one has checked these names against
-    Anthropic's published model list, and nothing rejects a wrong one. E10-S01,
-    which builds the client, verifies each on its build date and validates the
-    IDs at load; the ``anthropic`` SDK stays an optional extra until then.
+
+#: A model ID that is on Anthropic's published list, or the config does not load.
+ModelId = Annotated[str, AfterValidator(_published_model)]
+
+
+class AIModels(_Model):
+    """One model per tier, read by :mod:`algotrader.ai.client` (E10-S01).
+
+    The owner's choice (OQ-15): the newest Opus for the pre-market synthesis,
+    the newest Sonnet in session, Haiku 5.5 for headlines.
     """
 
-    deep_synthesis: str = "claude-opus-5"
-    session_reasoning: str = "claude-sonnet-5"
-    news_triage: str = "claude-haiku-4-5"
+    deep_synthesis: ModelId = "claude-opus-5-6"
+    session_reasoning: ModelId = "claude-sonnet-5-6"
+    news_triage: ModelId = "claude-haiku-5-5"
+
+
+class AITimeouts(_Model):
+    """Seconds one AI call may take, its retries included, per tier.
+
+    ``None`` means NOT MEASURED YET, never "no limit": the client refuses a call
+    that has neither a value here nor a finish time from its caller. Each value
+    comes from a timing test of realistic calls - the slowest one in ten still
+    finishes inside it - and goes to the owner before it is written here.
+    """
+
+    #: Bounded by its caller until measured: done by 09:00 IST (OQ-16).
+    deep_synthesis: int | None = Field(default=None, ge=1)
+    session_reasoning: int = Field(default=30, ge=1, le=MAX_SESSION_AI_TIMEOUT_SEC)
+    news_triage: int | None = Field(default=None, ge=1)
 
 
 class AIConfidence(_Model):
@@ -788,11 +860,11 @@ class AICostControls(_Model):
 
 
 class AIConfig(_Model):
-    provider: str = "anthropic"
+    provider: Literal["anthropic"] = "anthropic"
     models: AIModels = Field(default_factory=AIModels)
     confidence: AIConfidence = Field(default_factory=AIConfidence)
     cost_controls: AICostControls = Field(default_factory=AICostControls)
-    session_timeout_sec: int = Field(default=15, ge=1)
+    timeouts_sec: AITimeouts = Field(default_factory=AITimeouts)
     fallback_on_timeout: str = "skip_trade"
 
     @field_validator("fallback_on_timeout")
@@ -887,7 +959,7 @@ class AIGenerationConfig(_Model):
     cadence: str = "weekly"
     max_proposals_per_cycle: int = Field(default=5, ge=1, le=20)
     max_active_ai_strategies: int = Field(default=3, ge=0)
-    model: str = "claude-opus-5"
+    model: ModelId = "claude-opus-5-6"  # the synthesis tier's model (OQ-15)
     modes: list[str] = Field(default_factory=lambda: ["observation", "journal"])
     require_hypothesis: bool = True
     min_journal_trades: int = Field(default=50, ge=1)

@@ -21,8 +21,13 @@ repository: a forced ``git add Code/.env`` was refused at commit.
 
 from __future__ import annotations
 
+import importlib.util
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -117,6 +122,77 @@ def test_the_safety_hook_runs_the_projects_tests_in_code() -> None:
     text = script.read_text(encoding="utf-8")
     assert '"tests/security"' in text and "cwd=CODE" in text
     assert (REPO / "Code" / "tests" / "security").is_dir()
+
+
+@pytest.mark.parametrize("name", ["safety_invariants", "doc_claims"])
+def test_a_hook_tests_the_tree_it_runs_in(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The venv's own install can name another checkout: on 27 Dec 2026 a commit in
+    one worktree ran its tests against the code of the next."""
+    spec = importlib.util.spec_from_file_location(name, REPO / "scripts" / "hooks" / f"{name}.py")
+    assert spec is not None and spec.loader is not None
+    hook = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(hook)
+    (tmp_path / ".venv" / "bin").mkdir(parents=True)
+    (tmp_path / ".venv" / "bin" / "python").touch()
+    ran: dict[str, Any] = {}
+
+    def run(command: list[str], **kwargs: Any) -> SimpleNamespace:
+        ran.update(kwargs)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(hook, "CODE", tmp_path)
+    monkeypatch.setattr(subprocess, "run", run)
+    assert hook.main() == 0
+    assert ran["cwd"] == tmp_path
+    assert ran["env"]["PYTHONPATH"] == str(tmp_path / "src")
+
+
+def _git(cwd: Path, *args: str, env: dict[str, str] | None = None) -> str:
+    done = subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+        cwd=cwd,
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return done.stdout.strip()
+
+
+def test_a_commit_from_a_linked_worktree_leaves_the_repository_alone(tmp_path: Path) -> None:
+    """There git gives a hook the repository's full paths. The safety hook's tests
+    build repositories of their own, and ran `git init` and `git add` on that one:
+    it was marked bare and its index replaced (27 Dec 2026)."""
+    repo, elsewhere = tmp_path / "repo", tmp_path / "elsewhere"
+    repo.mkdir()
+    elsewhere.mkdir()
+    _git(repo, "init", "-q")
+    (repo / "a.txt").write_text("a", encoding="utf-8")
+    _git(repo, "add", "a.txt")
+    _git(repo, "commit", "-q", "-m", "first")
+    _git(repo, "worktree", "add", "-q", str(tmp_path / "linked"))
+    git_dir = repo / ".git" / "worktrees" / "linked"
+    index = (git_dir / "index").read_bytes()
+    env = {**os.environ, "GIT_DIR": str(git_dir), "GIT_INDEX_FILE": str(git_dir / "index")}
+
+    builds_one = ["tests/security/test_story_gate.py", "-k", "the_secret_scan_reads_changed"]
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", *builds_one, "-q", "-p", "no:cacheprovider", "--no-cov"],
+        cwd=REPO / "Code",
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stdout[-2000:]
+    assert _git(repo, "config", "core.bare") == "false"
+    assert (git_dir / "index").read_bytes() == index
+
+    # The control: under the same variables, the command such a test starts with.
+    _git(elsewhere, "init", "-q", env=env)
+    assert _git(repo, "config", "core.bare") == "true"
 
 
 def test_the_secret_scan_hook_is_present() -> None:
