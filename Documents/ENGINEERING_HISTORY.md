@@ -1694,6 +1694,15 @@ E24) records each. The shapes worth remembering, because each passed QA:
   where it is not (E04-S07). Seven test files had also used 2027 as their
   example of a year the list lacks; they now use 2099, so the December
   renewal does not edit them.
+- **"A test that builds its own repository touches only that one."** git tells a
+  hook which repository it runs for, in a linked worktree by full path, and every
+  git command obeys that over the folder it is in. The commit hook handed it on to
+  pytest. The tests that run `git init` and `git add` in a temporary folder ran
+  them on the real repository: it was marked bare, so git refused to work in the
+  main checkout, and the lane's index held a test's three files. The hook refuses
+  a worktree that has no `Code/.venv`, which had kept this out of sight until a
+  lane was given one. `tests/conftest.py` now drops git's variables, whoever
+  starts pytest (27 Dec 2026).
 
 ### What the whole-system audit checked and did not break
 

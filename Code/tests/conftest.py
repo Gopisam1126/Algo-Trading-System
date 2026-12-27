@@ -51,6 +51,14 @@ if TYPE_CHECKING:  # pragma: no cover
 # that responsibility separately.** No-op off Windows.
 configure_event_loop_policy()
 
+# git tells a hook which repository it runs for (GIT_DIR, GIT_INDEX_FILE), by full
+# path in a linked worktree, and a git command obeys that over its own directory.
+# Handed on to pytest by the commit hook, it sent the tests that build throwaway
+# repositories into the real one: `git init` marked it bare and `git add` replaced
+# its index (27 Dec 2026). No test needs any of these from outside.
+for _name in [n for n in os.environ if n.startswith("GIT_")]:
+    del os.environ[_name]
+
 CODE_ROOT = Path(__file__).resolve().parents[1]
 COMPOSE_FILE = CODE_ROOT / "ops" / "docker-compose.yml"
 

@@ -21,7 +21,10 @@ repository: a forced ``git add Code/.env`` was refused at commit.
 
 from __future__ import annotations
 
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -117,6 +120,52 @@ def test_the_safety_hook_runs_the_projects_tests_in_code() -> None:
     text = script.read_text(encoding="utf-8")
     assert '"tests/security"' in text and "cwd=CODE" in text
     assert (REPO / "Code" / "tests" / "security").is_dir()
+
+
+def _git(cwd: Path, *args: str, env: dict[str, str] | None = None) -> str:
+    done = subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+        cwd=cwd,
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return done.stdout.strip()
+
+
+def test_a_commit_from_a_linked_worktree_leaves_the_repository_alone(tmp_path: Path) -> None:
+    """There git gives a hook the repository's full paths. The safety hook's tests
+    build repositories of their own, and ran `git init` and `git add` on that one:
+    it was marked bare and its index replaced (27 Dec 2026)."""
+    repo, elsewhere = tmp_path / "repo", tmp_path / "elsewhere"
+    repo.mkdir()
+    elsewhere.mkdir()
+    _git(repo, "init", "-q")
+    (repo / "a.txt").write_text("a", encoding="utf-8")
+    _git(repo, "add", "a.txt")
+    _git(repo, "commit", "-q", "-m", "first")
+    _git(repo, "worktree", "add", "-q", str(tmp_path / "linked"))
+    git_dir = repo / ".git" / "worktrees" / "linked"
+    index = (git_dir / "index").read_bytes()
+    env = {**os.environ, "GIT_DIR": str(git_dir), "GIT_INDEX_FILE": str(git_dir / "index")}
+
+    builds_one = ["tests/security/test_story_gate.py", "-k", "the_secret_scan_reads_changed"]
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", *builds_one, "-q", "-p", "no:cacheprovider", "--no-cov"],
+        cwd=REPO / "Code",
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stdout[-2000:]
+    assert _git(repo, "config", "core.bare") == "false"
+    assert (git_dir / "index").read_bytes() == index
+
+    # The control: under the same variables, the command such a test starts with.
+    _git(elsewhere, "init", "-q", env=env)
+    assert _git(repo, "config", "core.bare") == "true"
 
 
 def test_the_secret_scan_hook_is_present() -> None:
