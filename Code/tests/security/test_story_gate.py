@@ -19,6 +19,7 @@ import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import pytest
 import yaml
@@ -563,16 +564,18 @@ def test_the_secret_scan_reads_the_unpushed_commits_and_a_copy_of_the_files(
     (tmp_path / "pkg").mkdir()
     (tmp_path / "pkg" / "a.py").write_bytes(b"x = 1\n")
     scan = tmp_path / ".gates" / "story" / "leakscan"
-    monkeypatch.setattr(gate, "git", lambda root, *args: "2\n")
+    said = {"rev-list": "2\n", "origin/DEV": "aaa\n", "HEAD": "bbb\n"}
+    said["--git-common-dir"] = f"{(tmp_path / 'main' / '.git').as_posix()}\n"
+    monkeypatch.setattr(gate, "git", lambda root, *args: said.get(args[0]) or said[args[-1]])
     monkeypatch.setattr(gate, "uncommitted_files", lambda root: ["pkg/a.py"])
     copied: list[list[str]] = []
-    state = {"commits": 1}
+    state: dict[str, Any] = {"commits": 1, "text": "INF 2 commits scanned."}
 
     def answer(step: str, argv: list[str]) -> tuple[int, str]:
         if "dir" in argv:
             copied.append(sorted(p.relative_to(scan).as_posix() for p in scan.rglob("*.py")))
             return 0, ""
-        return state["commits"], ""
+        return state["commits"], state["text"]
 
     ctx = Scripted(tmp_path, answer)
     found = gate.step_secrets(ctx)
@@ -580,12 +583,31 @@ def test_the_secret_scan_reads_the_unpushed_commits_and_a_copy_of_the_files(
         False, "2 unpushed commit(s): gitleaks exit 1; 1 uncommitted file(s): gitleaks exit 0"
     )
     assert ctx.calls[0][1] == gate._gitleaks(
-        tmp_path, "/repo", "git", "/repo", "--log-opts=origin/DEV..HEAD"
+        tmp_path / "main", "/repo", "git", "/repo", "--log-opts=aaa..bbb"
     )
     assert copied == [["pkg/a.py"]]
     assert not scan.exists()  # the copy is removed
     state["commits"] = 0
     assert gate.step_secrets(ctx).ok
+    # What it printed for a lane on 27 Dec 2026, with exit 0; and no word at all.
+    for blind in ("ERR [git] fatal: not a git repository: /repo/C:/x\nINF 0 commits scanned.", ""):
+        state["text"] = blind
+        unread = gate.step_secrets(ctx)
+        assert not unread.ok
+        assert "2 unpushed commit(s): gitleaks exit 0, but it could not read them" in unread.note
+
+
+def test_a_linked_worktrees_commits_are_scanned_where_the_repository_is(tmp_path: Path) -> None:
+    """A lane is one. Mounted alone, git in the container could not open it."""
+    main, lane = tmp_path / "main", tmp_path / "lane"
+    main.mkdir()
+    git = ["git", "-C", str(main), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    subprocess.run([*git, "init", "-q", "-b", "DEV"], check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "init"], check=True)
+    subprocess.run([*git, "worktree", "add", "-q", str(lane)], check=True, capture_output=True)
+    assert (lane / ".git").is_file(), "control: the worktree holds no repository"
+    assert gate.main_checkout(lane).resolve() == main.resolve()
+    assert gate.main_checkout(main).resolve() == main.resolve()
 
 
 # ------------------------------------------------ what the secret scan reads

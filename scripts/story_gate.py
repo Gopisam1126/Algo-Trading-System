@@ -552,14 +552,31 @@ def _gitleaks(mount: Path, target: str, *args: str) -> list[str]:
     return ["docker", "run", "--rm", "-v", volume, GITLEAKS, *args, "--redact", "--no-banner", "-v"]
 
 
+def main_checkout(root: Path) -> Path:
+    """The checkout that holds the repository ``root`` belongs to. In a linked
+    worktree ``.git`` is a file naming a folder outside it, which a container that
+    is given only the worktree cannot open."""
+    common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
+    return Path(common).parent
+
+
 def step_secrets(ctx: Context) -> Result:
     notes, ok = [], True
     commits = int(git(ctx.root, "rev-list", "--count", f"{ctx.base}..HEAD").strip())
     if commits:
-        scan_commits = _gitleaks(ctx.root, "/repo", "git", "/repo", f"--log-opts={ctx.base}..HEAD")
-        code, _ = ctx.capture("secrets", scan_commits)
-        ok &= code == 0
-        notes.append(f"{commits} unpushed commit(s): gitleaks exit {code}")
+        # By hash: HEAD in the main checkout is another branch's.
+        ends = [git(ctx.root, "rev-parse", ref).strip() for ref in (ctx.base, "HEAD")]
+        scan_commits = _gitleaks(
+            main_checkout(ctx.root), "/repo", "git", "/repo", f"--log-opts={'..'.join(ends)}"
+        )
+        code, text = ctx.capture("secrets", scan_commits)
+        # gitleaks exits 0 when its own git command fails: nothing read, no leak found.
+        read = "fatal:" not in text and "commits scanned" in text
+        ok &= code == 0 and read
+        notes.append(
+            f"{commits} unpushed commit(s): gitleaks exit {code}"
+            + ("" if read else ", but it could not read them")
+        )
     files = uncommitted_files(ctx.root)
     if files:
         scan = ctx.out / "leakscan"

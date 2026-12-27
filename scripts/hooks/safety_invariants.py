@@ -12,6 +12,7 @@ is installed - the first version of this hook did exactly that (18 Nov 2026).
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -36,7 +37,10 @@ def main() -> int:
         return 1
     command = [str(python), "-m", "pytest", "tests/security", "-q", "-m", "not integration",
                "-p", "no:cacheprovider"]  # fmt: skip
-    return subprocess.run(command, cwd=CODE, check=False).returncode  # noqa: S603 - fixed
+    # The tree being committed, whatever checkout the venv's own install names: a
+    # linked worktree can share a venv with another one.
+    env = {**os.environ, "PYTHONPATH": str(CODE / "src")}
+    return subprocess.run(command, cwd=CODE, env=env, check=False).returncode  # noqa: S603 - fixed
 
 
 if __name__ == "__main__":

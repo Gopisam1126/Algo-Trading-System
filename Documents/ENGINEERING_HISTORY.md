@@ -1703,6 +1703,16 @@ E24) records each. The shapes worth remembering, because each passed QA:
   a worktree that has no `Code/.venv`, which had kept this out of sight until a
   lane was given one. `tests/conftest.py` now drops git's variables, whoever
   starts pytest (27 Dec 2026).
+- **"gitleaks exit 0 means the commits were scanned."** In a linked worktree it
+  meant that nothing was. The gate gave the scanner's container the worktree
+  alone, whose `.git` is a file naming a folder outside it; git failed inside,
+  gitleaks said "0 commits scanned", and exited 0. It came to light in the log of
+  a run that failed for another reason. The step now gives it the main checkout,
+  and fails when the output says git failed or names no count (27 Dec 2026).
+- **"The commit hook tests what is being committed."** It tested the checkout the
+  venv was installed from, which in a linked worktree can be another one: a commit
+  there was refused over a config key only the other tree had. Both test hooks now
+  put their own tree's `src` first, as the gate does (27 Dec 2026).
 
 ### What the whole-system audit checked and did not break
 
