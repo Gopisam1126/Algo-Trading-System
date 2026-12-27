@@ -159,8 +159,11 @@ def empty_packages() -> set[str]:
 
 
 #: A status table's row of empty packages: "| `ai/` `macro/` ... | **Empty** |"
-#: (MASTER_REFERENCE §2.2, the one authoritative status).
+#: (MASTER_REFERENCE §2.2, the one authoritative status). No package has been
+#: empty since E10-S01 built the last one, so a status document need not have it.
 EMPTY_ROW = re.compile(r"^\|((?: `\w+/`)+) \| \*\*Empty\*\* \|", re.M)
+#: "| `macro/` `orchestrator/` ... | **Entrypoint only** |" (MASTER_REFERENCE §2.2).
+REFUSING_ROW = re.compile(r"^\|((?: `\w+/`)+) \| \*\*Entrypoint only\*\* \|", re.M)
 
 
 def named_empty(doc: Path) -> set[str]:
@@ -168,20 +171,35 @@ def named_empty(doc: Path) -> set[str]:
     if doc == CODE / "README.md":  # its layout block marks each package
         return set(re.findall(r"^  (\w+)/ .*\[empty - planned\]\s*$", text, re.M))
     row = EMPTY_ROW.search(text)
-    assert row
-    return set(re.findall(r"`(\w+)/`", row.group(1)))
+    return set(re.findall(r"`(\w+)/`", row.group(1))) if row else set()
 
 
-STATUS_DOCS = [CODE / "README.md"] + [d for d in EXTRA if EMPTY_ROW.search(d.read_text("utf-8"))]
+#: The documents that hold such rows, by name: found by the row itself, a document
+#: whose row had been reworded was checked by nothing.
+STATUS_DOCS = [CODE / "README.md"] + [
+    d for d in EXTRA if d.stem in ("MASTER_REFERENCE", "PROJECT_GUIDE")
+]
 
 
 @pytest.mark.parametrize("doc", STATUS_DOCS, ids=[str(p.relative_to(ROOT)) for p in STATUS_DOCS])
 def test_the_empty_packages_named_are_the_empty_packages(doc: Path) -> None:
     """ENG-009/ENG-038: the package states are checked against the tree, both ways
     - a built package called empty, and an empty one presented as built."""
-    actual = empty_packages()
-    assert actual, "control: five packages are still empty (E23-S03, E10, ...)"
-    assert named_empty(doc) == actual
+    assert named_empty(doc) == empty_packages()
+
+
+def test_the_probe_tells_an_empty_package_from_a_built_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Control for the test above, which compares two empty sets while no package
+    is empty."""
+    for name, module in (("bare", None), ("built", "thing.py")):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "__init__.py").write_text('"""placeholder."""\n', encoding="utf-8")
+        if module:
+            (tmp_path / name / module).write_text("X = 1\n", encoding="utf-8")
+    monkeypatch.setattr(f"{__name__}.PACKAGES", tmp_path)
+    assert empty_packages() == {"bare"}
 
 
 def refusing_packages() -> set[str]:
@@ -197,16 +215,12 @@ def refusing_packages() -> set[str]:
     return found
 
 
-#: "| `macro/` `orchestrator/` ... | **Entrypoint only** |" (MASTER_REFERENCE §2.2).
-REFUSING_ROW = re.compile(r"^\|((?: `\w+/`)+) \| \*\*Entrypoint only\*\* \|", re.M)
-
-
 def named_refusing(doc: Path) -> set[str]:
     text = doc.read_text(encoding="utf-8")
     if doc == CODE / "README.md":
         return set(re.findall(r"^  (\w+)/ .*\[entrypoint only - refuses\]\s*$", text, re.M))
     row = REFUSING_ROW.search(text)
-    assert row, f"{doc.name} has an Empty row and no Entrypoint only row"
+    assert row, f"{doc.name} has no Entrypoint only row"
     return set(re.findall(r"`(\w+)/`", row.group(1)))
 
 

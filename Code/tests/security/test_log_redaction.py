@@ -9,15 +9,22 @@ header.payload.signature structure instead.
 from __future__ import annotations
 
 import io
+import json
 import logging
+from collections.abc import Iterator
+from typing import Any
 
 import pytest
 
 structlog = pytest.importorskip("structlog", reason="structlog is a runtime dependency")
 
+from algotrader.common import logging as log_module  # noqa: E402
 from algotrader.common.logging import (  # noqa: E402
+    NOISY_LIBRARIES,
     RedactingFilter,
     RedactingProcessor,
+    configure_logging,
+    get_logger,
 )
 from algotrader.common.secrets import SecretString  # noqa: E402
 
@@ -645,3 +652,190 @@ class TestTheRedactorIsLinearOnHostileText:
         out = RedactingProcessor()._scrub_text(line)
         assert self.TOKEN not in out, out
         assert out.startswith(kept), out
+
+
+class TestAStructuredLineStaysJson:
+    """A structured line is scrubbed as data, twice, and still parses (E10-S01).
+
+    The filter used to run the text patterns over the finished JSON, where the
+    value of ``x-api-key: ***REDACTED***",`` ends at the next space: the closing
+    quote and the comma went with it, and the record could not be read back.
+    """
+
+    SECRET = "abcdef" + "123456"
+
+    @pytest.fixture
+    def written(self, monkeypatch: pytest.MonkeyPatch) -> Iterator[io.StringIO]:
+        root = logging.getLogger()
+        saved = (
+            root.handlers[:],
+            root.level,
+            {n: logging.getLogger(n).level for n in NOISY_LIBRARIES},
+        )
+        settings = structlog.get_config()
+        out = io.StringIO()
+        monkeypatch.setattr("sys.stdout", out)
+        configure_logging(level="INFO", service="probe")
+        try:
+            yield out
+        finally:
+            structlog.contextvars.clear_contextvars()
+            structlog.configure(**settings)
+            root.handlers[:] = saved[0]
+            root.setLevel(saved[1])
+            for name, level in saved[2].items():
+                logging.getLogger(name).setLevel(level)
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "invalid x-api-key: " + SECRET,
+            "{'api_key': '" + SECRET + "'}",
+            '{"access_token": "' + SECRET + '"}',
+            "password=" + SECRET,
+            'password="' + SECRET + ' two words"',
+            "postgresql://app:" + SECRET + "@db/x",
+            "Bearer " + SECRET,
+        ],
+    )
+    def test_the_line_parses_and_the_secret_is_gone(self, written: io.StringIO, text: str) -> None:
+        get_logger("p").warning("probe", evidence=text, after="kept")
+        line = json.loads(written.getvalue())
+        assert self.SECRET not in written.getvalue()
+        assert "REDACTED" in line["evidence"]
+        assert (line["after"], line["message"]) == ("kept", "probe")
+
+    def test_a_value_that_becomes_text_only_when_rendered(self, written: io.StringIO) -> None:
+        """Why there is a second scrub: an object's repr is first text here."""
+        secret = self.SECRET
+
+        class Request:
+            def __repr__(self) -> str:
+                return f"Request(api_key={secret})"
+
+        get_logger("p").warning("probe", request=Request(), nested=[{"request": Request()}])
+        json.loads(written.getvalue())
+        assert self.SECRET not in written.getvalue()
+
+    @pytest.mark.parametrize("held", [SECRET, {"value": SECRET}, [{"value": SECRET}]])
+    def test_a_field_that_appears_only_when_rendered(self, written: io.StringIO, held: Any) -> None:
+        """structlog lets an object say how it is logged. Its names count too."""
+
+        class Session:
+            def __structlog__(self) -> dict[str, Any]:
+                return {"access_token": held, "user": "kept"}
+
+        get_logger("p").warning("probe", session=Session())
+        assert self.SECRET not in written.getvalue()
+        assert json.loads(written.getvalue())["session"]["user"] == "kept"
+
+    @pytest.mark.parametrize("gap", ["\n", "\r\n", "\t", "\u00a0", "\u2028"])
+    @pytest.mark.parametrize(
+        "text", ["password=%s", "postgresql://app:%s@db/x", "{'password': %s}"]
+    )
+    def test_a_line_break_does_not_end_a_credential(
+        self, written: io.StringIO, text: str, gap: str
+    ) -> None:
+        """In the finished line a break is an escape, part of the word. Read back
+        as data it is whitespace, where the value ends: the rest was printed."""
+
+        class Settings:
+            def __repr__(self) -> str:
+                return shown
+
+        head, tail = self.SECRET, "9pLw4T" + "nB8sYc"
+        shown = text % (head + gap + tail)
+        get_logger("p").warning("probe", text=shown, thing=Settings(), error=ValueError(shown))
+        json.loads(written.getvalue())
+        assert head not in written.getvalue()
+        assert tail not in written.getvalue()
+
+    @pytest.mark.parametrize("gap", ["\n", "\t", "\u00a0"])
+    @pytest.mark.parametrize("text", ["Bearer%s", "Basic%s", "token%skey1234:", "password%s= "])
+    def test_a_break_where_the_shape_has_one_hides_no_less(
+        self, written: io.StringIO, text: str, gap: str
+    ) -> None:
+        """The other side of the test above: here the pattern needs the whitespace."""
+        head, sep, rest = text.partition("%s")
+        shown = head + gap + rest + self.SECRET
+
+        class Request:
+            def __repr__(self) -> str:
+                return shown
+
+        assert sep
+        get_logger("p").warning("probe", request=Request())
+        json.loads(written.getvalue())
+        assert self.SECRET not in written.getvalue()
+
+    @pytest.mark.parametrize("value", ["wxyz-" + "opaque-" + "4417", "first-half\nsecond-half"])
+    def test_a_known_value_is_found_in_an_objects_own_text(
+        self, written: io.StringIO, monkeypatch: pytest.MonkeyPatch, value: str
+    ) -> None:
+        """Nothing around it looks like a credential, and one holds a line break,
+        as a private key does."""
+        monkeypatch.setattr(log_module._redactor, "_known", {value})
+
+        class Thing:
+            def __repr__(self) -> str:
+                return f"<Thing {value}>"
+
+        get_logger("p").warning("probe", thing=Thing())
+        assert json.loads(written.getvalue())["thing"] == "<Thing ***REDACTED***>"
+
+    def test_the_break_itself_is_kept(self, written: io.StringIO) -> None:
+        """The control: only what a credential runs over is lost."""
+        text = "first\nsecond\tthird\u00a0fourth"
+        get_logger("p").warning("probe", text=text)
+        assert json.loads(written.getvalue())["text"] == text
+
+    def test_a_secret_made_of_digits_is_one_as_a_number_too(
+        self, written: io.StringIO, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(log_module._redactor, "_known", {"9081726354"})
+        get_logger("p").warning("probe", pin=9081726354, nested={"n": [9081726354]}, price=1010.5)
+        line = json.loads(written.getvalue())
+        assert "9081726354" not in written.getvalue()
+        assert line["price"] == 1010.5, "control: another number stays one"
+
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {"proxy_authorization": SECRET},
+            {"headers": {"X-Authorization": SECRET}},
+            {"headers": {"password=" + SECRET: 1}},
+            {"password=" + SECRET: 1},
+        ],
+        ids=["field", "nested-field", "nested-key", "key"],
+    )
+    def test_key_names_are_covered_as_they_were(
+        self, written: io.StringIO, fields: dict[str, Any]
+    ) -> None:
+        get_logger("p").warning("probe", **fields)
+        json.loads(written.getvalue())
+        assert self.SECRET not in written.getvalue()
+
+    def test_the_first_scrub_does_not_lean_on_the_second(self) -> None:
+        """A console line has only the processor's scrub and the filter's."""
+        fields = {"headers": {"password=" + self.SECRET: 1}, "password=" + self.SECRET: [1]}
+        nested = RedactingProcessor()(None, "warning", {"event": "probe", "request": fields})
+        assert self.SECRET not in repr(nested)
+
+    def test_another_filter_does_not_take_the_lines_word_for_it(self, written: io.StringIO) -> None:
+        """A handler whose own processor knows a value this process does not."""
+        opaque = "wxyz-" + "opaque-" + "4417"
+        other = io.StringIO()
+        handler = logging.StreamHandler(other)
+        handler.addFilter(RedactingFilter(RedactingProcessor({opaque})))
+        logging.getLogger("p2").addHandler(handler)
+        try:
+            get_logger("p2").warning("probe", note=opaque)
+        finally:
+            logging.getLogger("p2").removeHandler(handler)
+        assert opaque not in other.getvalue()
+
+    def test_a_plain_library_line_is_still_scrubbed(self, written: io.StringIO) -> None:
+        """The control: only a line this module rendered is exempt."""
+        logging.getLogger("lib").warning("api_key=%s", self.SECRET)
+        assert self.SECRET not in written.getvalue()
+        assert "REDACTED" in written.getvalue()

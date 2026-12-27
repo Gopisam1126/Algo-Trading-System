@@ -382,7 +382,7 @@ strategy_engine:
     run_on: "SAT 10:00"
     max_proposals_per_cycle: 5
     max_active_ai_strategies: 3
-    model: claude-opus-5
+    model: claude-opus-5-6
     modes: [observation, journal]
     require_hypothesis: true      # cannot be disabled
     min_journal_trades: 50        # won't run journal mode without enough history
@@ -652,7 +652,7 @@ strategy_engine:
     run_on: "SAT 10:00"
     max_proposals_per_cycle: 5
     max_active_ai_strategies: 3
-    model: claude-opus-5
+    model: claude-opus-5-6
     modes: [observation, journal]
     require_hypothesis: true
     min_journal_trades: 50

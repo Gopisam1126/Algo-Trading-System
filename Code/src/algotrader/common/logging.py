@@ -12,6 +12,7 @@ body must not be able to leak a session token.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import sys
@@ -131,7 +132,9 @@ _SECRET_PATTERNS: list[tuple[re.Pattern[str], str | Callable[[re.Match[str]], st
             r"""(?P<pre>(?P<q>["'])(?P<key>"""
             + _CREDENTIAL_NAME
             + r"|[A-Za-z0-9_\-]*authorization)"
-            r"""(?P=q)\s*:\s*)(?:"[^"]*"|'[^']*'|[^\s,}\]]+)""",
+            # A value already replaced takes along what still hangs on to it: the
+            # second scrub finds the rest of one that a line break had cut.
+            r"""(?P=q)\s*:\s*)(?:"\*{3}REDACTED\*{3}"[^\s,}\]]*|"[^"]*"|'[^']*'|[^\s,}\]]+)""",
             re.I,
         ),
         _unless_public(r'\g<pre>"' + REDACTED + '"'),
@@ -179,6 +182,15 @@ _SENSITIVE_KEYS = frozenset(
 
 _CREDENTIAL_NAME_NAME = re.compile(_CREDENTIAL_NAME, re.I)
 
+#: Whitespace that a rendered line holds as an escape (``\n``, ``\u00a0``). To a
+#: pattern the escape is part of the word, so a credential with a line break in
+#: it was hidden whole; read back as data it would end at the break. In the
+#: second scrub these stand in for it: Unicode keeps 32 code points for a
+#: program's own use, and there are 28 such characters.
+_BREAKS = [c for c in map(chr, range(0x3001)) if c.isspace() and c != " "]
+_JOINED = str.maketrans({c: chr(0xFDD0 + i) for i, c in enumerate(_BREAKS)})
+_PARTED = str.maketrans({chr(0xFDD0 + i): c for i, c in enumerate(_BREAKS)})
+
 
 def is_sensitive_key(key: str) -> bool:
     """Whether a field NAMED ``key`` holds a credential, whatever its value.
@@ -190,7 +202,11 @@ def is_sensitive_key(key: str) -> bool:
     lowered = key.lower()
     if lowered in _NOT_SECRETS:
         return False
-    return lowered in _SENSITIVE_KEYS or _CREDENTIAL_NAME_NAME.fullmatch(lowered) is not None
+    return (
+        lowered in _SENSITIVE_KEYS
+        or lowered.endswith("authorization")
+        or _CREDENTIAL_NAME_NAME.fullmatch(lowered) is not None
+    )
 
 
 class RedactingProcessor:
@@ -233,7 +249,10 @@ class RedactingProcessor:
         if isinstance(value, str):
             return self._scrub_text(value)
         if isinstance(value, dict):
-            return {k: self._scrub_value(str(k), v) for k, v in value.items()}
+            return {
+                self._scrub_text(k) if isinstance(k, str) else k: self._scrub_value(str(k), v)
+                for k, v in value.items()
+            }
         if isinstance(value, (list, tuple, set, frozenset)):
             items = [self._scrub_value(key, v) for v in value]
             if isinstance(value, list):
@@ -263,8 +282,51 @@ class RedactingProcessor:
             return self._scrub_text(f"{type(value).__name__}: {value}")
         return value
 
+    def _scrub_rendered(self, key: str, value: Any) -> Any:
+        """``value`` as a rendered line gave it back, scrubbed as that line's text
+        would be: a credential runs on through a line break, and a number counts
+        as its digits."""
+        if is_sensitive_key(key):
+            return REDACTED
+        if isinstance(value, str):
+            # As it is first: a pattern can need the break itself (``Bearer<tab>``),
+            # and a known value can hold one.
+            return self._scrub_text(self._scrub_text(value).translate(_JOINED)).translate(_PARTED)
+        if isinstance(value, dict):
+            return {
+                self._scrub_rendered("", k): self._scrub_rendered(k, v) for k, v in value.items()
+            }
+        if isinstance(value, list):
+            return [self._scrub_rendered(key, v) for v in value]
+        digits = json.dumps(value)
+        return value if self._scrub_text(digits) == digits else REDACTED
+
     def __call__(self, _logger: Any, _name: str, event_dict: dict[str, Any]) -> dict[str, Any]:
         return {k: self._scrub_value(k, v) for k, v in event_dict.items()}
+
+
+class _ScrubbedLine(str):
+    """A JSON line whose every field was scrubbed after it was rendered.
+
+    Only :func:`_render_json` makes one. The filter leaves it alone, because the
+    patterns read a line as text: over ``"error": "x-api-key: ***REDACTED***",``
+    the assignment pattern takes the closing quote and the comma as part of the
+    value, and the line is no longer JSON (found 24 Dec 2026, E10-S01).
+    """
+
+    __slots__ = ()
+
+
+def _render_json(_logger: Any, _name: str, event_dict: dict[str, Any]) -> _ScrubbedLine:
+    """The event as one JSON line, scrubbed as DATA once more after rendering.
+
+    The second scrub is what the filter's pass over the line is for: a value
+    that is not a string until it is rendered (an object's ``repr``) goes past
+    the redacting processor unread. Reading the line back gives every such value
+    as a string under its key, and scrubbing those cannot break the JSON.
+    """
+    line = structlog.processors.JSONRenderer()(_logger, _name, event_dict)
+    return _ScrubbedLine(json.dumps(_redactor._scrub_rendered("", json.loads(line))))
 
 
 class RedactingFilter(logging.Filter):
@@ -293,6 +355,24 @@ class RedactingFilter(logging.Filter):
         self._processor = processor
 
     def filter(self, record: logging.LogRecord) -> bool:
+        # Only the processor that scrubbed the line may vouch for it: another
+        # one can know secret values this process's redactor was never told.
+        if not (isinstance(record.msg, _ScrubbedLine) and self._processor is _redactor):
+            self._scrub_message(record)
+
+        if record.exc_info:
+            if not record.exc_text:
+                record.exc_text = "".join(traceback.format_exception(*record.exc_info))
+        if record.exc_text:
+            record.exc_text = self._processor._scrub_text(record.exc_text)
+
+        # `stack_info` is already a rendered string and is appended verbatim.
+        if record.stack_info:
+            record.stack_info = self._processor._scrub_text(record.stack_info)
+
+        return True
+
+    def _scrub_message(self, record: logging.LogRecord) -> None:
         # The message is RENDERED first and the finished line scrubbed. Scrubbing
         # the template and the arguments apart missed a credential split across
         # them - ``"...://app:%s@db"`` with the password as the argument - and
@@ -316,18 +396,6 @@ class RedactingFilter(logging.Filter):
                 }
             elif record.args:
                 record.args = tuple(self._processor._scrub_value("", a) for a in record.args)
-
-        if record.exc_info:
-            if not record.exc_text:
-                record.exc_text = "".join(traceback.format_exception(*record.exc_info))
-        if record.exc_text:
-            record.exc_text = self._processor._scrub_text(record.exc_text)
-
-        # `stack_info` is already a rendered string and is appended verbatim.
-        if record.stack_info:
-            record.stack_info = self._processor._scrub_text(record.stack_info)
-
-        return True
 
 
 _redactor = RedactingProcessor()
@@ -376,11 +444,7 @@ def configure_logging(
         _redactor,  # <- redaction, always on
         structlog.processors.EventRenamer("message"),
     ]
-    processors.append(
-        structlog.processors.JSONRenderer()
-        if json_output
-        else structlog.dev.ConsoleRenderer(colors=True)
-    )
+    processors.append(_render_json if json_output else structlog.dev.ConsoleRenderer(colors=True))
 
     structlog.configure(
         processors=processors,

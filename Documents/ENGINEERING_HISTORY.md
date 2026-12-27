@@ -171,7 +171,8 @@ Built and tested as components (counts: the latest CI run; it must say
   reconciliation can find a stop it never saw placed. Mutation: 17 injected,
   17 killed.
 
-**Empty (`__init__.py` only):** `ai/`. **Entrypoint only** - a `__main__`
+**Empty (`__init__.py` only):** none, since E10-S01 built the client in `ai/`.
+**Entrypoint only** - a `__main__`
 that exits 69 naming the story that builds it: `orchestrator/` (E23-S09),
 `api/` (E17-S01), `notifier/` (E19-S01), `macro/` (E09-S07). `premarket/` holds the base universe
 loader (E07-S01), the bhavcopy (E03-S01), the surveillance roster (E04-S01, S02) and
@@ -1694,6 +1695,53 @@ E24) records each. The shapes worth remembering, because each passed QA:
   where it is not (E04-S07). Seven test files had also used 2027 as their
   example of a year the list lacks; they now use 2099, so the December
   renewal does not edit them.
+
+- **"The SDK's `messages.parse()` is the structured-output call."** Four
+  documents said so. It validates the text while it handles the response, so a
+  refusal with text and a reply cut off by `max_tokens` raise a
+  `ValidationError` before the caller can look at `stop_reason` - the check the
+  same documents ask for first. Probed on the installed SDK before any code was
+  written (E10-S01).
+- **"The SDK's timeout bounds the call."** It bounds one attempt. Two retries
+  and a `Retry-After` of up to a minute sit on top, so a 30-second limit could
+  hold a trigger for minutes. One limit covers the whole call (E10-S01).
+- **"`asyncio.timeout` is that limit."** Wrong twice (E10-S01). It acts only
+  where the code waits: with the event loop held by something else, a reply that
+  arrived in time was handled late and came back as a success, 2.6 s against a
+  limit of 1 s. That surfaced as a surviving mutant. And it sends one
+  cancellation. A timer inside the HTTP library that ran out in the same moment
+  took it for its own, the SDK saw an attempt that timed out and tried again, and
+  a verdict came back 30.4 s into a limit of 30 (2 of 30 runs; 7 of 25 at 1 s).
+  The reviewer found that one, over real connections: the fake transport under
+  the unit tests has no timers. The SDK now runs in a task of its own, the wait
+  ends at the limit whatever becomes of that task, it is told to stop until it
+  has, and the clock is read again once the answer is in hand.
+- **"The rule says what is retried, so that is what is retried."** The API can
+  send `x-should-retry`, and the SDK obeys it over its own rule: a refused key
+  went out three times, and an overloaded server was tried once (E10-S01).
+- **"A client library keeps a key where it was sent."** httpx drops
+  `Authorization` when a redirect leaves the host; it does not know `x-api-key`
+  is a credential. The client follows no redirect (E10-S01).
+- **"A fixed address decides who receives the call."** The environment still had
+  three ways in: a proxy variable, a certificate file (with both, the proxy read
+  the key and could write the verdict), and `ANTHROPIC_CUSTOM_HEADERS`, which
+  replaces the client's own headers. The first two are not read; the third stops
+  the service at start (E10-S01).
+- **"Text is cut and redacted, so it is safe."** In that order it is not. A key
+  that lies across the cut no longer looks like a key, and 85 of its 107
+  characters stayed in the line. Redact, then cut (E10-S01).
+- **"Scrubbing a log line twice is safer than once."** The filter ran the text
+  patterns over a structured line the processor had already scrubbed, and over
+  JSON the "value" of `x-api-key: ***REDACTED***",` includes the closing quote
+  and the comma. Every structured line with a redacted assignment in it stopped
+  being JSON. Nothing had noticed because nothing in `src` logged a structured
+  line until the AI client did. The second scrub now runs on the parsed fields.
+  The first version of that fix hid less than what it replaced: in the finished
+  line a break inside a password is an escape and part of the word, and read back
+  as data the value ends there. The second joined the breaks before it looked, and
+  let `Bearer`, a tab and a token through; the text is now read both ways. A repair
+  to a safety gate is compared with the old gate on what the old one caught
+  (E10-S01).
 - **"A test that builds its own repository touches only that one."** git tells a
   hook which repository it runs for, in a linked worktree by full path, and every
   git command obeys that over the folder it is in. The commit hook handed it on to
@@ -1740,8 +1788,8 @@ reconciliation, square-off timer, service and its live inputs - are on QA,
 with the health roll-up (E20-S05), the paper broker (E15-S10), the strategy
 registry (E12-S01) and the strategy loop (E13-S01). A paper session still
 needs: what sits behind the loop's LIVE/PAPER routes and turns a Trigger into
-a Recommendation on `stream:signals` (E13-S03 AI review - which needs the
-Anthropic client, E10-S01 - and E13-S04 emission), a market context with a
+a Recommendation on `stream:signals` (E13-S03 AI review, on the Anthropic
+client E10-S01 built, and E13-S04 emission), a market context with a
 regime (E09), the day's locked plan (E11-S08), a news source (the shipped
 `orb_classic` enters only when no material news landed, so it never fires until
 one reports), the morning run that keeps daily bars current (E11-S02 -

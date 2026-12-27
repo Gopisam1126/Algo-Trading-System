@@ -79,9 +79,9 @@ def check_python(r: Report) -> None:
 
 def check_dependencies(r: Report) -> None:
     # What the deployed code imports (pyproject `dependencies`, ENG-039). The
-    # AI client and the dashboard are EXTRAS for services not built yet, so
-    # their absence is not a failure; TA-Lib is the TEST suite's reference
-    # implementation, never the "indicator hot path" this once called it.
+    # dashboard is an EXTRA for a service not built yet, so its absence is not
+    # a failure; TA-Lib is the TEST suite's reference implementation, never the
+    # "indicator hot path" this once called it.
     required = {
         "pydantic": "core validation",
         "yaml": "config loading",
@@ -92,8 +92,9 @@ def check_dependencies(r: Report) -> None:
         "pyarrow": "the bar archive",
         "websockets": "the market feed",
         "kiteconnect": "the broker",
+        "anthropic": "the AI client",
     }
-    optional = {"anthropic": "AI layer (extra: ai)", "fastapi": "dashboard (extra: api)"}
+    optional = {"fastapi": "dashboard (extra: api)"}
 
     for mod, why in required.items():
         try:

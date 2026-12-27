@@ -55,6 +55,9 @@ Open questions that must be answered before anything else on this list matters.
       calendar raises rather than guessing for an uncovered year)
 - [ ] `python scripts/check_data_reachability.py` exits 0 on the production host
 - [ ] Corporate-action adjustment verified against a known split
+- [ ] One live call per AI tier answers with the deployed key (E10-S01 was built
+      against a stand-in API: no key existed), and Anthropic's published model
+      list re-read against `PUBLISHED_MODEL_IDS` that day
 
 ## 3. Security
 

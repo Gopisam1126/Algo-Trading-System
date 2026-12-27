@@ -131,11 +131,11 @@ refuses LIVE (E23-S08); every other service exits at start, naming its story.
 | `signals/` | Components | the strategy loop and bar source; its LIVE/PAPER routes end at a port the AI review will fill |
 | `execution/` | **Composed** - `python -m algotrader.execution` | 14-check risk engine, sizer, slots, halts and loss latch, order gateway and state machine, protective stops, position book, reconciliation, exit timer, autonomy gate, day ledger, end-of-day verdict and statistics, execution service |
 | `premarket/` | Components | the base universe (Nifty 50/100/200/500, F&O stocks or a custom list); NSE's daily files - bhavcopy as daily bars, surveillance (ASM/GSM, T2T), F&O ban, closing-auction scope, price bands, index closes - each archived and loaded per trade date; the stored-bar check; sectors; relative strength; the Tradeability Score, the ranked shortlist and their explanation; the pipeline's frame - stages with deadlines that checkpoint and resume (E11-S01) - with no stage plugged in yet |
-| `ai/` | **Empty** | `__init__.py` only |
+| `ai/` | Components | the Claude client: one call, one typed result, a time limit on every call (E10-S01); no prompts, schemas or caller yet |
 | `macro/` `orchestrator/` `api/` `notifier/` | **Entrypoint only** | a `__main__` that exits 69 naming the story that builds it |
 
 **What stands between this and a paper session:** the AI review and the
-`Recommendation` emitter (E13-S03/S04, which need the AI client, E10-S01); a
+`Recommendation` emitter (E13-S03/S04, on the AI client E10-S01 built); a
 market context with a regime (E09); the day's locked plan (E11-S08); a news
 source (the shipped strategy enters only when no material news has landed, so
 it never fires until something reports news); market data (Kite Connect); and
@@ -253,7 +253,8 @@ Code/
                  day_ledger, day_stats, end_of_day, charges, live_inputs,
                  session_context, autonomy, loss_latch, service
     premarket/   universe (base universe), bhavcopy (daily bars from NSE's file)
-    ai/ macro/ orchestrator/ api/ notifier/     (empty)
+    ai/          client (the one way a model is called)
+    macro/ orchestrator/ api/ notifier/     (entrypoints that refuse)
   config/        system.yaml, strategies/*.yaml, nse_holidays.yaml
   migrations/    Alembic migrations (the schema's history)
   ops/           docker-compose.yml, Dockerfile, Postgres init scripts
@@ -343,19 +344,21 @@ backtest is a trial** - testing one idea at 20 settings is 20 trials - and the
 trial registry is append-only, because deleting failures would make the
 overfitting correction (the Deflated Sharpe Ratio) lie.
 
-### 6.4 The AI layer (designed, not built)
+### 6.4 The AI layer (the client is built; what uses it is not)
 
 | Tier | Used for | Cadence |
 |---|---|---|
-| Top model | pre-market thesis and playbooks | once a day |
-| Mid model | in-session review of each trigger | per trigger |
-| Small model | news triage | per article batch |
+| Top model (`claude-opus-5-6`) | pre-market thesis and playbooks | once a day |
+| Mid model (`claude-sonnet-5-6`) | in-session review of each trigger | per trigger |
+| Small model (`claude-haiku-5-5`) | news triage | per article batch |
 
-The configured model IDs are unverified (audit HAL-003) and are checked when
-E10-S01 is built. Every call uses structured output (a fixed schema); a refusal,
+The model IDs were checked against Anthropic's published list on 24 Dec 2026,
+and the configuration does not load with one that is not on it. An in-session
+review may take 30 seconds, retries included, until a timing test sets a
+measured limit. Every call uses structured output (a fixed schema); a refusal,
 a timeout or an unparseable answer **skips the trade**. Prompts are layered so
-the fixed part is cached. A daily token budget degrades the system to
-score-only planning when exhausted, and never touches risk management.
+the fixed part is cached. When the daily token budget runs out there are no new
+entries, and open positions keep their stops and exits (planned, E10-S04).
 
 ### 6.5 The risk engine - 14 checks, in order, first failure wins
 

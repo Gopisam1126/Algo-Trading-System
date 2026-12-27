@@ -1361,7 +1361,8 @@ USD/INR and crude effects on sector expectations.
 
 **Tasks**
 - [ ] `AIReview`, `DailyThesis`, `Playbook`, `NewsSignal` Pydantic models
-- [ ] `messages.parse()` integration
+- [ ] Schemas passed to `AIClient.call` (not `messages.parse()`, which reads the
+  content before `stop_reason`: E10-S01)
 - [ ] Schema validation failure → skip, log raw response
 - [ ] No `temperature`/`top_p` (rejected by current models)
 

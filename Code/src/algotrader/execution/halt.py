@@ -56,8 +56,8 @@ close positions, which is E14-S13 and not this.
   Raised as **E14-S12**.
 * **Cancelling pending orders and the explicit close command** (tasks 3b, 4).
   There is no order path to cancel through. Raised as **E14-S13**.
-* **The "AI unavailable" auto-trigger.** The ``ai`` package is empty, so there
-  is no availability to observe. Folded into E14-S12's story rather than
+* **The "AI unavailable" auto-trigger.** Nothing calls the AI client yet, so
+  there is no availability to observe. Folded into E14-S12's story rather than
   stubbed, because a trigger that watches nothing reads as a live control.
 
 ## Who arms what (corrected 16 Nov 2026, audit RSK-003 / RSK-016)

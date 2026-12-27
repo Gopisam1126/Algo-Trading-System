@@ -5,7 +5,7 @@
 this should understand what the system is, how it is built, why each significant
 decision was made, what exists today, what does not, and what to do next.
 
-**Version:** 1.4 · **Date:** 2026-11-16 · **Status:** see §2 — a rule-based engine, built as components; one service composed (execution, paper), no AI layer, nothing trades
+**Version:** 1.4 · **Date:** 2026-11-16 · **Status:** see §2 — a rule-based engine, built as components; one service composed (execution, paper), an AI client that nothing calls yet, nothing trades
 **Repository:** github.com/Gopisam1126/Algo-Trading-System · Active branch: `DEV`
 
 ---
@@ -59,8 +59,9 @@ An algorithmic trading platform for **Indian equities (NSE/BSE)**, built for
 cleans it, computes technical indicators across multiple timeframes, monitors
 news and macro conditions, uses AI to review rule-based candidates and produce
 reasoned trade recommendations, and executes risk-gated trades across multiple
-stocks concurrently. **As built**, the signals are deterministic rules and no AI
-or news component exists (audit AI-003, AI-004).
+stocks concurrently. **As built**, the signals are deterministic rules. The client
+that asks a model exists (E10-S01) and nothing calls it; no news component exists
+(audit AI-003, AI-004).
 
 ### 1.1 What makes it different from a typical retail bot
 
@@ -154,7 +155,7 @@ refuses every entry at L0-L3 until the approval flow (E16-S03) and the envelope
 | `signals/` | Components | the strategy loop and bar source (E13-S01); its LIVE/PAPER routes end at a port |
 | `execution/` | **Composed** - `python -m algotrader.execution` | the 14-check risk engine, sizer, slots, halt latches and loss latch, order gateway and state machine, protective stops, position book, reconciliation, exit timer (time and target exits), autonomy gate, day ledger, end-of-day verdict and statistics, execution service |
 | `premarket/` | Components | the base universe (E07-S01): a Nifty 50/100/200/500 constituent file, the F&O stock universe or a custom list, resolved against the instrument master; the NSE bhavcopy as daily bars, archived and back-filled (E03-S01); the ASM, GSM and T2T flags per trade date from the last surveillance roster NSE wrote before that day (E04-S01, E04-S02); the F&O ban flag per trade date, for every active instrument, from NSE's ban list for that day (E04-S03); the CAS flag per trade date from the closing-auction column of the last security master NSE wrote before that day (E04-S05); the price band per trade date - a band, or NSE's "No Band" - from the last price-band list NSE wrote before that day (E04-S04); the corporate actions and the earnings flag from NSE's daily PR file - each split, bonus, consolidation and dividend written on the eve of its ex-date from the last file NSE wrote before that day, with the adjustment factors recomputed in the same transaction, anything a ratio cannot model (rights, demergers, a bonus of preference shares, a purpose it cannot read) named and never written, and `has_earnings_today` for every active instrument from the results meetings in every file of the 70 days before, closed days included, only from a complete window (E04-S06); each stock's market capitalisation, NSE's own figure in rupees from the same eve file's `mcap` member - one it prices at zero or does not price stays unknown, and a member that is not NSE's whole list refuses the market cap alone (E04-S12); the stored daily bars checked after every sync against the calendar, the archived bhavcopy and NSE's band (E03-S04); each Nifty 500 constituent's sector - NSE's own, one of 22 - written into the instrument master, whose morning sync no longer erases it (E07-S07); NSE's index values per session from its all-indices file, and relative strength - a stock against its sector's NSE index and the sector against the Nifty 50 over 20 sessions, each ranked, scored 0-1, unknown named rather than guessed (E06-S07); the hard filters - the ten `universe.hard_filters` exclusions applied to the base universe for a trade date, every filter a stock fails recorded with its reason (not the first), an unknown fact excluding, the spread pending until the pre-open, each verdict stored in `universe_filter` (E07-S02); the Tradeability Score - six components weighted by `universe.scoring_weights`, 0-100, with a breakdown per component, an input nobody has dropped and renormalised, one a candidate lacks scored 0 and named (E07-S03); the ranked shortlist - survivors by score, ties to fewer missing components then the symbol, the top `size` taken, a survivor with no score or no direction named and not ranked (E07-S04); the score's explanation - each component's points adding up to the score exactly, the stored breakdown read back and refused unless consistent, a score in words, and a day's ranks explained against the day before's (E07-S05); the pipeline's frame - stages with absolute deadlines, each output checkpointed and reused on a restart only while its inputs are unchanged, a required stage that fails stopping the day, one run per day, every unfinished stage named (E11-S01); its first stage, the 05:30 data sync - every source the morning reads, synced in order for the trade date, a source that did not store failing the stage with each one named, so the day stops at its cause (E11-S02); its second, the 06:30 universe - the base list resolved and compared with the last one built, the sectors synced, every hard filter applied and each verdict stored, a list no reconstitution makes stopping the day, and too few survivors, refused sectors or a stock whose history shifted alerted (E11-S03) |
-| `ai/` | **Empty** | `__init__.py` only |
+| `ai/` | Components | the Claude client (E10-S01): `AIClient.call` returns a typed success or failure and never raises; per-tier model and time limit; nothing calls it yet |
 | `macro/` `orchestrator/` `api/` `notifier/` | **Entrypoint only** | a `__main__` that exits 69 naming the story that builds it (E09-S07, E23-S09, E17-S01, E19-S01) |
 
 "Components" means built and tested on their own and against each other in
@@ -164,8 +165,8 @@ runs it. Only `execution/` is composed. `ingest/`, `signals/`, `premarket/` and
 
 ### 2.3 What stands between this and a paper session
 
-The AI review and the Recommendation emitter (E13-S03/S04, which need the
-Anthropic client, E10-S01); a market context with a regime (E09); the day's
+The AI review and the Recommendation emitter (E13-S03/S04, on the Anthropic
+client E10-S01 built); a market context with a regime (E09); the day's
 locked plan (E11-S08); a news source (the shipped `orb_classic`, which now
 asks only for 15m/1h agreement - audit TRD-014 - enters only when no material
 news landed, and nothing reports news yet); the morning run that keeps daily
@@ -618,7 +619,7 @@ wrongly-retained bad one costs money.
 | **Async** | asyncio + uvloop | threading, gevent | Workload is I/O-bound. CPU-bound work (warm-up, scoring 200 symbols) goes to `ProcessPoolExecutor`, never the loop. |
 | **Message bus** | **Redis Streams** | **Kafka**, NATS | Redis ~0.8ms p99 vs Kafka ~12.5ms. Kafka's durability-at-massive-scale solves problems this system doesn't have, at real operational cost. Streams (not Pub/Sub) give consumer groups, ack, and replay-after-crash. |
 | **Database** | **TimescaleDB** | QuestDB, ClickHouse | QuestDB wins ingestion; ClickHouse wins billion-row analytics. Neither matters at a few hundred symbols. What matters: OHLCV *and* orders/fills/audit in one ACID database with ordinary SQL joins. |
-| **Validation** | Pydantic v2 | dataclasses, attrs | Single source of truth for validation, JSON serialization, and LLM output schemas. `messages.parse()` takes a Pydantic model directly. |
+| **Validation** | Pydantic v2 | dataclasses, attrs | Single source of truth for validation, JSON serialization, and LLM output schemas. |
 | **Indicators** | TA-Lib (C core) | pandas-ta in hot path | TA-Lib has a genuine streaming/incremental C API. pandas-ta is batch-oriented — research and backtesting only, never live. |
 | **API/UI** | FastAPI + Jinja2 + **HTMX** | React SPA | HTMX suits CRUD and admin, which is most of this UI, at ~14KB with no build pipeline. Live dashboard uses small Alpine.js islands + SSE. A React SPA's advantage is real but bought with a build pipeline, separate deployment, and an API contract — maintained by one person who also has a trading system to run. |
 | **Charts** | TradingView `lightweight-charts` | Recharts, Chart.js | 45KB, canvas, 60+ FPS, purpose-built for financial series. `series.update()` is designed for streaming ticks. |
@@ -679,7 +680,9 @@ Algo-Trading-System/
     │   ├── broker/              Broker abstraction
     │   ├── strategy/            Strategy DSL and primitives
     │   ├── ingest/ indicators/ macro/ premarket/ signals/
-    │   ├── ai/ execution/ orchestrator/ api/ notifier/     (all stubs)
+    │   ├── ai/                  The Claude client (E10-S01)
+    │   ├── execution/           Risk engine, orders, positions, exits
+    │   ├── orchestrator/ api/ notifier/     (entrypoints that refuse)
     │
     ├── tests/
     │   ├── unit/ property/ integration/ replay/ chaos/ security/
@@ -806,11 +809,13 @@ Acceptable for ticks (the next supersedes), unacceptable for signals and orders.
 
 | Tier | Model | Where | Frequency | Why |
 |---|---|---|---|---|
-| Deep synthesis | `claude-opus-5` | Pre-market 08:45 | 1×/day | Depth matters, latency doesn't |
-| Session reasoning | `claude-sonnet-5` | Per-trigger | ~10–40×/day | The workhorse |
-| Triage | `claude-haiku-4-5` | News classification | ~200×/day | High volume, low stakes |
+| Deep synthesis | `claude-opus-5-6` | Pre-market 08:45 | 1×/day | Depth matters, latency doesn't |
+| Session reasoning | `claude-sonnet-5-6` | Per-trigger | ~10–40×/day | The workhorse |
+| Triage | `claude-haiku-5-5` | News classification | ~200×/day | High volume, low stakes |
 
-This is a cost and latency architecture decision as much as a quality one.
+This is a cost and latency architecture decision as much as a quality one. The
+IDs are the owner's (OQ-15), checked against Anthropic's published list on 24 Dec
+2026; one that is not on that list does not load (`PUBLISHED_MODEL_IDS`).
 
 ### 11.2 Prompt caching
 
@@ -833,8 +838,11 @@ invalidating.
 
 ### 11.3 Structured outputs
 
-Free-text has no place in a system that acts on responses. Every call uses
-`messages.parse()` with a Pydantic model. `AIReview` carries verdict, confidence,
+Free-text has no place in a system that acts on responses. Every call sends a
+Pydantic model's schema, and `AIClient.call` validates the reply against the
+model after `stop_reason` says it is finished. (Not `messages.parse()`, which
+this section named until 24 Dec 2026: it validates first, so a refusal or a
+cut-off reply raises before anyone can see why.) `AIReview` carries verdict, confidence,
 timeframe agreement, thesis alignment, bounded factor lists, and rationale.
 
 Note current models reject `temperature`/`top_p` — behaviour is steered through
@@ -844,9 +852,9 @@ the prompt.
 
 | Failure | Behaviour |
 |---|---|
-| Timeout | **Skip the trade.** Never place an unreviewed order. |
+| Timeout (one limit for the whole call, retries included) | **Skip the trade.** Never place an unreviewed order. |
 | `stop_reason == "refusal"` | Log category, skip, alert. **Check `stop_reason` before reading `content`** — a refusal has empty content and indexing `content[0]` crashes. |
-| Schema validation failure | Skip, log raw response for prompt debugging |
+| Schema validation failure | Skip; the log names the rules that failed and quotes the start of the response |
 | Rate limit | SDK backoff; if still failing, skip |
 | Token budget exceeded | **No new entries.** Alert. Open positions keep their stops, time exits and reconciliation. |
 

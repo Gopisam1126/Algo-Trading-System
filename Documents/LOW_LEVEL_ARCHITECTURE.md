@@ -153,7 +153,7 @@ Each row states the decision, the alternatives considered, and *why* — so a fu
 | **Async runtime** | `asyncio` + `uvloop` | threading, gevent, trio | The workload is overwhelmingly I/O-bound (WebSocket, HTTP, Redis, Postgres). `uvloop` is a drop-in libuv-backed event loop that meaningfully reduces loop overhead. Rule: **any CPU-bound work (indicator recomputation over history, scoring 400 symbols) goes to a `ProcessPoolExecutor`, never on the loop.** |
 | **Message bus / hot state** | **Redis 7** (Streams + Pub/Sub + data structures) | Kafka, NATS JetStream, RabbitMQ | Benchmarks put Redis Streams at ~0.8ms p99 end-to-end vs NATS ~3.2ms and Kafka ~12.5ms. Kafka's durability and million-msg/sec throughput solve problems this system does not have, at real operational cost. Redis additionally serves as the indicator state store and distributed lock — one dependency instead of three. **Redis Streams (not plain Pub/Sub) for anything that must not be lost**, with consumer groups for at-least-once delivery and replay after a crash. |
 | **Time-series / relational store** | **TimescaleDB** (Postgres extension) | QuestDB, ClickHouse, InfluxDB, DuckDB | QuestDB wins raw ingestion; ClickHouse wins billion-row analytics. Neither matters here — the daily volume is small (a few hundred symbols × 1-minute bars). What *does* matter is that the same database holds OHLCV **and** orders, fills, positions, and the audit log, with transactional integrity and ordinary SQL joins. TimescaleDB is Postgres, so it gets ACID transactions, foreign keys, and a mature ecosystem "for free," with hypertables and compression for the bar data. |
-| **Schema / validation** | **Pydantic v2** | dataclasses, attrs, marshmallow | Every inter-service message, config file, and LLM structured output is a Pydantic model. Single source of truth for validation + JSON serialization + LLM output schemas (the Anthropic SDK's `messages.parse()` takes a Pydantic model directly — §7.4). Rust-backed core makes validation cost negligible. |
+| **Schema / validation** | **Pydantic v2** | dataclasses, attrs, marshmallow | Every inter-service message, config file, and LLM structured output is a Pydantic model. Single source of truth for validation + JSON serialization + LLM output schemas (the AI client sends a model's schema and validates the reply against that model — §7.4). Rust-backed core makes validation cost negligible. |
 | **Technical indicators** | **TA-Lib** (C core) with a thin incremental wrapper | pandas-ta, `streaming-indicators`, RTTA | TA-Lib is the industry standard with a genuine streaming/incremental C API and 200 indicators. `pandas-ta` is retained **for backtesting/research only** (batch DataFrame semantics), never in the live hot path. Wrapper interface (§5.3) makes the implementation swappable if profiling justifies it. |
 | **Internal API** | **FastAPI** + Uvicorn | Flask, Django, gRPC | Native async, Pydantic-integrated (models are already defined), automatic OpenAPI docs, and WebSocket support for the live dashboard. gRPC's advantages don't apply to a single-node system with a browser client. |
 | **Scheduling** | **APScheduler** (in `orchestrator`) | cron, Celery Beat, Airflow | The schedule is India-market-specific (companion §7 `premarket.schedule`) and needs timezone-aware, holiday-aware, in-process control with the ability to skip a run when the market is closed. Airflow is an entire platform for a handful of jobs. |
@@ -1074,13 +1074,13 @@ class Recommendation(BaseModel):
 
 ### 7.1 Model tiering
 
-Per the Anthropic model lineup as of this document's date. **Re-verify at implementation time** — this space moves fast.
+The owner's choice (OQ-15), checked against Anthropic's published model list on 24 Dec 2026 when the client was built (E10-S01). `common/config.py` holds that list with its date, and an ID that is not on it does not load.
 
 | Tier | Model ID | Where used | Frequency | Effort |
 |---|---|---|---|---|
-| **Deep synthesis** | `claude-opus-5` | `premarket-job` 08:45 — daily thesis + playbooks | 1×/day | `high` |
-| **Session reasoning** | `claude-sonnet-5` | `signal-engine` — per-trigger confirmation | ~10–40×/day | `medium` |
-| **Triage** | `claude-haiku-4-5` | `macro-svc` — news headline classification | ~200×/day | n/a |
+| **Deep synthesis** | `claude-opus-5-6` | `premarket-job` 08:45 — daily thesis + playbooks | 1×/day | `high` |
+| **Session reasoning** | `claude-sonnet-5-6` | `signal-engine` — per-trigger confirmation | ~10–40×/day | `medium` |
+| **Triage** | `claude-haiku-5-5` | `macro-svc` — news headline classification | ~200×/day | none sent: the model's default |
 
 The tiering is a cost and latency architecture decision as much as a quality one (companion §13): the expensive, slow, deep reasoning runs once per day when a 60-second response is fine; the in-session calls are narrow judgments against a plan the model already wrote.
 
@@ -1123,10 +1123,10 @@ Verification is mandatory, not optional: log `usage.cache_read_input_tokens` on 
 
 ### 7.4 Structured outputs
 
-Free-text LLM responses have no place in a system that acts on them. Every call uses schema-constrained output via the SDK's `messages.parse()` with a Pydantic model:
+Free-text LLM responses have no place in a system that acts on them. Every call uses schema-constrained output with a Pydantic model:
 
 ```python
-class AIReview(BaseModel):
+class ReviewAnswer(BaseModel):               # a sketch: E10-S03 builds it
     verdict:              Literal["CONFIRM", "WEAK", "VETO"]
     confidence:           Annotated[Decimal, Field(ge=0, le=1)]
     timeframe_agreement:  Annotated[int, Field(ge=0, le=3)]
@@ -1137,19 +1137,26 @@ class AIReview(BaseModel):
 ```
 
 ```python
-response = await client.messages.parse(
-    model="claude-sonnet-5",
+result = await ai.call(                      # algotrader.ai.client.AIClient
+    Tier.SESSION_REASONING,                  # its model and time limit come from config
+    output=ReviewAnswer,
     max_tokens=4096,
     system=[
         {"type": "text", "text": SYSTEM_PROMPT,  "cache_control": {"type": "ephemeral", "ttl": "1h"}},
         {"type": "text", "text": daily_context,  "cache_control": {"type": "ephemeral"}},
     ],
     messages=[{"role": "user", "content": render_trigger(trigger, snapshot)}],
-    thinking={"type": "adaptive"},
-    output_config={"effort": "medium", "format": AIReview},
+    effort="medium",
 )
-review = response.parsed_output
+if isinstance(result, AIFailure):            # refusal, timeout, cut off, unreadable, API down
+    return                                   # skip the trade: there is no output to read
+used = result.record
+review = AIReview(**result.output.model_dump(), model_used=used.answered_model, latency_ms=used.latency_ms)
 ```
+
+The model is asked only for what it decides. `AIReview` (`common/models/trading.py`), which a `Recommendation` is built from, also holds `model_used`, `latency_ms` and the token counts. A model asked for those makes them up, and they are what the audit row says about the call.
+
+**Not the SDK's `messages.parse()`**, which this section showed until 24 Dec 2026. It validates the text while handling the response, before its caller can see `stop_reason`: a refusal that carries text and a reply cut off by `max_tokens` both raise a `ValidationError` (probed with SDK 0.121.0). `AIClient.call` sends the same schema through `messages.create()` and reads the content only when `stop_reason` is `end_turn`. The configured models think adaptively without being asked, so no `thinking` parameter is sent.
 
 Note there is no `temperature` parameter — current-generation models reject sampling parameters. Behaviour is steered through the prompt, not through sampling knobs.
 
@@ -1157,13 +1164,13 @@ Note there is no `temperature` parameter — current-generation models reject sa
 
 | Failure | Behaviour |
 |---|---|
-| Timeout (> `ai.session_reasoning.timeout_sec`) | **Skip the trade.** Never place an unreviewed order. |
+| Timeout (> `ai.timeouts_sec.<tier>`, or the caller's `finish_by`; one limit over all attempts and waits) | **Skip the trade.** Never place an unreviewed order. A tier with neither limit makes no call. |
 | `stop_reason == "refusal"` | Log with the refusal category, skip the trade, alert. Check `stop_reason` **before** reading `content` — a refusal has empty or partial content and code that indexes `content[0]` will crash. |
-| Schema validation failure | Skip the trade, log the raw response for prompt debugging. |
-| Rate limit (429) | SDK retries with backoff; if still failing, skip. |
+| Schema validation failure | Skip the trade. The log line names the rules that failed and where, and quotes the start of the response (credentials removed, 512 characters at most) for prompt debugging; the caller gets only the rules, because a field's name can be the model's own words. |
+| Rate limit (429), 5xx, no connection | The SDK retries twice with backoff, inside the time limit; if still failing, skip. A bad request or a refused key is not retried, whatever the API's own retry header says. The log line lists the HTTP status of every attempt, so a call that timed out waiting for a 429 does not read as a slow model. |
 | Daily token budget exceeded | No new entries; alert the user; open positions keep their stops, time exits and reconciliation. (Corrected 16 Nov 2026, audit AI-002: "degrade to score-only mode, continue trading" was an unreviewed order by another name.) |
 
-**Cost control:** a Redis counter tracks daily token spend. At `alert_at_pct` the user is notified; at `hard_stop_at_pct` the AI layer is disabled for the day and the system falls back to quantitative-only operation. Cost overrun degrades capability; it never halts risk management.
+**Cost control:** a Redis counter tracks daily token spend. At `alert_at_pct` the user is notified; at `hard_stop_at_pct` the AI layer is disabled for the day, which means no new entries (the last row above). Cost overrun stops new risk; it never halts risk management.
 
 ### 7.6 Determinism and reproducibility
 
@@ -2051,4 +2058,4 @@ Every hard constraint from §1.1 mapped to where it is enforced, so a reviewer c
 
 ---
 
-*End of document. This is a living specification — update it as implementation reveals what the design got wrong. In particular, §16's budgets are estimates awaiting measurement, and §7.1's model lineup should be re-verified before the AI layer is built.*
+*End of document. This is a living specification — update it as implementation reveals what the design got wrong. In particular, §16's budgets are estimates awaiting measurement, and §7.1's model lineup, last checked on 24 Dec 2026 (E10-S01), is checked again on the day it changes and before live use (PRE_LIVE_CHECKLIST §2).*

@@ -130,21 +130,34 @@ Never commit a `.env`, a credential, or anything under `data/`.
 
 ## AI layer specifics
 
-**The AI layer is designed, not built** - no code calls a model, `ai/` is
-empty and the `anthropic` SDK is an optional extra (audit AI-003, HAL-003).
-These are the rules for building it (E10, E13-S03).
+**The client is built (E10-S01, `ai/client.py`); nothing calls it yet.** The
+prompts, schemas, budget and callers are E10-S02..S08 and E13-S03, and no live
+call has been made: there is no API key here.
 
-- Model tiers, as configured and **unverified** (HAL-003 - check them against
-  the `claude-api` skill before E10-S01 uses them): `claude-opus-5`
-  (pre-market deep synthesis, once daily), `claude-sonnet-5` (in-session
-  confirmation), `claude-haiku-4-5` (news triage).
-- Always use structured outputs (`messages.parse()` with a Pydantic model).
-  Free-text responses have no place in a system that acts on them.
-- Check `stop_reason` **before** reading `content` — a refusal has empty or
-  partial content, and indexing `content[0]` will crash.
+- Every model call goes through `AIClient.call`. It returns `AISuccess` or
+  `AIFailure`, never raises, and an `AIFailure` has no output to read: a caller
+  that gets one skips the trade. A test refuses a second import of the SDK.
+- Model tiers (owner, OQ-15; checked against Anthropic's published list on 24
+  Dec 2026): `claude-opus-5-6` (pre-market deep synthesis, once daily),
+  `claude-sonnet-5-6` (in-session confirmation), `claude-haiku-5-5` (news
+  triage). An ID that is not in `PUBLISHED_MODEL_IDS` (`common/config.py`) does
+  not load. To use a newer model, read the published list that day and move the
+  date beside it.
+- Structured outputs always, and **never `messages.parse()`**: it validates the
+  text before its caller can see `stop_reason`, so a refusal or a cut-off reply
+  raises. Pass the Pydantic model to `AIClient.call`, which checks
+  `stop_reason` first.
+- The tier's limit covers the whole call, retries included. Add no other timer
+  under it: one that ends together with the limit takes the cancellation for its
+  own, and the SDK tries again past it (E10-S01).
+- Redact text from the API or a model BEFORE it is cut: half a key does not look
+  like one.
+- `null` in `ai.timeouts_sec` means not measured, never "no limit": the call is
+  refused unless the caller passes `finish_by`. A value comes from a timing
+  test and goes to the owner before it goes into the file.
 - Current models reject `temperature`/`top_p`. Steer with the prompt.
-- Re-verify the model lineup against the `claude-api` skill before changing it;
-  this space moves faster than the documents.
+- `anthropic` stays below 1.0 until its own upgrade story: 1.x changes the HTTP
+  library, 2.x the API version.
 
 ## Current state
 

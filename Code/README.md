@@ -103,7 +103,7 @@ src/algotrader/
   premarket/             The daily preparation pipeline        [base universe, bhavcopy - E07-S01, E03-S01]
   signals/               Strategy evaluation loop (AI review: planned)
   strategy/              DSL, primitives, registry (gauntlet: planned)
-  ai/                    Anthropic client, prompts, budget     [empty - planned]
+  ai/                    Anthropic client (prompts, budget: planned)
   execution/             Risk engine, sizing, orders, positions  ← risk/ and sizer.py: 100% lines, gated in CI (scripts/coverage_gate.py); composed: python -m algotrader.execution
   orchestrator/          Lifecycle and scheduling              [entrypoint only - refuses]
   api/                   FastAPI dashboard (localhost only)    [entrypoint only - refuses]

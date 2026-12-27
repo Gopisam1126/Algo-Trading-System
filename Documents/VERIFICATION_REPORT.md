@@ -90,7 +90,7 @@ These were explicitly checked and found consistent across all documents:
 
 | # | Check | Result |
 |---|---|---|
-| 1 | Model IDs (`claude-opus-5`, `claude-sonnet-5`, `claude-haiku-4-5`) | 📄 Consistent in docs 2, 3, 4. "All valid current IDs" was asserted, not checked against Anthropic's model list, and no code calls a model (audit HAL-003); re-verify against the Models API when the client is built (E10-S01) |
+| 1 | Model IDs (`claude-opus-5`, `claude-sonnet-5`, `claude-haiku-4-5`) | 📄 Consistent in docs 2, 3, 4. "All valid current IDs" was asserted, not checked against Anthropic's model list, and no code calls a model (audit HAL-003). **Checked 24 Dec 2026 (E10-S01):** the IDs are now `claude-opus-5-6`, `claude-sonnet-5-6` and `claude-haiku-5-5`, all Active on Anthropic's published list; `claude-haiku-4-5` was an alias, not a published ID |
 | 2 | Model tiering rationale (Opus pre-market, Sonnet in-session, Haiku triage) | ✅ Consistent |
 | 3 | Square-off times (15:10 CAS / 15:20 non-CAS / 15:25 F&O) | ✅ Consistent in docs 2, 3, 4 |
 | 4 | Order rate cap (5/sec system vs 10/sec SEBI threshold) | ✅ Consistent |
@@ -100,9 +100,9 @@ These were explicitly checked and found consistent across all documents:
 | 8 | Daily loss limit arithmetic | ✅ 3.0% of ₹500,000 = ₹15,000 |
 | 9 | SEBI constraints (10 OPS, static IP, India hosting, daily re-auth, Algo-ID) | ✅ Consistent in docs 2, 3, 4 |
 | 10 | "AI never sizes positions" principle | ✅ Enforced identically — `Recommendation` type has no quantity field |
-| 11 | Fail-closed behaviour on every AI failure path | 📄 **Doc-consistent only** - no AI layer exists to verify (audit ENG-050). The token-budget row was not even that, and is corrected (AI-002) |
+| 11 | Fail-closed behaviour on every AI failure path | 📄 **Doc-consistent only** when this was written (audit ENG-050); the token-budget row was not even that, and is corrected (AI-002). **Since E10-S01 (Dec 2026)** the client returns a typed failure with no output for every way a call can end without an answer, and tests hold it to that. The caller that skips the trade (E13-S03) and the token budget (E10-S04) are not built |
 | 12 | Tax treatment (intraday = speculative, ITR-3, turnover = absolute sum of P&L) | ✅ Correct per research |
-| 13 | Prompt-injection defence (sanitize → structured output → bounded score) | 📄 **Doc-consistent only** between docs 3 and 4 - no news or AI code exists (audit ENG-050) |
+| 13 | Prompt-injection defence (sanitize → structured output → bounded score) | 📄 **Doc-consistent only** between docs 3 and 4 - no news code and no prompt exists yet (audit ENG-050) |
 | 14 | Kill switch semantics (halts new entries, does not auto-liquidate) | ✅ Consistent, and built (`execution/halt.py`, `scripts/halt.py`) |
 
 ---

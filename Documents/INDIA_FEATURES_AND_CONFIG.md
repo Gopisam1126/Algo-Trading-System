@@ -429,9 +429,9 @@ ai:
 
   # Tiered models — cost/latency/quality tradeoff (companion doc §6.3)
   models:
-    deep_synthesis:   claude-opus-5      # once daily, pre-market, depth over speed
-    session_reasoning: claude-sonnet-5   # in-session confirmations
-    news_triage:      claude-haiku-4-5   # high-volume, low-stakes classification
+    deep_synthesis:   claude-opus-5-6    # once daily, pre-market, depth over speed
+    session_reasoning: claude-sonnet-5-6 # in-session confirmations
+    news_triage:      claude-haiku-5-5   # high-volume, low-stakes classification
 
   deep_synthesis:
     max_stocks_analyzed: 15
@@ -443,7 +443,7 @@ ai:
   session_reasoning:
     enabled: true
     trigger: on_signal_only              # never poll every stock every cycle
-    timeout_sec: 15
+    timeout_sec: 30                      # built as ai.timeouts_sec (E10-S01); ceiling until measured
     fallback_on_timeout: skip_trade      # fail safe, never fail open
 
   confidence:
@@ -544,7 +544,7 @@ strategy_engine:
     cadence: weekly                    # batched, never continuous
     max_proposals_per_cycle: 5
     max_active_ai_strategies: 3
-    model: claude-opus-5
+    model: claude-opus-5-6
     modes: [observation, journal]
     require_hypothesis: true           # NOT overridable
     min_journal_trades: 50
