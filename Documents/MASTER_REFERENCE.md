@@ -5,7 +5,7 @@
 this should understand what the system is, how it is built, why each significant
 decision was made, what exists today, what does not, and what to do next.
 
-**Version:** 1.4 · **Date:** 2026-11-16 · **Status:** see §2 — a rule-based engine, built as components; one service composed (execution, paper), an AI client that nothing calls yet, nothing trades
+**Version:** 1.4 · **Date:** 2026-11-16 · **Status:** see §2 — a rule-based engine, built as components; two services composed (execution, paper; the dashboard's login), an AI client that nothing calls yet, nothing trades
 **Repository:** github.com/Gopisam1126/Algo-Trading-System · Active branch: `DEV`
 
 ---
@@ -156,11 +156,12 @@ refuses every entry at L0-L3 until the approval flow (E16-S03) and the envelope
 | `execution/` | **Composed** - `python -m algotrader.execution` | the 14-check risk engine, sizer, slots, halt latches and loss latch, order gateway and state machine, protective stops, position book, reconciliation, exit timer (time and target exits), autonomy gate, day ledger, end-of-day verdict and statistics, execution service |
 | `premarket/` | Components | the base universe (E07-S01): a Nifty 50/100/200/500 constituent file, the F&O stock universe or a custom list, resolved against the instrument master; the NSE bhavcopy as daily bars, archived and back-filled (E03-S01); the ASM, GSM and T2T flags per trade date from the last surveillance roster NSE wrote before that day (E04-S01, E04-S02); the F&O ban flag per trade date, for every active instrument, from NSE's ban list for that day (E04-S03); the CAS flag per trade date from the closing-auction column of the last security master NSE wrote before that day (E04-S05); the price band per trade date - a band, or NSE's "No Band" - from the last price-band list NSE wrote before that day (E04-S04); the corporate actions and the earnings flag from NSE's daily PR file - each split, bonus, consolidation and dividend written on the eve of its ex-date from the last file NSE wrote before that day, with the adjustment factors recomputed in the same transaction, anything a ratio cannot model (rights, demergers, a bonus of preference shares, a purpose it cannot read) named and never written, and `has_earnings_today` for every active instrument from the results meetings in every file of the 70 days before, closed days included, only from a complete window (E04-S06); each stock's market capitalisation, NSE's own figure in rupees from the same eve file's `mcap` member - one it prices at zero or does not price stays unknown, and a member that is not NSE's whole list refuses the market cap alone (E04-S12); the stored daily bars checked after every sync against the calendar, the archived bhavcopy and NSE's band (E03-S04); each Nifty 500 constituent's sector - NSE's own, one of 22 - written into the instrument master, whose morning sync no longer erases it (E07-S07); NSE's index values per session from its all-indices file, and relative strength - a stock against its sector's NSE index and the sector against the Nifty 50 over 20 sessions, each ranked, scored 0-1, unknown named rather than guessed (E06-S07); the hard filters - the ten `universe.hard_filters` exclusions applied to the base universe for a trade date, every filter a stock fails recorded with its reason (not the first), an unknown fact excluding, the spread pending until the pre-open, each verdict stored in `universe_filter` (E07-S02); the Tradeability Score - six components weighted by `universe.scoring_weights`, 0-100, with a breakdown per component, an input nobody has dropped and renormalised, one a candidate lacks scored 0 and named (E07-S03); the ranked shortlist - survivors by score, ties to fewer missing components then the symbol, the top `size` taken, a survivor with no score or no direction named and not ranked (E07-S04); the score's explanation - each component's points adding up to the score exactly, the stored breakdown read back and refused unless consistent, a score in words, and a day's ranks explained against the day before's (E07-S05); the pipeline's frame - stages with absolute deadlines, each output checkpointed and reused on a restart only while its inputs are unchanged, a required stage that fails stopping the day, one run per day, every unfinished stage named (E11-S01); its first stage, the 05:30 data sync - every source the morning reads, synced in order for the trade date, a source that did not store failing the stage with each one named, so the day stops at its cause (E11-S02); its second, the 06:30 universe - the base list resolved and compared with the last one built, the sectors synced, every hard filter applied and each verdict stored, a list no reconstitution makes stopping the day, and too few survivors, refused sectors or a stock whose history shifted alerted (E11-S03) |
 | `ai/` | Components | the Claude client (E10-S01): `AIClient.call` returns a typed success or failure and never raises; per-tier model and time limit; nothing calls it yet |
-| `macro/` `orchestrator/` `api/` `notifier/` | **Entrypoint only** | a `__main__` that exits 69 naming the story that builds it (E09-S07, E23-S09, E17-S01, E19-S01) |
+| `api/` | **Composed** - `python -m algotrader.api` | the dashboard's shell and login (E17-S01): HTTPS on 127.0.0.1 and the WireGuard address only; every page behind a session unless listed as public; passkey login with a TOTP code as the fallback, one lock for both after five failures; 12-hour sessions, CSRF tokens, a strict CSP whose violations are logged. The panels, the live stream and every control are E17-S02 onward |
+| `macro/` `orchestrator/` `notifier/` | **Entrypoint only** | a `__main__` that exits 69 naming the story that builds it (E09-S07, E23-S09, E19-S01) |
 
 "Components" means built and tested on their own and against each other in
 integration tests. "Composed" means a process builds it from configuration and
-runs it. Only `execution/` is composed. `ingest/`, `signals/`, `premarket/` and
+runs it: `execution/` and `api/`. `ingest/`, `signals/`, `premarket/` and
 `strategy/` have entrypoints that refuse the same way (E23-S10, E11-S04, E12-S05).
 
 ### 2.3 What stands between this and a paper session
@@ -419,7 +420,7 @@ Thirteen containers on one India-region host.
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
 │                          CONTROL PLANE                               │
-│   orchestrator      api-server (127.0.0.1 only)      notifier        │
+│   orchestrator      api-server (loopback and VPN)    notifier        │
 │   scheduler,        FastAPI dashboard,               Telegram,       │
 │   kill switch       manual controls                  single recipient│
 └──────────┬──────────────────┬───────────────────┬───────────────────┘
@@ -1051,7 +1052,7 @@ credentials.
 | Control | Implementation |
 |---|---|
 | Firewall | Default deny inbound. SSH from one admin IP only. |
-| Dashboard | **Binds 127.0.0.1 only.** Reach via WireGuard or SSH tunnel. |
+| Dashboard | **Listens on 127.0.0.1 and the WireGuard address only**, over HTTPS with the owner's private CA (E17-S01, ADR-0002). |
 | SSH | Key-only, root disabled, fail2ban, non-standard port |
 | Containers | Non-root, read-only rootfs, `no-new-privileges`, caps dropped, resource-limited |
 | Networks | `core` is `internal: true` — **no internet access at all**. Egress-filtered networks per destination. |
@@ -1284,6 +1285,7 @@ broker-egress                   egress-filtered to broker hosts
 ai-egress                       egress-filtered to api.anthropic.com
 data-egress                     egress-filtered to news/data providers
 notify-egress                   egress-filtered to Telegram/SMTP
+dashboard                       api-server's published port; no way out intended
 ```
 
 ### 18.2 Startup order

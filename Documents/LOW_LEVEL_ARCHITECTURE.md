@@ -1620,7 +1620,7 @@ class SecretsProvider(Protocol):
 
 | Control | Implementation |
 |---|---|
-| **Firewall** | Default deny inbound. Allow only: SSH (22) from a specific admin IP, nothing else. The dashboard is **not** exposed to the internet — reach it via SSH tunnel or WireGuard. |
+| **Firewall** | Default deny inbound. Allow only: SSH (22) from a specific admin IP, nothing else. The dashboard is **not** exposed to the internet — reach it over WireGuard, whose UDP port is the one other inbound port (OQ-1, ADR-0002). |
 | **SSH** | Key-only auth, password auth disabled, root login disabled, `fail2ban` enabled, non-standard port. |
 | **OS** | Minimal Ubuntu LTS, unattended-upgrades for security patches, automatic reboot in a maintenance window (never during market hours). |
 | **Containers** | Non-root user in every image, read-only root filesystem where possible, `no-new-privileges`, dropped capabilities, per-container memory/CPU limits (a memory leak in one service must not OOM the host). |
@@ -1629,6 +1629,23 @@ class SecretsProvider(Protocol):
 | **Static IP** | Required by SEBI anyway (C1). Also serves as a security control: broker-side IP whitelisting means stolen credentials are unusable from elsewhere. |
 
 **Egress allowlist** is worth calling out: this is the control that limits blast radius if a dependency is malicious (T6). A compromised package cannot exfiltrate to an arbitrary host if the container can only reach the broker, Anthropic, and the configured data providers.
+
+**The dashboard's login, as built (E17-S01, 24 Dec 2026).** The design records are in
+the modules under `Code/src/algotrader/api/`.
+
+| Question | Answer | Module |
+|---|---|---|
+| Where does it listen? | 127.0.0.1 and the address the kernel says a WireGuard interface holds; in the container, its own address on the `dashboard` network, which compose publishes on those two. Linux would also answer for the VPN address on the host's other network cards; one rule on the host stops that (DEPLOYMENT §6) | `listeners.py` |
+| What if the certificate is missing or wrong? | It does not start. A whole TLS handshake is run against it first, and there is no plain-HTTP path | `tls.py` |
+| What is public? | Six routes, each listed with its reason: the login page, the three requests that sign in, the static files, the CSP report. Everything else needs a session, and a new route needs nothing to be protected | `gate.py` |
+| Who can sign in? | A passkey, or a TOTP code that works once. Five failures in a row, of either kind, lock both for 15 minutes; the count is one database row | `login.py` |
+| Who can add a passkey? | Someone signed in who also has a one-time code from the host's shell | `manage.py` |
+| What if another service writes itself a session or a passkey? | It does not verify: a session's row carries an HMAC under a key only `api-server` holds, over everything it says, an enrolment code's over the code and its times, a passkey's over its key and its name. No seal covers the lock, a passkey's signature counter or the count of wrong enrolment codes. So what that service can still do with the shared database login is clear the lock, set back those counts (a copied security key is then not noticed), and put back a row that was deleted: a revoked passkey, or a used code or an ended session until its time is over. Accepted until `api-server` has a login of its own (ADR-0002) | `keyring.py` |
+| What if PostgreSQL stops answering, or accepts and says nothing? | Every wait ends after 5 seconds and every page is a 503. The heartbeat goes an attempt's own way, but not in the queue for it, and says DEGRADED, which refuses new entries | `login.py`, `service.py` |
+| What can a stranger who reaches the port use up? | 32 connections from one address and 256 in all, counted before TLS, and each for 30 seconds until a request begins and 30 for the request. Measured at their costliest, the 256 need half of the container's memory. Behind one address, as every browser is with Docker Desktop, 32 shut out everybody | `connections.py` |
+| Where is a login's audit entry while the chain is locked? | On disk, since before the login's own COMMIT. It lands with the next heartbeat that finds the chain free. One that was tried before is looked for first, so it is there once, also after a crash or a late answer | `common/audit_ahead.py` |
+| What if PostgreSQL does something and its answer is lost? | The browser gets its refusal, and the chain says `NOT_KNOWN` and what was meant. So it does when the process ends in between. `manage revoke`, run again, says that the passkey is gone | `common/audit_ahead.py`, `login.py` |
+| What if the disk is full, or a file on it is damaged? | The dashboard goes on. An entry the disk does not take is in memory until the chain has it, and whole in the log; a damaged one goes to quarantine; what cannot be dealt with stays, and the service is DEGRADED | `common/audit_ahead.py` |
 
 ### 10.6 Prompt injection via news content (T3) — the non-obvious one
 
@@ -1881,7 +1898,8 @@ services:
   macro-svc:      { networks: [core, ai-egress, data-egress] }
   premarket-job:  { networks: [core, ai-egress, data-egress, broker-egress] }
   execution-svc:  { networks: [core, broker-egress],   secrets: [broker_trading_creds] }
-  api-server:     { networks: [core], ports: ["127.0.0.1:8080:8080"] }  # localhost only
+  api-server:     { networks: [core, dashboard],
+                    ports: ["127.0.0.1:8080:8080", "<WireGuard address>:8080:8080"] }
   notifier:       { networks: [core, notify-egress] }
 
 networks:
@@ -1890,9 +1908,10 @@ networks:
   ai-egress:       {}                    # egress-filtered to api.anthropic.com
   data-egress:     {}                    # egress-filtered to news/data providers
   notify-egress:   {}                    # egress-filtered to Telegram/SMTP
+  dashboard:       {}                    # api-server alone: core publishes no port
 ```
 
-Two properties worth noting: the `core` network is `internal: true`, so a compromised service on it has **no internet access at all**; and `api-server` binds to `127.0.0.1` only, so the dashboard is unreachable from the internet and must be accessed through an SSH tunnel or WireGuard.
+Two properties worth noting: the `core` network is `internal: true`, so a compromised service on it has **no internet access at all**; and the dashboard's port is published on `127.0.0.1` and the WireGuard address only, so it is unreachable from the internet.
 
 ### 13.3 Startup ordering
 

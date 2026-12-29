@@ -2564,7 +2564,7 @@ History of level changes, escalations, approvals, demotions.
 
 **Tasks**
 - [ ] FastAPI + Jinja2 + HTMX skeleton
-- [ ] **Bind to 127.0.0.1 only**
+- [ ] **Bind to 127.0.0.1 and the WireGuard address only**, over HTTPS with the owner's private-CA certificate (OQ-1, ADR-0002)
 - [ ] WebAuthn passkey registration and login
 - [ ] TOTP fallback
 - [ ] Session management: rotation, HttpOnly/Secure/SameSite=Strict, absolute timeout
@@ -3126,7 +3126,10 @@ IP and fail from elsewhere.
 - [ ] Verify egress allowlists hold
 - [ ] Startup ordering and health gates — the datastores' health gates hold (E23-S08); the image `HEALTHCHECK` still only imports the package
 - [ ] Resource limits tuned
-- [ ] A published port on a `core`-only service is unreachable (Grafana 3000, Prometheus 9090, api 8080 - found by E23-S08): choose a proxy on both networks, or egress rules
+- [ ] A published port on a `core`-only service is unreachable (Grafana 3000, Prometheus 9090 - found by E23-S08): choose a proxy on both networks, or egress rules. The dashboard's 8080 has its own network since E17-S01. On a Linux engine no connection left by it (27 Dec 2026), but names still resolve: decide whether that is acceptable
+- [ ] The operator's halt cannot reach the stack's Redis: `scripts/halt.py` is not in the image, and `core` publishes no port (found by E17-S01)
+- [ ] WireGuard up before Docker on boot, or the dashboard's port is never published (DEPLOYMENT §6)
+- [ ] The host drops the VPN address arriving on any other network card, or a neighbour opens the dashboard without the VPN. `ufw` does not cover Docker's ports; Docker Engine 28.0.0 or later (DEPLOYMENT §6; found by E17-S01)
 - [ ] Migrations from the host cannot reach the database (internal network, no port): a one-shot migration job on `core`
 
 **Acceptance**

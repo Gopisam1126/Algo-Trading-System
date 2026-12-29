@@ -66,7 +66,17 @@ Full detail in LOW_LEVEL_ARCHITECTURE.md §10.12.
 - [ ] `gitleaks` clean over **full history**, not just HEAD
 - [ ] No secret in any config file, `.env`, or Docker image layer
 - [ ] Log redaction tested with a **deliberate leak attempt**
-- [ ] Dashboard unreachable from the public internet — verified externally
+- [ ] Dashboard unreachable from the public internet — verified externally: a scan of
+      the public address from a network outside the VPN finds port 8080 closed
+      (E17-S01). Open, with every request refused (403), means
+      `DASHBOARD_WIREGUARD_ADDRESS` is the network card's, not the VPN's
+- [ ] The login page opens on the phone, over the VPN, with no certificate warning; a
+      passkey signs in there, and an authenticator code does too (E17-S01)
+- [ ] `sudo iptables -t mangle -S PREROUTING` shows the rule that drops the VPN address
+      arriving on any interface but WireGuard's (DEPLOYMENT §6). A scan from outside
+      cannot show this: only a machine on the host's own network segment could
+- [ ] From inside the `api-server` container a connection to an internet address
+      fails (E17-S01; it succeeds on Docker Desktop)
 - [ ] Firewall default-deny confirmed by an external port scan
 - [ ] Containers non-root, capabilities dropped, resource-limited
 - [ ] Egress allowlist verified — a connection to an unlisted host must fail

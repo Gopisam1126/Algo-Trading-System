@@ -174,7 +174,8 @@ Built and tested as components (counts: the latest CI run; it must say
 **Empty (`__init__.py` only):** none, since E10-S01 built the client in `ai/`.
 **Entrypoint only** - a `__main__`
 that exits 69 naming the story that builds it: `orchestrator/` (E23-S09),
-`api/` (E17-S01), `notifier/` (E19-S01), `macro/` (E09-S07). `premarket/` holds the base universe
+`notifier/` (E19-S01), `macro/` (E09-S07) - and `api/` until E17-S01 built the
+dashboard's login (24 Dec 2026). `premarket/` holds the base universe
 loader (E07-S01), the bhavcopy (E03-S01), the surveillance roster (E04-S01, S02) and
 the F&O ban list (E04-S03), the CAS scope (E04-S05), the price bands
 (E04-S04), the corporate actions and earnings flag (E04-S06), the stored-bar
@@ -1308,7 +1309,8 @@ Recorded because each was believed, written down, and wrong.
   Grafana, running, refused the host's connection - as Prometheus's 9090 and
   the API's 8080 would. The isolation and the dashboard's access path
   contradict each other; reaching it needs a non-internal network, which also
-  gives the container the internet. Open, E23-S03 (QA-E23-06).
+  gives the container the internet. Open for Grafana and Prometheus, E23-S03
+  (QA-E23-06); the dashboard has a network of its own (E17-S01).
 - **"A refusal will be retried until it works."** Under `unless-stopped` the
   eight services that are not built restarted every few seconds, and between
   restarts `docker compose ps` showed exit 0. A refusal is permanent until the
@@ -1761,6 +1763,98 @@ E24) records each. The shapes worth remembering, because each passed QA:
   venv was installed from, which in a linked worktree can be another one: a commit
   there was refused over a config key only the other tree had. Both test hooks now
   put their own tree's `src` first, as the gate does (27 Dec 2026).
+- **"A private address is the VPN's."** A cloud host's own network card holds a
+  private address too, and the provider maps the public one onto it: a dashboard
+  bound to "a private address" could have been the login page on the internet. The
+  kernel is asked whether the interface is WireGuard, and the gate refuses a
+  sender whose own address is public (E17-S01).
+- **"A handshake that succeeds here succeeds on the phone."** The certificate
+  check ran a real TLS handshake and accepted a name given only in the subject,
+  no `extendedKeyUsage`, and ten years of validity. An iPhone refuses all three,
+  a private CA's included. It would also have called the certificate good after
+  its CA had expired, which `openssl req -x509` does after 30 days unless told
+  otherwise (E17-S01).
+- **"A database that is down says so."** psycopg's async connection waited 130
+  seconds for a server that refused it, on Windows; on Linux the same wait meets
+  a server that does not answer. The dashboard bounds it. `create_engine` does
+  not, so every other service still waits (E17-S01).
+- **"It is bound to the VPN's address, so it is reached from the VPN."** Linux
+  answers for any of its addresses on any of its network cards. A machine on the
+  same network segment, with no VPN, sent the VPN address to the host's card and
+  got the login page, on a direct run and through Docker. Every test had asked
+  what the socket was bound to, and none who could reach it. One rule on the host
+  closes it (E17-S01).
+- **"The rule `wg-quick` uses will do."** It drops that neighbour, and also the
+  host's own connections to its VPN address once Docker is behind it, because the
+  container's replies come back over Docker's bridge. The rule kept drops new
+  connections only. It was found by asking from the host as well (E17-S01).
+- **"Turning off address translation shuts a Docker network in."** On a Linux
+  engine no connection left, though names still resolved; on Docker Desktop the
+  container reached the internet. A setting is true of the engine it was tried
+  on (E17-S01).
+- **"The storage of a hash is the protection."** Nine services share one database
+  login. A session stored as `sha256(token)` is one any of them could write. The
+  rows carry an HMAC under a key only `api-server` holds (E17-S01).
+- **"What the gate read is what the phone sent."** The gate reads a request's body
+  before the application does. When the client left half way it passed on what had
+  arrived as if it were whole: "qty=100" could have been "qty=10". The web framework
+  refuses that by itself, and reading ahead of it had taken the refusal away. Found
+  by reading the code again, with every test green (E17-S01).
+- **"It was tried over a real socket."** The first test of that fix passed with the
+  fault put back. It sent half a request and hung up, the connection was reset, and
+  the server saw none of it. It now hangs up only once the server has asked for the
+  body (E17-S01).
+- **"A 503 is the gate refusing."** With the refusal taken out, the request reached a
+  page that failed for want of a session, which is a 503 too, and the test stayed
+  green. A test of a refusal checks who refused (E17-S01).
+- **"Every wait is bounded."** The login's module said so, and it was true of the waits
+  somebody had thought of. The answer also waited for its audit entry, and the chain
+  has one lock for nine services: with one of them stopped while holding it, each
+  answer would have taken the database's own limit of thirty seconds or longer, the
+  owner's right code included. The same reading found two kinds of line a stranger
+  could write without limit into a log that was "bounded". A claim with "every" in it
+  is a list to go through (E17-S01).
+- **"Cancelled is stopped."** The login's five seconds held against a database that
+  refuses and against a locked row. Against one that accepts and says nothing they did
+  not: psycopg answers the first cancellation by asking the server to cancel, and
+  waits for that without a limit, holding the turn every login needs. Told again, it
+  stops. The review tried the one kind of outage no test had (E17-S01).
+- **"There is a buffer on disk, so no audit entry is lost."** The buffer is for a
+  database that has failed. An entry still waiting for the chain was in memory only,
+  and a process ended then left no trace of a login. The login's entries go to disk
+  first now (E17-S01).
+- **"It was refused, so it was not done."** The limit on a COMMIT ends the wait and not
+  the COMMIT. A passkey was registered, another revoked, a login made, each with a
+  refusal to the browser and nothing in the audit chain, because the entry was written
+  once the COMMIT had been answered. It is on disk before the COMMIT now, and when no
+  answer comes the chain says that nobody knows (E17-S01).
+- **"It can land twice, and both copies can be told."** True of a crash, and written down
+  as the price. The chain's own COMMIT can be answered late too, and then every try added
+  the row again: six for one login. The same mistake as the one above, one table further
+  on. A row that may be there is looked for under the chain's lock now (E17-S01).
+- **"The fix only adds safety."** The heartbeat began to put waiting entries into the
+  chain, so a full disk or one damaged file, which had not touched the dashboard before,
+  now ended the service at every start, and each start added the same entry once more.
+  A step added to something that must not stop is asked first how it fails (E17-S01).
+- **"The row has a MAC."** It was over the token. The times beside it were not covered,
+  so another service could make a session begin and end when it liked. A seal is over
+  everything that is read back (E17-S01).
+- **"A bounded book of challenges keeps a stranger from filling the memory."** It did,
+  and 64 requests pushed the owner's challenge out of it; the owner's own passkey then
+  failed, and counted towards the lock. A bound on something shared decides who
+  loses. A challenge now proves itself, and only answered ones are kept (E17-S01).
+- **"A held connection costs 0.3 MiB."** An idle one does. One that asks for files and
+  does not read them cost 1.3, because asyncio keeps up to 512 KiB of answers for it,
+  and the first limit chosen from the idle figure would have left 67 MiB. Measure with
+  the client that wants to be expensive (E17-S01).
+- **"Two seconds is enough for a goodbye."** asyncio's limit on a TLS goodbye is also the
+  limit on what is left of the answer. A phone that lost its signal for eight seconds got
+  half of a script, and a page whose buttons did nothing (E17-S01).
+- **"The connection ended, so the limit works."** A test sent a request a letter at a time
+  and waited for the end. The first letter was no HTTP, the server said 400 and closed,
+  and the limit it was written for had never been met. Another stayed green with its limit
+  taken out, because a longer one behind it ended the wait in time. A test of a limit
+  checks that the end came at the limit, and moves the others away (E17-S01).
 
 ### What the whole-system audit checked and did not break
 

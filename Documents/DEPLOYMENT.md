@@ -209,12 +209,14 @@ originate from a whitelisted address.
 So today "the QA environment" is the container stack, run wherever you are
 running it.
 
-> **What the stack runs (E23-S08, first run 10 Dec 2026).** One application
-> service runs: `execution-svc` (`python -m algotrader.execution`) builds the
+> **What the stack runs (E23-S08, first run 10 Dec 2026; E17-S01, 24 Dec).** Two
+> application services run. `api-server` (`python -m algotrader.api`) serves the
+> dashboard's login and shell once "The dashboard" below is done, and until then
+> refuses, naming what is missing. `execution-svc` (`python -m algotrader.execution`) builds the
 > execution service from `config/system.yaml`, beats READY to
 > `control:health:execution-svc`, consumes `stream:signals` and trades the paper
 > broker. It refuses LIVE, naming what is missing: the `KITE_*` credentials and a
-> broker session the process can reach (E02-S01). The other eight - and the
+> broker session the process can reach (E02-S01). The other seven - and the
 > image's own `CMD` - exit with **69** and one line naming the story that builds
 > them; they are `restart: "no"`, so `docker compose ps -a` shows
 > `Exited (69)`. A refusal is **78** (configuration, database login, Redis
@@ -246,7 +248,7 @@ anyone had run `docker compose up`, and nothing had been running the file:
 | **Neither datastore could start.** The shared anchor's `cap_drop: ALL` reached the upstream Redis and PostgreSQL images, whose entrypoints start as root and switch to their own user: both restarted forever, since the first commit (4 Aug 2026). Every container-backed test ran the same images through testcontainers, which drops nothing | **Fixed:** exactly `DAC_OVERRIDE`, `SETGID`, `SETUID` back for those two, measured on a first start and a restart; the running servers hold none of them (CapEff 0, as uid 999 and 70). `tests/security/test_compose_capabilities.py` holds the policy; `tests/integration/test_compose_stack.py` starts and restarts both through the file |
 | **Prometheus had no configuration** - `ops/prometheus/` was an empty, untracked directory - and exited at start | **Fixed:** `ops/prometheus/prometheus.yml` scrapes Prometheus itself. No service serves `/metrics` yet (E20-S01's remaining work) |
 | **The refusals restarted every few seconds** under `restart: unless-stopped`, and mid-restart `ps` read exit 0 | **Fixed:** `restart: "no"` on each service not built, held to the command's kind by `test_service_commands.py` |
-| **A published port on a `core`-only service is unreachable from the host.** Grafana ran, and `127.0.0.1:3000` refused the connection; so would 9090 and 8080. Docker publishes no port from an `internal: true` network | **Open - E23-S03 / E17-S01.** Reaching the dashboard needs a container on a non-internal network, which also gives it the internet; the design has to choose (a proxy on both, or egress rules) |
+| **A published port on a `core`-only service is unreachable from the host.** Grafana ran, and `127.0.0.1:3000` refused the connection; so would 9090 and 8080. Docker publishes no port from an `internal: true` network | **Dashboard: fixed (E17-S01).** `api-server` is on a second network of its own, `dashboard`, and its port is published from there. That network is not internal, so address translation is off to close the way out: on a Linux engine no connection leaves, though names still resolve; Docker Desktop ignores the setting (both tried, 27 Dec 2026). **Grafana and Prometheus: open - E23-S03** |
 | **The core network has no internet, by attempt.** From a container on `core` alone: TCP to `1.1.1.1:443` *Network is unreachable*, `api.kite.trade` does not resolve, Redis and TimescaleDB reachable. The control, from `execution-svc`'s networks (`core` + `broker-egress`): connected, resolved | Holds (AC3) |
 | **The image `HEALTHCHECK` only imports the package**, so a refusing container reads "healthy" between restarts | **Open - E23-S03.** The heartbeat is the real signal |
 | `docker compose stop execution-svc` | Exit 0 in 10 s and 24 s on two runs - the loops finish their iteration - inside its 60 s grace, after judging the day's book flat |
@@ -281,6 +283,137 @@ source is in effect, whether the broker SDK supports `market_protection` and
 `algo_id`, and what remains before live trading. It reports an unset `algo_id`
 as **OK** rather than outstanding: below SEBI's registration threshold there is
 none to set.
+
+### The dashboard
+
+`api-server` serves `https://<DASHBOARD_HOSTNAME>:8080` on `127.0.0.1` and on this
+host's WireGuard address, and on nothing else (E17-S01, ADR-0002). Without its name,
+its certificate, its two secrets or a VPN address it exits **78** and names each one.
+Once per host:
+
+1. **A rule in the WireGuard configuration.** Linux answers for any of its addresses on
+   any of its network cards, and Docker forwards a published port the same way. So a
+   machine on this host's own network segment can open the login page without the VPN,
+   by sending the VPN address to the host's card. Under `[Interface]` in
+   `/etc/wireguard/wg0.conf`, with this host's VPN address in both lines:
+
+   ```ini
+   PostUp = iptables -t mangle -I PREROUTING ! -i %i -d <VPN address> -m addrtype ! --src-type LOCAL -m conntrack --ctstate NEW -j DROP
+   PostDown = iptables -t mangle -D PREROUTING ! -i %i -d <VPN address> -m addrtype ! --src-type LOCAL -m conntrack --ctstate NEW -j DROP
+   ```
+
+   `ufw` does not do this: Docker's ports pass it by. Use Docker Engine 28.0.0 or
+   later; before it, that neighbour reached ports published on `127.0.0.1` as well.
+2. **WireGuard first, then Docker.** Docker cannot publish a port on an address that
+   does not exist yet, and never tries again. In a drop-in for `docker.service`:
+   `[Unit]`, `Wants=wg-quick@wg0.service`, `After=wg-quick@wg0.service`. (Steps 1 and 2
+   were tried on a Linux Docker engine on 27 Dec 2026, except the drop-in: E23-S03.)
+3. **A certificate from your own CA**, made on your own computer. Whoever holds
+   `ca.key` can sign a page your phone will believe, so it never goes to the server
+   or into the repository; the name constraint limits it to this one name.
+
+   ```bash
+   NAME=<DASHBOARD_HOSTNAME>
+   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -sha256 -days 3650 \
+     -subj "/CN=Algo Trading private CA" -addext "keyUsage=critical,keyCertSign,cRLSign" \
+     -addext "nameConstraints=critical,permitted;DNS:$NAME" -keyout ca.key -out ca.crt
+   openssl req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -noenc \
+     -subj "/CN=$NAME" -keyout server.key -out server.csr
+   printf 'subjectAltName=DNS:%s\nextendedKeyUsage=serverAuth\nbasicConstraints=critical,CA:FALSE\n' \
+     "$NAME" > server.ext
+   openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
+     -sha256 -days 397 -extfile server.ext -out server.crt
+   ```
+
+   Copy `server.crt`, `server.key` and `ca.crt` - not `ca.key`, which is refused if it
+   is there - into a directory outside the repository, then `sudo chown "$USER":1001 server.key && chmod 640 server.key`: the
+   container runs as group 1001. It must be able to list the directory, too: that is
+   how it knows `ca.key` is not there. Trust `ca.crt` on the phone and on your computer.
+4. **Settings.** Fill in the `DASHBOARD_` block of `.env`. `python -m
+   algotrader.api.manage new-secrets` prints the two secrets; the second also goes into
+   an authenticator app. None of this is in `config/system.yaml`: the repository is
+   public, and a typing error there would stop every service (`api/settings.py`).
+5. **Check, then start.** `make doctor` makes the service's own judgement, and asks this
+   host's kernel whether the address is WireGuard's - the container cannot. It reads the
+   settings from the shell, not from `.env`, so load them there first:
+   `set -a; . ./.env; set +a`. **Run it after every change of the address.** With the
+   network card's own private address typed in place of the VPN's, `api-server` starts
+   and compose publishes the login page on that card. Doctor fails on that in every
+   mode, and nothing runs it for you. Until the settings are right `api-server` keeps
+   trying and refusing, up to a minute apart.
+6. **Sign in** at `https://<DASHBOARD_HOSTNAME>:8080` with the app's code. Each device has
+   to find that name at the VPN address first. On a computer a line in its hosts file
+   does it (`127.0.0.1` on this host itself). A phone's cannot be edited, so there it
+   takes a DNS server named in its WireGuard settings, or a public record for a real
+   domain. Which one is the owner's choice, with the name. To add a passkey, open
+   Passkeys and type the code this prints (ten minutes, one use):
+
+   ```bash
+   docker compose --env-file .env -f ops/docker-compose.yml exec api-server \
+     python -m algotrader.api.manage enrol
+   ```
+
+The same command with `passkeys`, `revoke <id>` or `end-sessions` lists the passkeys,
+removes one, or signs every browser out. Thirty days before the certificate expires the
+log and `make doctor` start saying so. An expired one stops new entries: replace the
+files and restart `api-server`.
+
+**A lost phone** has three ways in, and `revoke` ends one of them:
+
+1. Its VPN key: remove the phone's `[Peer]` from the WireGuard configuration and
+   restart WireGuard. The page is then out of its reach.
+2. Its passkey: `revoke <id>`, with the id that `passkeys` shows. Every session ends too.
+3. Its authenticator app, whose codes still sign in. Put a **new
+   `DASHBOARD_TOTP_SECRET`** in `.env`, `up -d api-server` (a restart keeps the old
+   value), and add it to the app on the new phone. `new-secrets` prints two secrets:
+   take only that one. A new `DASHBOARD_SESSION_SECRET` voids every passkey, the
+   other devices' as well.
+
+**Five wrong answers in a row lock login for fifteen minutes,** for everybody. Nothing
+clears that early, and open sessions are not affected. So anyone who can reach the page
+can keep you out with five requests every fifteen minutes. **`scripts/halt.py` is no way
+round it yet:** it cannot reach this stack's Redis (E23-S03). What stops the trading
+while login is locked is an open question (ADR-0002).
+
+**From one address, 32 connections may be open** (`api/connections.py`). A stranger who
+holds them shuts out whoever shares that address, and nobody else. With Docker on Linux
+the phone has an address of its own. **On Docker Desktop every browser, the phone's too,
+arrives with the bridge's address,** so there one machine that reaches the page can keep
+everybody from it.
+
+**The host's clock must be right.** A code is good for its own half minute and the next,
+by this host's clock: behind the phone's it refuses fresh ones, and more than a minute
+ahead it refuses all. A passkey does not need the clock. If the clock was *ahead* and a
+code was used then, every code is refused until that time comes round, because a code
+works once and never after a later one. Sign in with a passkey. Without one, put the
+clock right and forget the last code, from the host:
+
+```bash
+docker compose --env-file .env -f ops/docker-compose.yml exec timescaledb \
+  sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  -c "UPDATE dashboard_login_guard SET last_totp_step = NULL"'
+```
+
+Sessions begun by a clock that was ahead are ended within seconds of putting it right,
+and a lock it set then ends fifteen minutes later.
+
+**When a command says that it is not known whether it was carried out, or the page that
+the dashboard could not answer,** the database did not answer in time, and may have done
+it all the same. If the change had been handed to PostgreSQL, the audit chain has an
+entry with the outcome `NOT_KNOWN`; if there is none once the chain is free, nothing was
+done. Look: `passkeys` lists what is there, and `revoke <id>` run again says so if the
+passkey is gone. One `manage` command runs at a time; a second one waits ten seconds and
+is then refused.
+
+On Docker Desktop leave `DASHBOARD_TLS_DIR` empty and copy the three files into the
+stack's own volume, once the stack has been up. A folder mounted from Windows shows
+every file as readable by everyone, and the key is then refused:
+
+```bash
+docker run --rm -v algotrader_dashboard-tls:/tls -v "<folder with the files>":/in:ro \
+  --entrypoint sh redis:7.4-alpine -c 'cp /in/server.crt /in/server.key /in/ca.crt /tls/ \
+  && chown 0:1001 /tls/server.key && chmod 640 /tls/server.key'
+```
 
 ### What QA is actually for
 

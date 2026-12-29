@@ -18,10 +18,11 @@ that supersedes it.
 | ADR | Decision | Status | Date |
 |---|---|---|---|
 | [ADR-0001](ADR-0001-muhurat-stand-down.md) | The system stands down on the Muhurat special session | Accepted | 23 Dec 2026 |
+| [ADR-0002](ADR-0002-phone-access-over-wireguard.md) | The phone reaches the system over WireGuard only | Accepted | 24 Dec 2026 |
 
 Planned once their review questions are settled: the broker-token handover
-(OQ-2), phone access to the system (OQ-1), where the plan lock is enforced
-(OQ-6), and what happens when the AI budget runs out (OQ-3).
+(OQ-2), where the plan lock is enforced (OQ-6), and what happens when the AI
+budget runs out (OQ-3).
 
 ## Template
 

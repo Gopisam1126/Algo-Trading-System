@@ -1,0 +1,86 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 72rem;
+  padding: 1rem;
+}
+
+header {
+  align-items: center;
+  border-bottom: 1px solid currentColor;
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 0.5rem;
+}
+
+nav a {
+  margin-right: 1rem;
+}
+
+.narrow {
+  margin: 10vh auto 0;
+  max-width: 22rem;
+}
+
+form {
+  margin-top: 1.5rem;
+}
+
+label {
+  display: block;
+  margin-top: 0.75rem;
+}
+
+input,
+button {
+  box-sizing: border-box;
+  font: inherit;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.narrow input,
+.narrow button,
+#enrol input {
+  margin-top: 0.25rem;
+  width: 100%;
+}
+
+#enrol {
+  max-width: 22rem;
+}
+
+#enrol button {
+  margin-top: 0.75rem;
+}
+
+[role="alert"]:empty {
+  display: none;
+}
+
+[role="alert"] {
+  border-left: 0.25rem solid currentColor;
+  font-weight: 600;
+  padding-left: 0.75rem;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+th,
+td {
+  border-bottom: 1px solid currentColor;
+  padding: 0.5rem 1rem 0.5rem 0;
+  text-align: left;
+}
+
+footer {
+  margin-top: 2rem;
+  opacity: 0.8;
+}

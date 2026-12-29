@@ -194,7 +194,7 @@ Brokerage, STT, GST on brokerage, exchange transaction charges, SEBI turnover fe
 | L-6 | Single-recipient notification enforcement | Prevents accidental drift into advisory territory | **Built in config** (`recipients` at most one); the notifier is planned |
 | L-7 | Charge-level fill accounting | Tax computation accuracy | **Partial** - `execution/charges.py` computes Zerodha's charges for the day's loss figure; per-fill accounting against a contract note is planned |
 | L-8 | Tax report generator (speculative turnover, P&L, expenses, carry-forward) | ITR-3 preparation | **Planned** - not built |
-| L-9 | Compliance self-check panel in admin UI | One screen showing every constraint's live status | **Planned** - `api/` is empty; `doctor` reports the same constraints from the command line |
+| L-9 | Compliance self-check panel in admin UI | One screen showing every constraint's live status | **Planned** - the dashboard has a login and a shell (E17-S01) and no admin pages; `doctor` reports the same constraints from the command line |
 
 ---
 
@@ -971,7 +971,7 @@ The web UI is the highest-value target in the system — it can halt trading and
 
 | Control | Implementation |
 |---|---|
-| **Not internet-facing** | Binds to `127.0.0.1` only. Access via WireGuard or an SSH tunnel. This single decision removes most of the attack surface |
+| **Not internet-facing** | Listens on `127.0.0.1` and the WireGuard address only. This single decision removes most of the attack surface |
 | **Authentication** | WebAuthn passkey primary — phishing-resistant by design, origin-bound, private key never leaves the device. TOTP as a recovery fallback |
 | **Session management** | Short-lived tokens with rotation, `HttpOnly` + `Secure` + `SameSite=Strict` cookies, absolute session timeout, server-side revocation |
 | **CSRF** | Token on every mutating request; HTMX configured to send it globally |
@@ -982,6 +982,8 @@ The web UI is the highest-value target in the system — it can halt trading and
 | **No secrets rendered** | Config editor shows `vault://path/to/secret`, never a value. The API layer refuses to serialize a `SecretString` |
 | **Audit** | Every UI action logged with user, timestamp, IP, before/after state |
 | **Telegram binding** | Bot responds only to one hard-configured chat ID; every other sender is ignored and logged |
+
+*As built (E17-S01, 24 Dec 2026):* the first four rows and the CSP. Sessions last 12 hours at most (NIST SP 800-63B rev. 3, AAL2). Rate limiting is the login's lock - five failures, 15 minutes - and nothing per endpoint. Re-authentication for dangerous actions comes with the actions (E17-S03 onward); read-only mode has no story. A login attempt is audited; the other UI actions do not exist yet.
 
 **The most valuable control on this list is the first one.** A dashboard that isn't reachable from the internet cannot be attacked from the internet. Everything else is defence in depth behind that.
 

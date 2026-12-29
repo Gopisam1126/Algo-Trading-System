@@ -6,9 +6,9 @@ technical indicators, a deterministic risk engine and an order gateway; the AI
 review layer is designed and not built.
 
 > **Status:** see [`MASTER_REFERENCE.md` §2](../Documents/MASTER_REFERENCE.md#2-current-status--what-exists-what-doesnt),
-> the one authoritative statement. Components are built and tested; one service,
-> execution, runs as a process (paper only), the others refuse by name, and
-> **nothing has ever traded**. Test
+> the one authoritative statement. Components are built and tested; two services
+> run as processes - execution (paper only) and the dashboard's login - the others
+> refuse by name, and **nothing has ever traded**. Test
 > counts are deliberately not written here: the latest CI run is the count.
 
 ---
@@ -106,7 +106,7 @@ src/algotrader/
   ai/                    Anthropic client (prompts, budget: planned)
   execution/             Risk engine, sizing, orders, positions  ← risk/ and sizer.py: 100% lines, gated in CI (scripts/coverage_gate.py); composed: python -m algotrader.execution
   orchestrator/          Lifecycle and scheduling              [entrypoint only - refuses]
-  api/                   FastAPI dashboard (localhost only)    [entrypoint only - refuses]
+  api/                   Dashboard: login and shell (127.0.0.1 and WireGuard only, HTTPS); composed: python -m algotrader.api
   notifier/              Telegram alerts (single recipient)    [entrypoint only - refuses]
 tests/
   unit/ property/ integration/ replay/ chaos/ security/
@@ -129,7 +129,7 @@ scripts/
 | `make test-safety` | Verify the four invariants above still hold |
 | `make check` | Lint + types + tests (what CI runs) |
 | `make security` | Secret scan + dependency audit + safety tests |
-| `make up` / `make down` | Start / stop the compose stack - **`execution-svc` is the one application service that runs** (paper; it refuses LIVE until a broker session can reach it, E02-S01); the other eight exit at start with code 69 and one line naming the story that builds them (E23-S08; `tests/unit/test_service_commands.py`) |
+| `make up` / `make down` | Start / stop the compose stack - **two application services run**: `execution-svc` (paper; it refuses LIVE until a broker session can reach it, E02-S01) and `api-server` (it refuses until the `DASHBOARD_` settings in `.env` are filled in, E17-S01); the other seven exit at start with code 69 and one line naming the story that builds them (E23-S08; `tests/unit/test_service_commands.py`) |
 
 ---
 

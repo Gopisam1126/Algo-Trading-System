@@ -41,6 +41,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     SmallInteger,
     String,
@@ -1161,6 +1162,124 @@ class TradeJournal(Base):
 Index("ix_journal_date", TradeJournal.trade_date.desc())
 
 
+# ---------------------------------------------------------------------------
+# Dashboard login (E17-S01)
+# ---------------------------------------------------------------------------
+
+
+class DashboardLoginGuard(Base):
+    """The one row every login attempt locks, reads and writes (E17-S01).
+
+    One row for the one user, so attempts are judged one at a time whatever
+    the method, session or process. ``failures`` counts refusals in a row; the
+    fifth sets ``locked_until`` and starts the count again, so five failures
+    without a lock cannot be stored. ``last_totp_step`` is the last RFC 6238
+    time step a code was accepted for: it and every earlier one are spent.
+
+    The migration writes the row and the application can neither add nor remove
+    it. A missing row means "unknown", and the login refuses on it.
+    """
+
+    __tablename__ = "dashboard_login_guard"
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
+    failures: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
+    locked_until: Mapped[dt.datetime | None] = mapped_column(Ts)
+    last_totp_step: Mapped[int | None] = mapped_column(BigInteger)
+
+    __table_args__ = (
+        CheckConstraint("id = 1", name="one_row"),
+        CheckConstraint("failures BETWEEN 0 AND 4", name="five_failures_lock"),
+    )
+
+
+class DashboardSession(Base):
+    """A signed-in browser. The cookie's token is never stored (E17-S01).
+
+    ``token_mac`` is an HMAC of the token under a key only api-server holds, so
+    reading this table does not yield a session. ``seal`` is one over the row, so
+    writing it does not either: with another method or another time it is no
+    session. The CHECK on the 12 hours compares the row with itself, and holds
+    api-server to them. What is left to someone with the services' login is to
+    delete a row, and to put it back as it was until its 12 hours are over
+    (ADR-0002).
+    """
+
+    __tablename__ = "dashboard_session"
+
+    token_mac: Mapped[bytes] = mapped_column(LargeBinary, primary_key=True)
+    method: Mapped[str] = mapped_column(String(8), nullable=False)
+    created_at: Mapped[dt.datetime] = mapped_column(Ts, nullable=False)
+    expires_at: Mapped[dt.datetime] = mapped_column(Ts, nullable=False)
+    seal: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("octet_length(token_mac) = 32", name="token_is_a_mac"),
+        CheckConstraint("octet_length(seal) = 32", name="seal_is_a_mac"),
+        CheckConstraint("method IN ('passkey', 'totp')", name="method_known"),
+        CheckConstraint(
+            "expires_at > created_at AND expires_at <= created_at + interval '12 hours'",
+            name="absolute_12_hours",
+        ),
+    )
+
+
+class DashboardPasskey(Base):
+    """A WebAuthn credential that may sign in (E17-S01).
+
+    ``seal`` is an HMAC over the credential, its public key and its label under
+    a key only api-server holds: every service shares one database login, and a
+    row any of them could write must not be a way in. One that was deleted, put
+    back as it was, still is one, and ``sign_count`` and the two dates are not
+    sealed (ADR-0002).
+    """
+
+    __tablename__ = "dashboard_passkey"
+
+    credential_id: Mapped[bytes] = mapped_column(LargeBinary, primary_key=True)
+    public_key: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    sign_count: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    label: Mapped[str] = mapped_column(String(64), nullable=False)
+    seal: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    created_at: Mapped[dt.datetime] = mapped_column(Ts, nullable=False)
+    last_used_at: Mapped[dt.datetime | None] = mapped_column(Ts)
+
+    __table_args__ = (
+        CheckConstraint("octet_length(credential_id) BETWEEN 1 AND 1023", name="credential_id"),
+        CheckConstraint("octet_length(public_key) BETWEEN 1 AND 2048", name="public_key"),
+        CheckConstraint("sign_count >= 0", name="sign_count"),
+        CheckConstraint("octet_length(seal) = 32", name="seal_is_a_mac"),
+    )
+
+
+class DashboardEnrolment(Base):
+    """The one outstanding code that lets a signed-in browser add a passkey.
+
+    Minted only by ``python -m algotrader.api.manage enrol``, on the host
+    (E17-S01). Stored as an HMAC over the code and the row's times, good for ten
+    minutes, gone when it is used or at the fifth wrong guess. ``attempts`` is not
+    sealed (ADR-0002).
+    """
+
+    __tablename__ = "dashboard_enrolment"
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
+    code_mac: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    created_at: Mapped[dt.datetime] = mapped_column(Ts, nullable=False)
+    expires_at: Mapped[dt.datetime] = mapped_column(Ts, nullable=False)
+    attempts: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
+
+    __table_args__ = (
+        CheckConstraint("id = 1", name="one_row"),
+        CheckConstraint("octet_length(code_mac) = 32", name="code_is_a_mac"),
+        CheckConstraint(
+            "expires_at > created_at AND expires_at <= created_at + interval '10 minutes'",
+            name="ten_minutes",
+        ),
+        CheckConstraint("attempts BETWEEN 0 AND 4", name="five_attempts_end_it"),
+    )
+
+
 #: Tables the application role must be able to modify. The two that are
 #: deliberately absent — ``decision_log`` and ``strategy_trial`` — are what
 #: BR-3 and BR-4 come down to; ``strategy`` is in LIFECYCLE_COLUMNS instead.
@@ -1217,6 +1336,18 @@ LIFECYCLE_COLUMNS: dict[str, tuple[str, ...]] = {
         "retirement_reason",
         "state_reason",
     ),
+}
+
+#: The dashboard's login tables (E17-S01): for each, the table-level rights the
+#: application holds and the columns it may UPDATE - and nothing more. They hold
+#: a mistake in the code, not an attacker: every service has them, api-server must
+#: be able to clear a lock, and so can the others (ADR-0002). What keeps a row
+#: they wrote from being a way in is its seal (``api/keyring.py``).
+LOGIN_TABLES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "dashboard_login_guard": (("SELECT",), ("failures", "locked_until", "last_totp_step")),
+    "dashboard_session": (("SELECT", "INSERT", "DELETE"), ()),
+    "dashboard_passkey": (("SELECT", "INSERT", "DELETE"), ("sign_count", "last_used_at")),
+    "dashboard_enrolment": (("SELECT", "INSERT", "DELETE"), ("attempts",)),
 }
 
 #: Tables that become TimescaleDB hypertables, with their chunk intervals.

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block body %}
+<main class="narrow">
+<h1>Sign in</h1>
+<p id="message" role="alert">{{ message }}</p>
+<button type="button" id="passkey-login">Use a passkey</button>
+<form hx-post="/login/totp" hx-target="#message" autocomplete="off">
+<label for="code">Or the six-digit code from your authenticator app</label>
+<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
+<button type="submit">Use the code</button>
+</form>
+</main>
+{% endblock %}

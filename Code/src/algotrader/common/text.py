@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import csv
 import io
+import unicodedata
 
 
 class MalformedCsvError(ValueError):
@@ -58,23 +59,38 @@ def csv_rows(text: str) -> list[list[str]]:
 #: next one.
 MAX_DETAIL = 512
 
-#: Characters that must never survive into a line of text: every Unicode
-#: control (category Cc: C0, DEL and C1) and the line and paragraph separators
-#: (Zl, Zp). The first version stopped at C0 and DEL, and ``str.splitlines``
-#: - like any reader that honours Unicode - also breaks a line at U+0085,
-#: U+2028 and U+2029 (audit SEC-013, 17 Nov 2026).
-_CONTROL = {c: f"\\x{c:02x}" for c in [*range(0x20), *range(0x7F, 0xA0)]}
-_CONTROL.update({0x0A: "\\n", 0x0D: "\\r", 0x09: "\\t", 0x2028: "\\u2028", 0x2029: "\\u2029"})
-_CONTROL_TABLE = str.maketrans({chr(k): v for k, v in _CONTROL.items()})
+#: Characters that must never survive into a line of text, by Unicode category:
+#: controls (Cc) and the line and paragraph separators (Zl, Zp), which end a line;
+#: format characters (Cf), which are invisible or reorder what is read around
+#: them; and surrogates (Cs), which no encoder takes, so that the whole log line is
+#: lost. The first version stopped at C0 and DEL (audit SEC-013, 17 Nov 2026), the
+#: second at Cc, Zl and Zp (review of E17-S01, 28 Dec 2026).
+_HIDDEN = frozenset({"Cc", "Cf", "Cs", "Zl", "Zp"})
+_NAMED = {0x0A: "\\n", 0x0D: "\\r", 0x09: "\\t"}
+
+
+class _Escapes(dict[int, str]):
+    """For ``str.translate``. Asked for a character at a time: there are 2,300 to
+    escape, and finding them all first would cost every process 0.1 s."""
+
+    def __missing__(self, code: int) -> str:
+        if unicodedata.category(chr(code)) not in _HIDDEN:
+            return chr(code)
+        width, letter = (2, "x") if code < 0x100 else (4, "u") if code < 0x10000 else (8, "U")
+        return _NAMED.get(code, f"\\{letter}{code:0{width}x}")
+
+
+_ESCAPES = _Escapes()
 
 
 def escape_controls(text: str) -> str:
-    """Make ``text`` one line: every character that could end a line, escaped.
+    """Make ``text`` one line that shows all there is to it (:data:`_HIDDEN`).
 
     No length bound - for fields that carry their own (an AI rationale of
     2,000 characters is legitimate). Use :func:`one_safe_line` for a detail.
     """
-    return text.translate(_CONTROL_TABLE)
+    # Nearly every text is this, and then there is nothing to look for.
+    return text if text.isprintable() else text.translate(_ESCAPES)
 
 
 def one_safe_line(detail: str) -> str:

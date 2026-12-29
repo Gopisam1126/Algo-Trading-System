@@ -132,7 +132,8 @@ refuses LIVE (E23-S08); every other service exits at start, naming its story.
 | `execution/` | **Composed** - `python -m algotrader.execution` | 14-check risk engine, sizer, slots, halts and loss latch, order gateway and state machine, protective stops, position book, reconciliation, exit timer, autonomy gate, day ledger, end-of-day verdict and statistics, execution service |
 | `premarket/` | Components | the base universe (Nifty 50/100/200/500, F&O stocks or a custom list); NSE's daily files - bhavcopy as daily bars, surveillance (ASM/GSM, T2T), F&O ban, closing-auction scope, price bands, index closes - each archived and loaded per trade date; the stored-bar check; sectors; relative strength; the Tradeability Score, the ranked shortlist and their explanation; the pipeline's frame - stages with deadlines that checkpoint and resume (E11-S01) - with no stage plugged in yet |
 | `ai/` | Components | the Claude client: one call, one typed result, a time limit on every call (E10-S01); no prompts, schemas or caller yet |
-| `macro/` `orchestrator/` `api/` `notifier/` | **Entrypoint only** | a `__main__` that exits 69 naming the story that builds it |
+| `api/` | **Composed** - `python -m algotrader.api` | the dashboard's login and shell: a passkey or an authenticator code, over HTTPS, on this host and the VPN only (E17-S01); no panels or controls yet |
+| `macro/` `orchestrator/` `notifier/` | **Entrypoint only** | a `__main__` that exits 69 naming the story that builds it |
 
 **What stands between this and a paper session:** the AI review and the
 `Recommendation` emitter (E13-S03/S04, on the AI client E10-S01 built); a
@@ -227,7 +228,7 @@ exit at start with code 69 and a line naming the story that builds them.
 | `macro-svc` | News and macro into the market context | No | small (news triage) |
 | `premarket-job` | Pre-market analysis, scoring, the daily plan | No | top (daily thesis) |
 | `strategy-svc` | Registry and validation (off the critical path) | No | top |
-| `api-server` | Dashboard and controls, bound to 127.0.0.1 | Proxies | - |
+| `api-server` | Dashboard and controls, on 127.0.0.1 and the WireGuard address only | Proxies | - |
 | `notifier` | Telegram alerts, one recipient | No | - |
 | `timescaledb`, `redis`, `prometheus`, `grafana` | Storage, messaging, metrics, dashboards | - | - |
 
@@ -294,8 +295,9 @@ the three halt latches (no expiry, ever), slot locks.
 - **Secrets:** held only in `SecretString`, which renders as `***` in every way
   Python can print it; logs are scrubbed by a redactor that is tested with
   real-shaped tokens; the `.env` file is never committed.
-- **Network:** the core network has no internet route; the dashboard binds to
-  127.0.0.1; egress is allow-listed (E23-S03 verifies all of this on the host).
+- **Network:** the core network has no internet route; the dashboard is on 127.0.0.1
+  and the WireGuard address only, over HTTPS (ADR-0002); egress is allow-listed
+  (E23-S03 verifies all of this on the host).
 - **News is untrusted input:** sanitised, then read only through a structured AI
   call with bounded fields (E08-S03, E08-S05).
 - **The repository is public**, so nothing secret or personal belongs in it.

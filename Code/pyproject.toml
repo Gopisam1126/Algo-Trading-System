@@ -15,7 +15,7 @@ readme = "README.md"
 # Thirteen packages were declared here for services that do not exist yet -
 # the AI layer, the dashboard, a scheduler - so every image shipped, and every
 # audit had to triage, web frameworks that never ran. They are extras now,
-# named after the service that will import them (`pip install .[api]`), and
+# named after the service that will import them (`pip install .[notify]`), and
 # move back the day that service's code does. Removed outright, with nothing
 # planned to import them: pydantic-settings, python-dateutil (still arrives
 # through kiteconnect), tenacity, uvloop.
@@ -84,6 +84,20 @@ dependencies = [
     # version it sends, so crossing either is its own change with its own tests.
     "anthropic>=0.121.0,<1",
 
+    # --- Dashboard ---
+    # api-server's pages and login (E17-S01). Floors at the versions the login
+    # was tested on: it is what stands in front of the kill switch. uvicorn
+    # without [standard] - its parser and its loop would be ones nothing here
+    # tested - and starlette, h11 and cryptography by name, because api/ imports
+    # them.
+    "fastapi>=0.141",
+    "starlette>=1.6",
+    "uvicorn>=0.52",
+    "h11>=0.16",
+    "jinja2>=3.1",
+    "webauthn>=3.0",
+    "cryptography>=50.0",
+
     # --- Ops ---
     "structlog>=24.4",
     "prometheus-client>=0.21",
@@ -92,14 +106,7 @@ dependencies = [
 [project.optional-dependencies]
 # One extra per PLANNED service, installed with it and moved into
 # `dependencies` the day its code imports them (ENG-039). constraints.txt keeps
-# their pins, so `pip install -c constraints.txt .[api]` is still reproducible.
-api = [                                     # E19: the dashboard and its auth
-    "fastapi>=0.115",
-    "uvicorn[standard]>=0.31",
-    "jinja2>=3.1",
-    "python-multipart>=0.0.12",
-    "webauthn>=2.2",
-]
+# their pins, so `pip install -c constraints.txt .[notify]` is still reproducible.
 scheduler = ["apscheduler>=3.10"]           # the orchestrator's daily jobs
 notify = ["httpx>=0.27"]                    # the notifier's Telegram calls
 # Migrations run from the HOST (`make migrate`), never from the image, which

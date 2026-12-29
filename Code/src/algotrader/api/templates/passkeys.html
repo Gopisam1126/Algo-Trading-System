@@ -1,0 +1,32 @@
+{% extends "shell.html" %}
+{% block title %}Passkeys{% endblock %}
+{% block content %}
+<h1>Passkeys</h1>
+{% if passkeys %}
+<table>
+<thead><tr><th scope="col">Device</th><th scope="col">Registered</th><th scope="col">Last used</th><th scope="col">Id</th></tr></thead>
+<tbody>
+{% for p in passkeys %}
+<tr>
+<td>{{ p.label }}{% if not p.genuine %} <strong>(not registered by this service: it cannot sign in)</strong>{% endif %}</td>
+<td>{{ p.created_at | ist }}</td>
+<td>{% if p.last_used_at %}{{ p.last_used_at | ist }}{% else %}never{% endif %}</td>
+<td><code>{{ p.fingerprint }}</code></td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p>None yet. Until one is registered, the authenticator code is the only way in.</p>
+{% endif %}
+<h2>Add this device</h2>
+<p>Run <code>python -m algotrader.api.manage enrol</code> on the host. It prints a code that works once, for ten minutes.</p>
+<p id="message" role="alert"></p>
+<form id="enrol" autocomplete="off">
+<label for="label">Name for this device</label>
+<input id="label" name="label" maxlength="64" required>
+<label for="enrolment-code">Code from the host</label>
+<input id="enrolment-code" name="code" autocapitalize="characters" maxlength="16" required>
+<button type="submit">Add a passkey</button>
+</form>
+{% endblock %}
