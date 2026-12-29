@@ -81,7 +81,7 @@ def test_the_exceptions_are_still_declared() -> None:
 def test_the_planned_service_packages_are_extras_not_runtime() -> None:
     project = tomllib.loads((CODE / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     extras = project["optional-dependencies"]
-    for extra, package in (("api", "fastapi"), ("scheduler", "apscheduler")):
+    for extra, package in (("notify", "httpx"), ("scheduler", "apscheduler")):
         assert any(_norm(d).startswith(package) for d in extras[extra]), (extra, package)
         assert package not in _runtime(), package
 

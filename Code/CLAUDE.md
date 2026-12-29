@@ -170,10 +170,17 @@ will not tell you:
   static IP (B6) and two written answers from Zerodha - B1, the Algo-ID
   tagging (reopened 16 Nov 2026 by audit LEG-001), and B10, hosting (HAL-001).
   See Blockers, below.
-- **One process runs:** `python -m algotrader.execution` (E23-S08) builds the
+- **Two processes run.** `python -m algotrader.execution` (E23-S08) builds the
   execution service from validated configuration, trades paper, and refuses
-  LIVE until a broker session can reach it (E02-S01). Every other service's
-  `__main__` exits 69, naming the story that builds it.
+  LIVE until a broker session can reach it (E02-S01). `python -m algotrader.api`
+  (E17-S01) serves the dashboard's login and shell, and refuses without its
+  certificate, secrets and WireGuard address. Every other service's `__main__`
+  exits 69, naming the story that builds it.
+- **A dashboard route is private by doing nothing**: `api/gate.py` wraps the
+  application and lets through a live session, or a path in `gate.PUBLIC`. It
+  asks once, when a request starts, so a stream must ask again and end with the
+  session; `api/connections.py` cuts any answer after 30 s. No inline script or
+  style: the policy blocks it, and a test looks.
 - **A gateway is not a trading system**, and E15-S04's rule is the one to hold
   onto: a position without a live stop must not survive a cycle.
 

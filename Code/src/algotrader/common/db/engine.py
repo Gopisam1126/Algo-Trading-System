@@ -20,7 +20,7 @@ from __future__ import annotations
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+from algotrader.common.db import limits
 from algotrader.common.db.eventloop import configure_event_loop_policy
 
 if TYPE_CHECKING:
@@ -37,7 +38,9 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 
-def create_engine(config: DatabaseConfig, password: str | None = None) -> AsyncEngine:
+def create_engine(
+    config: DatabaseConfig, password: str | None = None, *, answer_within: float | None = None
+) -> AsyncEngine:
     """Build the async engine from configuration.
 
     ``configure_event_loop_policy()`` is called first and is not optional on
@@ -49,8 +52,17 @@ def create_engine(config: DatabaseConfig, password: str | None = None) -> AsyncE
     cancel. A client-side timeout abandons the query while the server keeps
     executing it, so the load stays and the connection is unusable until it
     finishes. The server-side setting actually stops the work.
+
+    ``answer_within`` is for a service whose answers someone waits for: a wait on
+    one of its connections can then be ended, and a dead one is noticed, in about
+    that many seconds (``limits.py``). It does not end a wait by itself.
     """
     configure_event_loop_policy()
+    options = f"-c statement_timeout={config.statement_timeout_ms}"
+    limited: dict[str, Any] = {}
+    if answer_within is not None:
+        options += f" {limits.server_options(answer_within)}"
+        limited = limits.connect_args(answer_within)
 
     return create_async_engine(
         config.dsn(password),
@@ -60,13 +72,16 @@ def create_engine(config: DatabaseConfig, password: str | None = None) -> AsyncE
         pool_recycle=config.pool_recycle_seconds,
         echo=config.echo_sql,
         connect_args={
-            "options": f"-c statement_timeout={config.statement_timeout_ms}",
+            "options": options,
             "application_name": "algotrader",
+            **limited,
         },
     )
 
 
-async def open_service_engine(config: DatabaseConfig, password: str | None = None) -> AsyncEngine:
+async def open_service_engine(
+    config: DatabaseConfig, password: str | None = None, *, answer_within: float | None = None
+) -> AsyncEngine:
     """The engine a SERVICE uses: refused unless its login cannot rewrite the record.
 
     :func:`create_engine` plus :func:`~algotrader.common.db.privilege.require_least_privilege`
@@ -81,7 +96,7 @@ async def open_service_engine(config: DatabaseConfig, password: str | None = Non
     """
     from algotrader.common.db.privilege import require_least_privilege
 
-    engine = create_engine(config, password)
+    engine = create_engine(config, password, answer_within=answer_within)
     try:
         async with engine.connect() as conn:
             await require_least_privilege(conn)

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block body %}
+<header>
+<nav aria-label="Main">
+<a href="/">Dashboard</a>
+<a href="/passkeys">Passkeys</a>
+</nav>
+<button type="button" hx-post="/logout" hx-target="#signing-out">Sign out</button>
+</header>
+<p id="signing-out" role="alert"></p>
+<main>
+{% block content %}{% endblock %}
+</main>
+<footer>Signed in by {{ session.method }} on {{ session.created_at | ist }}. This session ends on {{ session.expires_at | ist }}.</footer>
+{% endblock %}

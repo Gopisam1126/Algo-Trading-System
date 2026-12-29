@@ -343,13 +343,12 @@ FIXED_FLOORS: dict[str, tuple[int, ...]] = {
 }
 
 #: Of FIXED_FLOORS, the packages every install carries - twisted arrives with
-#: kiteconnect, which imports it unconditionally. pyasn1 arrived only with
-#: webauthn, which moved to the `api` extra with ENG-039 (18 Nov 2026): CI's
-#: install no longer has it, and an absent package carries no advisory. It
-#: must still be at the floor WHERE installed, and its constraints pin is
-#: held below for whoever installs `.[api]`. (CI Run 152 failed on asserting
-#: an absent package was installed - found reproducing CI's exact install.)
-ALWAYS_INSTALLED: frozenset[str] = frozenset({"twisted"})
+#: kiteconnect, which imports it unconditionally, and pyasn1 with webauthn,
+#: which was an extra from ENG-039 (18 Nov 2026) until the dashboard was built
+#: (E17-S01). A package not named here must still be at the floor WHERE
+#: installed. (CI Run 152 failed on asserting an absent package was installed -
+#: found reproducing CI's exact install.)
+ALWAYS_INSTALLED: frozenset[str] = frozenset({"pyasn1", "twisted"})
 
 #: The module each subsystem's advisory is actually in — imported by the
 #: control to prove the probe would see it.

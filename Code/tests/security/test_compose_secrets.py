@@ -41,6 +41,9 @@ OWNERS: dict[str, set[str]] = {
     "NEWS_API_KEY": {"macro-svc", "premarket-job"},
     "GRAFANA_PASSWORD": {"grafana"},
     "POSTGRES_PASSWORD": {"timescaledb"},  # the OWNER's password: migrations only
+    # E17-S01: with the session secret another service could write itself a
+    # session (all nine share one database login), or register its own passkey.
+    "DASHBOARD_": {"api-server"},
 }
 
 #: The settings each third-party image may receive, and nothing else.
@@ -108,6 +111,11 @@ class TestEveryContainerGetsOnlyItsOwnSecrets:
         test above."""
         carried = _carried(_services()["execution-svc"])
         assert {"KITE_API_KEY", "KITE_API_SECRET", "KITE_USER_ID"} <= carried
+
+    def test_the_dashboard_has_what_its_login_rests_on(self) -> None:
+        """The same control, for api-server (E17-S01)."""
+        carried = _carried(_services()["api-server"])
+        assert {"DASHBOARD_SESSION_SECRET", "DASHBOARD_TOTP_SECRET"} <= carried
 
     @pytest.mark.parametrize("name", sorted(DATASTORE_ENV))
     def test_a_datastore_or_monitoring_image_gets_only_its_own_settings(self, name: str) -> None:
@@ -179,6 +187,9 @@ class TestWhatComposeActuallyRenders:
         "TELEGRAM_BOT_TOKEN": {"notifier"},
         "NEWS_API_KEY": {"macro-svc", "premarket-job"},
         "FYERS_SECRET_KEY": set(),
+        "DASHBOARD_SESSION_SECRET": {"api-server"},
+        "DASHBOARD_TOTP_SECRET": {"api-server"},
+        "DASHBOARD_TLS_KEY_PASSWORD": {"api-server"},
     }
     #: A distinct placeholder per variable, BUILT from its name so the repository's
     #: secret scanner never sees a `"..._API_KEY": "<value>"` literal here (gitleaks

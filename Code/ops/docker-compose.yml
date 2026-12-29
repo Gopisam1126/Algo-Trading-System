@@ -24,9 +24,10 @@
 # remaining task; until it is built execution-svc refuses LIVE, naming it
 # (E23-S08), and market-ingest is not built.
 #
-# The dashboard binds to 127.0.0.1 only.  Reach it over WireGuard or an SSH
-# tunnel — a dashboard not reachable from the internet cannot be attacked
-# from the internet, and that single decision removes most of the surface.
+# The dashboard is published on 127.0.0.1 and on this host's WireGuard address,
+# and nowhere else (E17-S01, OQ-1).  A dashboard not reachable from the internet
+# cannot be attacked from the internet, and that single decision removes most
+# of the surface.  tests/security/test_compose_dashboard.py holds it.
 # ===========================================================================
 
 name: algotrader
@@ -145,9 +146,50 @@ services:
   api-server:
     <<: *app
     command: python -m algotrader.api
-    restart: "no"                      # not built: exits 69 naming its story (E23-S08)
-    networks: [core]
-    ports: ["127.0.0.1:8080:8080"]       # localhost ONLY — never 0.0.0.0
+    # It keeps x-common's `restart: unless-stopped` although it refuses to start
+    # until its settings are filled in.  The halt will be on this page (E14-S12),
+    # so it must come back by itself after a fault.  The price is that refusal in
+    # the log again, after a wait Docker doubles up to a minute.
+    #
+    # A stop gives the requests on their way 5 s and their audit entries 5 more
+    # (api/service.py, api/login.py), and Docker's default would end it at 10.
+    # An entry is on disk by then, and lands at the next start.
+    #
+    # Docker publishes no port from an `internal: true` network (QA-E23-06), so
+    # the dashboard has a second one of its own.  api-server listens on its
+    # address there and nowhere else, so nothing on `core` can open the login.
+    stop_grace_period: 30s
+    networks:
+      core:
+      dashboard: {ipv4_address: &dashboard-address 172.30.253.2}
+    # Two addresses, never 0.0.0.0.  api-server refuses to start if the variable
+    # is not a private address; 127.0.0.2 is this host itself, for a machine
+    # with no VPN.  The host owes this two things, both in DEPLOYMENT.md §6:
+    # WireGuard up before Docker, and a rule that drops the VPN address arriving
+    # on any other network card, where Docker would forward it too.
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "${DASHBOARD_WIREGUARD_ADDRESS:-127.0.0.2}:8080:8080"
+    environment:
+      <<: *app-env
+      DASHBOARD_HOSTNAME: ${DASHBOARD_HOSTNAME:-}
+      DASHBOARD_WIREGUARD_ADDRESS: ${DASHBOARD_WIREGUARD_ADDRESS:-}
+      DASHBOARD_WIREGUARD_INTERFACE: ${DASHBOARD_WIREGUARD_INTERFACE:-}
+      DASHBOARD_CONTAINER_ADDRESS: *dashboard-address
+      DASHBOARD_TLS_DIR: /run/dashboard-tls
+      DASHBOARD_SESSION_SECRET: ${DASHBOARD_SESSION_SECRET:-}
+      DASHBOARD_TOTP_SECRET: ${DASHBOARD_TOTP_SECRET:-}
+      DASHBOARD_TLS_KEY_PASSWORD: ${DASHBOARD_TLS_KEY_PASSWORD:-}
+    volumes:                             # x-app's two again: a merge is shallow
+      - ../config:/app/config:ro
+      - app-data:/app/data
+      - ${DASHBOARD_TLS_DIR:-dashboard-tls}:/run/dashboard-tls:ro
+    deploy:
+      resources:
+        # One owner uses 110 MiB.  The 256 connections it takes at most need 265,
+        # whatever is done with them (measured 28 Dec 2026, api/connections.py).
+        # A crowd on the login page starves this service only.
+        limits: {cpus: "1.0", memory: 512M}
 
   notifier:
     <<: *app
@@ -259,6 +301,13 @@ services:
 networks:
   core:
     internal: true          # NO internet access — the key containment control
+  dashboard:                # api-server alone; not internal, or no port is published
+    driver_opts:
+      # No address translation out, so no connection leaves.  Names still
+      # resolve, and Docker Desktop translates anyway (both tried, 27 Dec 2026).
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+    ipam:
+      config: [{subnet: 172.30.253.0/29}]
   broker-egress:            # egress-filter to broker hosts at the firewall
   ai-egress:                # egress-filter to api.anthropic.com
   data-egress:              # egress-filter to news / market-data providers
@@ -270,3 +319,4 @@ volumes:
   prom-data:
   grafana-data:
   app-data:
+  dashboard-tls:            # empty unless filled by hand; DASHBOARD_TLS_DIR replaces it

@@ -541,6 +541,7 @@ class TestEveryTableHasDeliberateGrants:
         from algotrader.common.db.models import (
             APPEND_ONLY_TABLES,
             LIFECYCLE_COLUMNS,
+            LOGIN_TABLES,
             MUTABLE_TABLES,
             READ_ONLY_TABLES,
         )
@@ -550,6 +551,7 @@ class TestEveryTableHasDeliberateGrants:
             set(APPEND_ONLY_TABLES),
             set(LIFECYCLE_COLUMNS),
             set(READ_ONLY_TABLES),
+            set(LOGIN_TABLES),
         ]
         assert set.union(*categories) == self._model_tables()
         assert sum(len(c) for c in categories) == len(self._model_tables()), "a table is in two"
@@ -562,6 +564,29 @@ class TestEveryTableHasDeliberateGrants:
 
         for table, columns in LIFECYCLE_COLUMNS.items():
             assert self._granted(conn, table) == {"SELECT", "INSERT"}, table
+            updatable = {
+                r[0]
+                for r in conn.execute(
+                    """
+                    SELECT column_name FROM information_schema.column_privileges
+                    WHERE table_name = %s AND grantee = 'algotrader_app'
+                      AND privilege_type = 'UPDATE'
+                    """,
+                    (table,),
+                ).fetchall()
+            }
+            assert updatable == set(columns), table
+
+    def test_login_tables_hold_exactly_the_rights_they_declare(
+        self, conn: psycopg.Connection
+    ) -> None:
+        """E17-S01: the login guard cannot be reset by replacing its row, nor a
+        session's expiry moved - both are rights the application does not have."""
+        from algotrader.common.db.models import LOGIN_TABLES
+
+        assert len(LOGIN_TABLES) == 4
+        for table, (rights, columns) in LOGIN_TABLES.items():
+            assert self._granted(conn, table) == set(rights), table
             updatable = {
                 r[0]
                 for r in conn.execute(

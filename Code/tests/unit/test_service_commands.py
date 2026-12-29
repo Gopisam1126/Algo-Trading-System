@@ -37,12 +37,14 @@ COMPOSE = CODE / "ops" / "docker-compose.yml"
 DOCKERFILE = CODE / "ops" / "Dockerfile"
 
 #: ``python -m`` targets that build and run their service.
-COMPOSED: dict[str, str] = {"algotrader.execution": "execution-svc"}
+COMPOSED: dict[str, str] = {
+    "algotrader.api": "api-server",
+    "algotrader.execution": "execution-svc",
+}
 
 #: ``python -m`` targets that refuse: the service each names, and its story.
 NOT_BUILT: dict[str, tuple[str, str]] = {
     "algotrader.orchestrator": ("orchestrator", "E23-S09"),  # also the image CMD
-    "algotrader.api": ("api-server", "E17-S01"),
     "algotrader.notifier": ("notifier", "E19-S01"),
     "algotrader.ingest": ("market-ingest", "E23-S10"),
     "algotrader.signals": ("signal-engine", "E23-S10"),

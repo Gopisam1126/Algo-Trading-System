@@ -78,9 +78,8 @@ def check_python(r: Report) -> None:
 
 
 def check_dependencies(r: Report) -> None:
-    # What the deployed code imports (pyproject `dependencies`, ENG-039). The
-    # dashboard is an EXTRA for a service not built yet, so its absence is not
-    # a failure; TA-Lib is the TEST suite's reference implementation, never the
+    # What the deployed code imports (pyproject `dependencies`, ENG-039).
+    # TA-Lib is the TEST suite's reference implementation, never the
     # "indicator hot path" this once called it.
     required = {
         "pydantic": "core validation",
@@ -93,8 +92,11 @@ def check_dependencies(r: Report) -> None:
         "websockets": "the market feed",
         "kiteconnect": "the broker",
         "anthropic": "the AI client",
+        "fastapi": "the dashboard",
+        "uvicorn": "the dashboard's server",
+        "jinja2": "the dashboard's pages",
+        "webauthn": "the dashboard's passkeys",
     }
-    optional = {"fastapi": "dashboard (extra: api)"}
 
     for mod, why in required.items():
         try:
@@ -102,13 +104,6 @@ def check_dependencies(r: Report) -> None:
             r.ok(f"{mod}", why)
         except ImportError:
             r.fail(f"{mod} not installed", f"needed for {why} - run: make install")
-
-    for mod, why in optional.items():
-        try:
-            __import__(mod)
-            r.ok(f"{mod}", why)
-        except ImportError:
-            r.warn(f"{mod} not installed", why)
 
 
 def check_config(r: Report) -> None:
@@ -652,6 +647,71 @@ def check_secrets(r: Report) -> None:
     check_env_file_permissions(r)
 
 
+def check_dashboard(r: Report) -> None:
+    """The judgement api-server makes before it listens, made on THIS host.
+
+    A container cannot see which device holds the VPN address. This can, so it is
+    the one check, short of a port scan from outside, that notices a network
+    card's address in DASHBOARD_WIREGUARD_ADDRESS (``api/listeners.py``). That is a
+    failure in every mode: compose would publish the login page on that card, and
+    a stranger does not ask what is traded behind it. The rest is a warning
+    outside live mode, like every host requirement above.
+    """
+    section("Dashboard")
+    import os
+    from datetime import UTC, datetime
+    from ipaddress import AddressValueError, IPv4Address
+
+    try:
+        from algotrader.api.listeners import Host
+        from algotrader.api.service import DashboardRefusedError, prepare
+    except ImportError as exc:
+        r.fail("the dashboard cannot be checked", f"{exc} - run: make install")
+        return
+    from algotrader.common.config import load_config
+    from algotrader.common.enums import SystemMode
+    from algotrader.common.secrets import build_provider
+
+    try:
+        live = load_config().system.mode is SystemMode.LIVE
+    except Exception:
+        live = True  # judged as strictly as live
+    flag = r.fail if live else r.warn
+
+    if not any(value for name, value in os.environ.items() if name.startswith("DASHBOARD_")):
+        flag(
+            "dashboard not configured",
+            "no DASHBOARD_ setting in this shell, and doctor does not read .env: DEPLOYMENT.md §6",
+        )
+        return
+    typed = os.environ.get("DASHBOARD_WIREGUARD_ADDRESS", "").strip()
+    try:
+        exposed = Host().on_another_card(IPv4Address(typed))
+    except AddressValueError:
+        exposed = False  # prepare() says what is wrong with it
+    if exposed:
+        r.fail(
+            "the login page would be open outside the VPN",
+            f"DASHBOARD_WIREGUARD_ADDRESS is {typed}, which this host holds on a device that "
+            "is not WireGuard's: compose publishes the page there",
+        )
+    try:
+        ready = prepare(os.environ, build_provider(), Host())
+    except DashboardRefusedError as exc:
+        for reason in exc.reasons:
+            flag("api-server would refuse to start", reason)
+        return
+    r.ok(
+        f"dashboard at {ready.settings.origin}",
+        "on " + ", ".join(str(one.address) for one in ready.listeners),
+    )
+    expiry = f"{ready.certificate.not_after:%d %b %Y}"
+    if ready.certificate.expires_soon(datetime.now(UTC)):
+        r.warn("the dashboard certificate expires soon", expiry)
+    else:
+        r.ok("dashboard certificate", f"until {expiry}")
+
+
 #: The .env this deployment reads - beside this script's project, not in
 #: whatever directory doctor happens to be run from.
 ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
@@ -709,6 +769,7 @@ def main() -> int:
     check_datastores(r)
     check_compliance(r)
     check_secrets(r)
+    check_dashboard(r)
     check_broker_sdk(r)
     check_market_calendar(r, today=_today_ist())
     check_strategies(r)
