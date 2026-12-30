@@ -99,6 +99,7 @@ Full detail in LOW_LEVEL_ARCHITECTURE.md §10.12.
 
 - [ ] `make doctor` exits 0
 - [ ] Prometheus and Grafana reachable; alerts routed to Telegram
+- [ ] The Telegram bot is set up (`DEPLOYMENT.md` §6): its message arrived on the owner's phone, and a message from another person's account got no answer and one masked line in the log
 - [ ] P0 alerts tested — kill switch, unknown position, auth failure
 - [ ] EOD reconciliation runs and reports cleanly - built (E15-S15: final cycle, flat-book verdict, statistics; LOW_LEVEL_ARCHITECTURE.md §8.4); tick when a paper session's verdict is FLAT and its net matches the paper account
 - [ ] Nightly backup verified off-host

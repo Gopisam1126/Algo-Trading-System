@@ -712,6 +712,41 @@ def check_dashboard(r: Report) -> None:
         r.ok("dashboard certificate", f"until {expiry}")
 
 
+def check_notifier(r: Report) -> None:
+    """What the notifier judges before it asks Telegram anything (E19-S01)."""
+    section("Notifications")
+    import os
+
+    try:
+        from algotrader.common.config import load_config
+        from algotrader.common.enums import SystemMode
+        from algotrader.common.secrets import build_provider
+        from algotrader.notifier.service import BOT_TOKEN, CHAT_ID, NotifierRefusedError, prepare
+    except ImportError as exc:
+        r.fail("the Telegram bot cannot be checked", f"{exc} - run: make install")
+        return
+    try:
+        config = load_config()
+    except Exception:
+        r.fail("the Telegram bot cannot be checked", "the configuration is refused, above")
+        return
+    flag = r.fail if config.system.mode is SystemMode.LIVE else r.warn
+    if not (os.environ.get(BOT_TOKEN) or os.environ.get(CHAT_ID)):
+        flag(
+            "Telegram not configured",
+            f"{BOT_TOKEN} and {CHAT_ID} are not in this shell, and doctor does not read .env: "
+            "DEPLOYMENT.md §6",
+        )
+        return
+    try:
+        prepare(config.notifications, build_provider())
+    except NotifierRefusedError as exc:
+        for reason in exc.reasons:
+            flag("the notifier would refuse to start", reason)
+        return
+    r.ok("Telegram bot configured", "whether it works: python -m algotrader.notifier.setup")
+
+
 #: The .env this deployment reads - beside this script's project, not in
 #: whatever directory doctor happens to be run from.
 ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
@@ -770,6 +805,7 @@ def main() -> int:
     check_compliance(r)
     check_secrets(r)
     check_dashboard(r)
+    check_notifier(r)
     check_broker_sdk(r)
     check_market_calendar(r, today=_today_ist())
     check_strategies(r)

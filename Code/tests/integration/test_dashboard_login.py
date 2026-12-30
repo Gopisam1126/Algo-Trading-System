@@ -35,7 +35,6 @@ from sqlalchemy.util import await_only
 from algotrader.api import login as login_module
 from algotrader.api import manage
 from algotrader.api.gate import CSRF_HEADER, LOGIN_COOKIE, SESSION_COOKIE
-from algotrader.api.logbudget import BURST
 from algotrader.api.login import (
     MAX_ENROLMENT_ATTEMPTS,
     MAX_PASSKEYS,
@@ -57,6 +56,7 @@ from algotrader.common.db.engine import (
     unit_of_work,
 )
 from algotrader.common.db.models import REJECTION_OUTCOMES, DecisionLog
+from algotrader.common.logbudget import BURST
 from algotrader.common.secrets import SecretString
 from tests.dashboard import (
     Browser,

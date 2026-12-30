@@ -2752,10 +2752,10 @@ stage, latency, and rejection reason.
 `P0` `Phase 3` `🔴` `SEC` · **1.5 days**
 
 **Tasks**
-- [ ] Bot setup with token from secrets
-- [ ] **Respond only to one hard-configured chat ID** — ignore and log all others
-- [ ] **Single recipient enforced** (config validation already does this)
-- [ ] Message templating
+- [x] Bot setup with token from secrets
+- [x] **Respond only to one hard-configured chat ID** — ignore and log all others
+- [x] **Single recipient enforced** (in the configuration, and in the bot: one private chat)
+- [x] Message templating
 
 **Acceptance**
 - 🔴 A message from any other chat ID is ignored and logged

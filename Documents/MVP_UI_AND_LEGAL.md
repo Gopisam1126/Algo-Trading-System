@@ -151,7 +151,7 @@ This is the most commonly misunderstood boundary, and it's easy to cross acciden
 - Managing anyone else's account, even informally, even for free
 - Publishing the AI's trade rationales publicly in a way that reads as recommendations
 
-**The system design implication:** the alert/notification layer must be **single-recipient by construction**. No broadcast channels, no group chats, no public webhooks. This is enforced in config validation (§9.5): `notifications.recipients` holds at most one entry (`max_length=1`), so a configuration naming two does not load. *(Corrected 21 Nov 2026, audit ENG-016: this said the notifier refuses to start unless a `family_accounts` block is present. No such exception exists, and the notifier itself is not built.)*
+**The system design implication:** the alert/notification layer must be **single-recipient by construction**. No broadcast channels, no group chats, no public webhooks. This is enforced in config validation (§9.5): `notifications.recipients` holds at most one entry (`max_length=1`), so a configuration naming two does not load. *(Corrected 21 Nov 2026, audit ENG-016: this said the notifier refuses to start unless a `family_accounts` block is present. No such exception exists.)* *(As built, E19-S01, 30 Dec 2026: the bot has one recipient, `TELEGRAM_CHAT_ID`, which must be a private chat with one person. A group, a channel or an @name is refused, and a second name in `notifications.recipients` is refused too.)*
 
 **A subtle trap:** Research Analyst regulations impose personal trading restrictions on registered analysts — no trading in a recommended security for 30 days before and 5 days after publishing. If you ever *do* register or publish, your own algo becomes entangled in those windows. Staying purely personal keeps this entirely out of scope.
 
@@ -191,7 +191,7 @@ Brokerage, STT, GST on brokerage, exchange transaction charges, SEBI turnover fe
 | L-3 | Static IP verification at startup — refuse to start if the egress IP doesn't match config | Prevents accidental non-compliant operation after an infra change | **Partial** - live mode refuses to load without `system.static_ip`, and `doctor` compares the actual egress IP; refusing to START on a mismatch needs an entrypoint (E21-S02 remainder, E23-S03) |
 | L-4 | Daily re-auth with audit trail | SEBI session rule | **Built, unexercised** - the re-auth schedule exists (E02-S02); a real login needs credentials (B5) |
 | L-5 | Immutable decision log with hash chaining | Regulatory record-keeping + tax substantiation | **Built** - hash-chained `decision_log`, anchored to genesis and an off-host head, append-only for the service login |
-| L-6 | Single-recipient notification enforcement | Prevents accidental drift into advisory territory | **Built in config** (`recipients` at most one); the notifier is planned |
+| L-6 | Single-recipient notification enforcement | Prevents accidental drift into advisory territory | **Built** - `recipients` holds at most one, and the bot knows one private chat (E19-S01) |
 | L-7 | Charge-level fill accounting | Tax computation accuracy | **Partial** - `execution/charges.py` computes Zerodha's charges for the day's loss figure; per-fill accounting against a contract note is planned |
 | L-8 | Tax report generator (speculative turnover, P&L, expenses, carry-forward) | ITR-3 preparation | **Planned** - not built |
 | L-9 | Compliance self-check panel in admin UI | One screen showing every constraint's live status | **Planned** - the dashboard has a login and a shell (E17-S01) and no admin pages; `doctor` reports the same constraints from the command line |
@@ -963,6 +963,12 @@ Held 2h 31m · Day total ▲ +₹4,280
 - **No sensitive data in messages** — no account numbers, no credentials, no absolute capital where a percentage will do. Telegram is a third party.
 - **Single recipient enforced** (L-6).
 
+*As built (E19-S01, 30 Dec 2026):* the bot, its one recipient and its message templates.
+Nothing in §10.1 or §10.2 is sent or obeyed yet: alerts and approvals are E19-S03,
+commands E19-S04, the budgets E19-S05. Until there are commands the bot answers every
+message from the owner with "Nothing was done", because silence after "stop" could be
+taken for a stop.
+
 ---
 
 ## 11. UI Security
@@ -984,6 +990,8 @@ The web UI is the highest-value target in the system — it can halt trading and
 | **Telegram binding** | Bot responds only to one hard-configured chat ID; every other sender is ignored and logged |
 
 *As built (E17-S01, 24 Dec 2026):* the first four rows and the CSP. Sessions last 12 hours at most (NIST SP 800-63B rev. 3, AAL2). Rate limiting is the login's lock - five failures, 15 minutes - and nothing per endpoint. Re-authentication for dangerous actions comes with the actions (E17-S03 onward); read-only mode has no story. A login attempt is audited; the other UI actions do not exist yet.
+
+*As built (E19-S01, 30 Dec 2026):* the Telegram binding. An update counts as the owner's only when its chat and its sender are both `TELEGRAM_CHAT_ID`. Any other gets no reply, and is logged with the last two characters of its chat id. The bot asks for updates by long polling, so there is no webhook and no port. If someone else waits for the same bot's updates, Telegram answers 409 Conflict and the bot tells the owner that the token has leaked; a reader that never waits causes no conflict, and is not seen.
 
 **The most valuable control on this list is the first one.** A dashboard that isn't reachable from the internet cannot be attacked from the internet. Everything else is defence in depth behind that.
 

@@ -40,12 +40,12 @@ DOCKERFILE = CODE / "ops" / "Dockerfile"
 COMPOSED: dict[str, str] = {
     "algotrader.api": "api-server",
     "algotrader.execution": "execution-svc",
+    "algotrader.notifier": "notifier",
 }
 
 #: ``python -m`` targets that refuse: the service each names, and its story.
 NOT_BUILT: dict[str, tuple[str, str]] = {
     "algotrader.orchestrator": ("orchestrator", "E23-S09"),  # also the image CMD
-    "algotrader.notifier": ("notifier", "E19-S01"),
     "algotrader.ingest": ("market-ingest", "E23-S10"),
     "algotrader.signals": ("signal-engine", "E23-S10"),
     "algotrader.macro": ("macro-svc", "E09-S07"),
@@ -144,6 +144,16 @@ def test_the_composed_command_refuses_a_missing_config() -> None:
     done = _run("algotrader.execution", {**os.environ, "ALGOTRADER_CONFIG": "no/such.yaml"})
     assert done.returncode == EXIT_REFUSED
     assert "the configuration is refused: config file not found" in done.stdout + done.stderr
+
+
+def test_the_notifier_refuses_without_its_token_and_its_recipient() -> None:
+    """Both at once, so that setting it up takes one restart and not two (E19-S01)."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("TELEGRAM_")}
+    done = _run("algotrader.notifier", env)
+    said = done.stdout + done.stderr
+    assert done.returncode == EXIT_REFUSED, said
+    assert "notifier refused to start: TELEGRAM_BOT_TOKEN is not set" in said
+    assert "TELEGRAM_CHAT_ID is not set" in said and "Traceback" not in said
 
 
 def test_a_service_not_built_is_not_restarted_and_a_built_one_is() -> None:

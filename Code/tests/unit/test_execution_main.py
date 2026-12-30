@@ -35,7 +35,6 @@ CODE = Path(__file__).resolve().parents[2]
 #: Each refusing command's module and the service it names.
 REFUSING = {
     "algotrader.orchestrator.__main__": "orchestrator",
-    "algotrader.notifier.__main__": "notifier",
     "algotrader.ingest.__main__": "market-ingest",
     "algotrader.signals.__main__": "signal-engine",
     "algotrader.macro.__main__": "macro-svc",

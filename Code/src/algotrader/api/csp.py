@@ -13,7 +13,7 @@ dropping it. Violations would then still be blocked and no longer logged.
 reports without the page's CSRF token, and the login page itself can be the one
 violated - so anything can be posted to it. :func:`describe` keeps five named
 fields, drops every query string (a blocked URL can carry a token), and redacts,
-escapes and then cuts each. The lines are budgeted (``logbudget.py``).
+escapes and then cuts each. The lines are budgeted (``common/logbudget.py``).
 """
 
 from __future__ import annotations

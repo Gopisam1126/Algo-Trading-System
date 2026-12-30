@@ -426,6 +426,25 @@ def redact(text: str) -> str:
     return _redactor._scrub_text(text)
 
 
+#: How much of a long text :func:`redact_start` reads, and how much of the end of
+#: that it drops: more than a key's length.
+_MAX_READ = 8192
+_MAX_KEY = 512
+
+
+def redact_start(text: str) -> str:
+    """The start of a text of any length, redacted, for a caller that will cut it.
+
+    Redaction comes BEFORE the cut: half a key no longer looks like one, and up to
+    85 of a key's 107 characters stayed in a line (E10-S01). Redacting a very long
+    text would hold the event loop, so only its start is read, and the end of that
+    start, where a key may be cut in half, is dropped.
+    """
+    if len(text) <= _MAX_READ:
+        return redact(text)
+    return redact(text[:_MAX_READ])[:-_MAX_KEY]
+
+
 def configure_logging(
     *,
     level: str = "INFO",

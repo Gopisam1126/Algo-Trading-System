@@ -44,9 +44,9 @@ from algotrader.api.gate import (
     Gate,
 )
 from algotrader.api.keyring import Keyring
-from algotrader.api.logbudget import BURST, SECONDS_PER_LINE, LogBudget, budgeted
 from algotrader.api.login import PasskeyFacts, Refused, Session, SignedIn
 from algotrader.api.settings import DashboardSettings
+from algotrader.common.logbudget import BURST, SECONDS_PER_LINE, LogBudget, budgeted
 from algotrader.common.secrets import SecretString
 from tests.dashboard import HOSTNAME, MORNING, Browser, Reply, fresh_key, in_process
 

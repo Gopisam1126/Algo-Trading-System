@@ -174,8 +174,8 @@ Built and tested as components (counts: the latest CI run; it must say
 **Empty (`__init__.py` only):** none, since E10-S01 built the client in `ai/`.
 **Entrypoint only** - a `__main__`
 that exits 69 naming the story that builds it: `orchestrator/` (E23-S09),
-`notifier/` (E19-S01), `macro/` (E09-S07) - and `api/` until E17-S01 built the
-dashboard's login (24 Dec 2026). `premarket/` holds the base universe
+`macro/` (E09-S07) - and `api/` until E17-S01 built the dashboard's login (24 Dec
+2026), `notifier/` until E19-S01 built the Telegram bot (30 Dec 2026). `premarket/` holds the base universe
 loader (E07-S01), the bhavcopy (E03-S01), the surveillance roster (E04-S01, S02) and
 the F&O ban list (E04-S03), the CAS scope (E04-S05), the price bands
 (E04-S04), the corporate actions and earnings flag (E04-S06), the stored-bar
@@ -1855,6 +1855,26 @@ E24) records each. The shapes worth remembering, because each passed QA:
   and the limit it was written for had never been met. Another stayed green with its limit
   taken out, because a longer one behind it ended the wait in time. A test of a limit
   checks that the end came at the limit, and moves the others away (E17-S01).
+- **"A 409 shows that the token has leaked, so no 409 shows that it has not."** The Bot
+  API's documentation says no more than that two readers conflict. Its source does: a
+  request that waits ends the older one that waits, and one with `timeout=0` ends
+  nothing. Whoever looks in once a minute is never seen. What an alarm cannot see is
+  written where the alarm is explained (E19-S01).
+- **"`cancel()` ends a task."** It asks. Python 3.11's `asyncio.wait_for` drops the
+  request when what it waits for ends in the same pass, and redis-py sends every command
+  through it: 1 stop in 40 waited for a Redis that did not answer. The dashboard had the
+  same line, and its tests were green. Two earlier stories had each written the cure
+  down in a function of their own; a third copy was about to be made. It is one function
+  now, `common/tasks.py` (E19-S01).
+- **"The heartbeat says no answer, so Telegram is down."** The bot asked with a wait of 25
+  seconds, and on a quiet evening the first answer comes when the wait is over. The first
+  request after trouble does not wait (E19-S01).
+- **"The last update's number is the highest."** After a quiet week Telegram goes on from
+  a random number, which can be lower. An offset that only grows would be given the same
+  updates again for ever (E19-S01).
+- **"Telegram's text is only text."** Its apps make a link of anything that looks like an
+  address, an `@name` or a `/command`. A broker's error text could put a link in a
+  message the owner trusts; inside `<code>` none is made (E19-S01).
 
 ### What the whole-system audit checked and did not break
 

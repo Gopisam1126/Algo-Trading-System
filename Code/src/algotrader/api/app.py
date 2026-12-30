@@ -31,7 +31,6 @@ from algotrader.api.assets import Asset
 from algotrader.api.csp import REPORT_PATH, describe
 from algotrader.api.gate import LOGIN_COOKIE, LOGIN_PATH, SESSION_COOKIE, Gate
 from algotrader.api.keyring import Keyring
-from algotrader.api.logbudget import LogBudget
 from algotrader.api.login import (
     SESSION_LIFETIME,
     EnrolmentRefusedError,
@@ -41,6 +40,7 @@ from algotrader.api.login import (
 )
 from algotrader.api.settings import DashboardSettings
 from algotrader.common.calendar import IST
+from algotrader.common.logbudget import LogBudget
 
 __all__ = ["build_app"]
 

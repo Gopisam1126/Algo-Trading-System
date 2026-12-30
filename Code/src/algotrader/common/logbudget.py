@@ -3,9 +3,10 @@
 Requests are free, and many kinds reach the log before anyone has signed in: a CSP
 report, an attempt while login is locked, a refusal of the gate's, a request that
 fails (with its whole traceback, for as long as the database is down), one that
-uvicorn cannot read. Without a bound, whoever can open the port can fill the disk
-and bury the line that matters. Each kind has its own: ten at once, then one every
-six seconds, and the next line written says how many were not.
+uvicorn cannot read. So does a message to the Telegram bot, which anyone may write
+to (E19-S01). Without a bound, whoever can open the port can fill the disk and bury
+the line that matters. Each kind has its own: ten at once, then one every six
+seconds, and the next line written says how many were not.
 """
 
 from __future__ import annotations

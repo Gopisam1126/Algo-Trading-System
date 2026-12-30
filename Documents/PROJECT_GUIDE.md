@@ -133,7 +133,8 @@ refuses LIVE (E23-S08); every other service exits at start, naming its story.
 | `premarket/` | Components | the base universe (Nifty 50/100/200/500, F&O stocks or a custom list); NSE's daily files - bhavcopy as daily bars, surveillance (ASM/GSM, T2T), F&O ban, closing-auction scope, price bands, index closes - each archived and loaded per trade date; the stored-bar check; sectors; relative strength; the Tradeability Score, the ranked shortlist and their explanation; the pipeline's frame - stages with deadlines that checkpoint and resume (E11-S01) - with no stage plugged in yet |
 | `ai/` | Components | the Claude client: one call, one typed result, a time limit on every call (E10-S01); no prompts, schemas or caller yet |
 | `api/` | **Composed** - `python -m algotrader.api` | the dashboard's login and shell: a passkey or an authenticator code, over HTTPS, on this host and the VPN only (E17-S01); no panels or controls yet |
-| `macro/` `orchestrator/` `notifier/` | **Entrypoint only** | a `__main__` that exits 69 naming the story that builds it |
+| `notifier/` | **Composed** - `python -m algotrader.notifier` | the Telegram bot: it writes to the owner's private chat and listens to no other (E19-S01); no alerts or commands yet |
+| `macro/` `orchestrator/` | **Entrypoint only** | a `__main__` that exits 69 naming the story that builds it |
 
 **What stands between this and a paper session:** the AI review and the
 `Recommendation` emitter (E13-S03/S04, on the AI client E10-S01 built); a
@@ -215,9 +216,11 @@ for them.
 
 ### 5.3 Services
 
-`ops/docker-compose.yml` defines thirteen containers on one host. One
-application service runs: `execution-svc`, in paper (E23-S08). The other eight
-exit at start with code 69 and a line naming the story that builds them.
+`ops/docker-compose.yml` defines thirteen containers on one host. Three
+application services run: `execution-svc`, in paper (E23-S08), `api-server`
+(E17-S01) and `notifier` (E19-S01), the last two once their settings are filled
+in. The other six exit at start with code 69 and a line naming the story that
+builds them.
 
 | Service | Job | Trading credentials? | AI tier |
 |---|---|---|---|
@@ -255,7 +258,9 @@ Code/
                  session_context, autonomy, loss_latch, service
     premarket/   universe (base universe), bhavcopy (daily bars from NSE's file)
     ai/          client (the one way a model is called)
-    macro/ orchestrator/ api/ notifier/     (entrypoints that refuse)
+    api/         the dashboard's login and shell
+    notifier/    the Telegram bot
+    macro/ orchestrator/     (entrypoints that refuse)
   config/        system.yaml, strategies/*.yaml, nse_holidays.yaml
   migrations/    Alembic migrations (the schema's history)
   ops/           docker-compose.yml, Dockerfile, Postgres init scripts
@@ -789,7 +794,7 @@ production host.
 | Now | **Kite Connect app, Connect plan (₹500/month)** - API key and secret in `.env` | live data, history, the daily login - goals 1-3 for real |
 | Now | India-region server with a static IP, whitelisted in the Kite developer profile | live orders; the production deployment |
 | Now | Anthropic API key (with a spend limit) | the AI layer |
-| Now | Telegram bot token and chat id | alerts, approvals, the kill switch from a phone |
+| Now | Telegram bot token and chat id (`DEPLOYMENT.md` §6, "The Telegram bot") | the notifier starts; later alerts, approvals and the kill switch from a phone |
 | Now | GitHub 2FA and branch rules | protects PROD |
 | Now | Decisions: capital amount; any earlier backtests; NSE only or BSE too | sizing; the trial count; order routing |
 | Before live | Zerodha's written answers (B1 tagging, B10 hosting); optional counsel; a CA | live mode; tax |

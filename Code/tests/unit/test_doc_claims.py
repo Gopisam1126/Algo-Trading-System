@@ -230,6 +230,6 @@ def test_the_packages_that_only_refuse_are_named_as_such(doc: Path) -> None:
     built nor empty, and the status documents say which ones those are - both
     ways, as for the empty ones."""
     actual = refusing_packages()
-    assert actual, "control: three packages only refuse (orchestrator, notifier, macro)"
+    assert actual, "control: two packages only refuse (orchestrator, macro)"
     assert named_refusing(doc) == actual
     assert not actual & empty_packages()

@@ -170,12 +170,17 @@ will not tell you:
   static IP (B6) and two written answers from Zerodha - B1, the Algo-ID
   tagging (reopened 16 Nov 2026 by audit LEG-001), and B10, hosting (HAL-001).
   See Blockers, below.
-- **Two processes run.** `python -m algotrader.execution` (E23-S08) builds the
+- **Three processes run.** `python -m algotrader.execution` (E23-S08) builds the
   execution service from validated configuration, trades paper, and refuses
   LIVE until a broker session can reach it (E02-S01). `python -m algotrader.api`
   (E17-S01) serves the dashboard's login and shell, and refuses without its
-  certificate, secrets and WireGuard address. Every other service's `__main__`
-  exits 69, naming the story that builds it.
+  certificate, secrets and WireGuard address. `python -m algotrader.notifier`
+  (E19-S01) is the Telegram bot; it refuses without its token and chat id, and its
+  heartbeat says DEGRADED until E19-S03 sends alerts. Every other service's
+  `__main__` exits 69, naming the story that builds it.
+- **To write to the owner, add a `Template`** in `notifier/messages.py`: it redacts,
+  bounds and escapes each value. **To end a task, use `end_task`**
+  (`common/tasks.py`): one `cancel()` can be lost.
 - **A dashboard route is private by doing nothing**: `api/gate.py` wraps the
   application and lets through a live session, or a path in `gate.PUBLIC`. It
   asks once, when a request starts, so a stream must ask again and end with the

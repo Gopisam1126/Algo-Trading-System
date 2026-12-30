@@ -34,7 +34,6 @@ from algotrader.api import assets as assets_module
 from algotrader.api import manage
 from algotrader.api import service as service_module
 from algotrader.api.listeners import HostFacts, Listener, ListenRefusedError
-from algotrader.api.logbudget import BURST
 from algotrader.api.login import DATABASE_SECONDS
 from algotrader.api.service import (
     DashboardRefusedError,
@@ -52,6 +51,7 @@ from algotrader.common.config import AppConfig, load_config
 from algotrader.common.db.privilege import LeastPrivilegeError
 from algotrader.common.entrypoint import EXIT_REFUSED, EXIT_WIRING
 from algotrader.common.health import HEARTBEAT_TTL_SECONDS, ServiceState
+from algotrader.common.logbudget import BURST
 from algotrader.common.secrets import EnvSecretsProvider
 from tests.dashboard import HOSTNAME, MORNING, Clock, fresh_key, fresh_seed, make_ca, write_tls
 

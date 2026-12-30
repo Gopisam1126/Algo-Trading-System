@@ -271,7 +271,8 @@ autonomy:
 # ---------------------------------------------------------------------------
 notifications:
   channels: [telegram]
-  recipients: []                  # MAX 1 — more triggers a validation error
+  recipients: []                  # MAX 1 — more triggers a validation error. Leave it empty:
+                                  # the chat id is personal, and is TELEGRAM_CHAT_ID in .env
   premarket_briefing: true
   trade_alerts: true
   risk_breach_alerts: true

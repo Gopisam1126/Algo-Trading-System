@@ -1600,7 +1600,7 @@ Concretely:
 2. **No secret in a config file.** Config contains a *reference*: `credentials_source: vault://trading/angelone`.
 3. **No secret in logs.** A `RedactingFilter` on the handler `common.logging.configure_logging()` installs on the root logger scrubs any value matching known secret patterns and any value present in the loaded secret set; because every record reaching that handler passes it, third-party library logging is covered too. *(As built. A process that replaces the root handler - running Alembic in-process does - removes it; see audit SEC-012.)*
 4. **No secret in an LLM prompt.** *(Planned, E10 - no prompt builder or LLM call exists yet.)* The prompt builder must assert that no rendered field appears in the secret registry, and fail loudly if one does.
-5. **No secret in an error message or stack trace** sent to Telegram or email.
+5. **No secret in an error message or stack trace** sent to Telegram or email. *(As built for Telegram, E19-S01: the bot sends a `Message` and nothing else, and each value in one is redacted before it is cut and escaped - `notifier/messages.py`. The bot's own token is part of every address it calls, so no error leaves `notifier/telegram.py` with the HTTP library's words in it.)*
 
 **Storage:** HashiCorp Vault with AppRole auth is the target. For a leaner start, **SOPS + age** with the private key held only on the production host is a legitimate stepping stone — it keeps encrypted secrets in git safely while avoiding running a Vault server on day one. Either way, the `SecretsProvider` interface is identical, so migration is a config change.
 

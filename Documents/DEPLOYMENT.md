@@ -209,14 +209,15 @@ originate from a whitelisted address.
 So today "the QA environment" is the container stack, run wherever you are
 running it.
 
-> **What the stack runs (E23-S08, first run 10 Dec 2026; E17-S01, 24 Dec).** Two
-> application services run. `api-server` (`python -m algotrader.api`) serves the
-> dashboard's login and shell once "The dashboard" below is done, and until then
-> refuses, naming what is missing. `execution-svc` (`python -m algotrader.execution`) builds the
+> **What the stack runs (E23-S08, first run 10 Dec 2026; E17-S01, 24 Dec; E19-S01,
+> 30 Dec).** Three application services run. `api-server` (`python -m algotrader.api`)
+> serves the dashboard's login and shell once "The dashboard" below is done, and until
+> then refuses, naming what is missing. `notifier` (`python -m algotrader.notifier`) is
+> the Telegram bot; it refuses until "The Telegram bot" below is done. `execution-svc` (`python -m algotrader.execution`) builds the
 > execution service from `config/system.yaml`, beats READY to
 > `control:health:execution-svc`, consumes `stream:signals` and trades the paper
 > broker. It refuses LIVE, naming what is missing: the `KITE_*` credentials and a
-> broker session the process can reach (E02-S01). The other seven - and the
+> broker session the process can reach (E02-S01). The other six - and the
 > image's own `CMD` - exit with **69** and one line naming the story that builds
 > them; they are `restart: "no"`, so `docker compose ps -a` shows
 > `Exited (69)`. A refusal is **78** (configuration, database login, Redis
@@ -225,8 +226,9 @@ running it.
 > one changes kind, so this paragraph changes in the same commit.
 >
 > Nothing feeds it yet - no feed, no signal loop process (E23-S10), no
-> orchestrator (E23-S09) - and its health gate waits for six services that only
-> refuse, so every signal is rejected, by name. That is the honest state.
+> orchestrator (E23-S09) - and its health gate waits for services that only refuse,
+> and for a notifier that says DEGRADED because no alert is sent yet (E19-S03). So
+> every signal is rejected, by name. That is the honest state.
 
 ```bash
 cd Code
@@ -414,6 +416,42 @@ docker run --rm -v algotrader_dashboard-tls:/tls -v "<folder with the files>":/i
   --entrypoint sh redis:7.4-alpine -c 'cp /in/server.crt /in/server.key /in/ca.crt /tls/ \
   && chown 0:1001 /tls/server.key && chmod 640 /tls/server.key'
 ```
+
+### The Telegram bot
+
+`notifier` writes to one person and listens to one person (E19-S01). Without its token
+and that person's chat id it exits **78** and names what is missing. Once:
+
+1. **Make the bot.** In Telegram, write `/newbot` to `@BotFather` and answer its two
+   questions. Put the token it gives you in `.env` as `TELEGRAM_BOT_TOKEN`. Whoever has
+   the token can read what you write to the bot and can write to you as the bot.
+2. **Find your chat id**, with the notifier stopped. The command prints a code; send that
+   code to the bot from your phone. It then prints the line to put in `.env`,
+   `TELEGRAM_CHAT_ID=...`, and sends you one message:
+
+   ```bash
+   docker compose --env-file .env -f ops/docker-compose.yml stop notifier
+   docker compose --env-file .env -f ops/docker-compose.yml run --rm notifier \
+     python -m algotrader.notifier.setup
+   ```
+
+   The code is what shows that the chat is yours: anyone can write to a bot.
+3. **Start it:** `docker compose --env-file .env -f ops/docker-compose.yml up -d notifier`.
+   Write anything to the bot. It answers that nothing was done: it takes no commands yet
+   (E19-S04). Leave `notifications.recipients` in `system.yaml` empty; if it names anybody
+   but `TELEGRAM_CHAT_ID`, the notifier refuses.
+
+It asks Telegram for messages (long polling). There is no webhook and no published port,
+so no firewall rule is needed.
+
+**When it says that someone else is using the bot's token,** a second program reads the
+bot's messages with it, or has set a webhook. If that is a second copy of the notifier or
+the setup command, stop it and restart the notifier. If not, the token has leaked: write
+`/token` to `@BotFather`, put the new one in `.env`, and start the notifier again with
+`up -d`. Until that restart the notifier stays DEGRADED, and a DEGRADED notifier stops
+every new trade (positions are still managed). **The bot does not see everyone who has the
+token:** a program that only looks in now and then, without waiting for messages, causes
+no conflict at Telegram. Replace the token whenever it may have been seen.
 
 ### What QA is actually for
 
