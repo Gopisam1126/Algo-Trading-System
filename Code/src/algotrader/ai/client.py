@@ -64,8 +64,9 @@ from anthropic.types import Message, MessageParam, TextBlockParam
 from pydantic import BaseModel, ValidationError
 
 from algotrader.common.config import AIConfig
-from algotrader.common.logging import get_logger, redact
+from algotrader.common.logging import get_logger, redact_start
 from algotrader.common.secrets import SecretString
+from algotrader.common.tasks import end_task
 from algotrader.common.text import one_safe_line
 
 log = get_logger(__name__)
@@ -80,18 +81,10 @@ MAX_RETRIES = 2
 #: connection attempt would use the tier's whole limit and leave no retry. It is
 #: the only timer an attempt has: the call's own limit covers everything else.
 CONNECT_TIMEOUT_SEC = 5.0
-#: How soon a request that has not stopped is told again (:func:`_stop`): before
-#: the SDK's shortest wait for a retry (0.375 s) is over, and after the HTTP
-#: library has had time to close the connection.
-STOP_AGAIN_SEC = 0.05
 #: The one stop reason that means the model finished what it was asked for.
 FINISHED = "end_turn"
 #: How much of one word from the API (a stop reason, an ID) reaches a log line.
 _MAX_WORD = 64
-#: How much of a longer text is looked at (:func:`_excerpt`), and how much of the
-#: end of that is dropped: more than a key's length.
-_MAX_READ = 8192
-_MAX_KEY = 512
 
 T = TypeVar("T", bound=BaseModel)
 Effort: TypeAlias = Literal["low", "medium", "high", "xhigh", "max"]
@@ -355,7 +348,9 @@ class AIClient:
         try:
             finished, _ = await asyncio.wait({asking}, timeout=seconds)
         finally:
-            _stop(asking)
+            # The SDK would see an attempt that timed out, wait, and send the next
+            # one: past the limit, and paid for.
+            end_task(asking)
         if not finished:
             raise _CallEndedError(FailureReason.TIMEOUT, f"no answer within {seconds:g} s")
         if asking.cancelled():
@@ -388,21 +383,6 @@ class AIClient:
             cache_write_tokens=_count(getattr(usage, "cache_creation_input_tokens", None)),
             request_id=_word(so_far.request_id),
         )
-
-
-def _stop(asking: asyncio.Task[Any]) -> None:
-    """End ``asking``, however often it has to be told.
-
-    A timer inside the HTTP library that runs out in the same moment takes a
-    cancellation for its own. The SDK then sees an attempt that timed out, waits,
-    and sends the next one: past the limit, and paid for.
-    """
-    if asking.done():
-        if not asking.cancelled():
-            asking.exception()  # looked at, or asyncio reports it as never retrieved
-        return
-    asking.cancel()
-    asyncio.get_running_loop().call_later(STOP_AGAIN_SEC, _stop, asking)
 
 
 def _system(system: str | Sequence[TextBlockParam]) -> str | list[TextBlockParam]:
@@ -474,16 +454,10 @@ def _classify(exc: Exception) -> _CallEndedError:
 def _excerpt(text: str) -> str:
     """Text the API or the model wrote, made safe to keep.
 
-    Redacted BEFORE it is cut: half a key no longer looks like one, and up to 85
-    of a key's 107 characters stayed in the line. Redacting a very long text would
-    hold the event loop, so only its start is read, and the end of that start, where
-    a key may be cut in half, is dropped. ASCII, because a console that cannot print
-    a character raises, and the log call is part of the call.
+    Redacted before it is cut (:func:`redact_start`). ASCII, because a console that
+    cannot print a character raises, and the log call is part of the call.
     """
-    safe = redact(text[:_MAX_READ])
-    if len(text) > _MAX_READ:
-        safe = safe[:-_MAX_KEY]
-    return one_safe_line(safe.encode("ascii", "backslashreplace").decode("ascii"))
+    return one_safe_line(redact_start(text).encode("ascii", "backslashreplace").decode("ascii"))
 
 
 def _word(value: object) -> str | None:

@@ -37,7 +37,7 @@ public address. They find an open port, and nothing behind it.
 
 **Four of these are logged** (:data:`_REFUSALS`), because each is what an attack, or
 that mistake, looks like from here. A line has the sender's address and nothing the
-sender chose, and each kind has a bound of its own (``logbudget.py``).
+sender chose, and each kind has a bound of its own (``common/logbudget.py``).
 
 **The token travels in a header**, never in the form. A page of another origin
 cannot set ``X-CSRF-Token`` without asking first, and htmx sends it with every
@@ -73,9 +73,9 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from algotrader.api.assets import ASSETS
 from algotrader.api.csp import POLICY, REPORT_PATH
 from algotrader.api.keyring import Keyring
-from algotrader.api.logbudget import LogBudget
 from algotrader.api.login import Session
 from algotrader.api.settings import is_private
+from algotrader.common.logbudget import LogBudget
 
 __all__ = [
     "CSRF_EXEMPT",

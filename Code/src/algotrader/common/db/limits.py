@@ -25,14 +25,13 @@ from __future__ import annotations
 import asyncio
 import math
 from collections.abc import Coroutine
-from typing import Any, Final, TypeVar
+from typing import Any, TypeVar
+
+from algotrader.common.tasks import end_task
 
 __all__ = ["connect_args", "server_options", "within"]
 
 T = TypeVar("T")
-
-#: How soon work that has not stopped is told again.
-STOP_AGAIN_SECONDS: Final = 0.05
 
 
 async def within(seconds: float, work: Coroutine[Any, Any, T]) -> T:
@@ -41,20 +40,10 @@ async def within(seconds: float, work: Coroutine[Any, Any, T]) -> T:
     try:
         finished, _ = await asyncio.wait({task}, timeout=seconds)
     finally:
-        _stop(task)
+        end_task(task)
     if not finished:
         raise TimeoutError(f"no answer within {seconds:.3g} s")
     return task.result()
-
-
-def _stop(task: asyncio.Task[Any]) -> None:
-    """End ``task``, however often it has to be told (as ``ai/client.py`` does)."""
-    if task.done():
-        if not task.cancelled():
-            task.exception()  # looked at, or asyncio reports it as never retrieved
-        return
-    task.cancel()
-    asyncio.get_running_loop().call_later(STOP_AGAIN_SECONDS, _stop, task)
 
 
 def connect_args(seconds: float) -> dict[str, Any]:

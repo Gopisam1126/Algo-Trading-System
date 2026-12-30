@@ -93,7 +93,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from algotrader.api import totp
 from algotrader.api.keyring import Keyring
-from algotrader.api.logbudget import LogBudget
 from algotrader.api.passkeys import (
     Challenges,
     PasskeyRefusedError,
@@ -112,6 +111,7 @@ from algotrader.common.db.models import (
     DashboardSession,
     DecisionLog,
 )
+from algotrader.common.logbudget import LogBudget
 from algotrader.common.logging import redact
 from algotrader.common.secrets import SecretString
 from algotrader.common.text import one_safe_line

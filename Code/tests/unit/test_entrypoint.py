@@ -144,5 +144,5 @@ def test_logging_is_installed_when_nothing_has_installed_it(
     root = logging.getLogger()
     monkeypatch.setattr(root, "handlers", [])
     with pytest.raises(SystemExit, match=r"^69$"):
-        not_built("notifier", "E19-S01")
-    assert installed == ["notifier"]
+        not_built("orchestrator", "E23-S09")
+    assert installed == ["orchestrator"]

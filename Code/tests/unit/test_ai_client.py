@@ -23,16 +23,15 @@ from structlog.testing import capture_logs
 
 from algotrader.ai.client import (
     MAX_RETRIES,
-    STOP_AGAIN_SEC,
     AIClient,
     AIFailure,
     AIResult,
     AISuccess,
     FailureReason,
     Tier,
-    _stop,
 )
 from algotrader.common.config import AIConfig, AIModels, AITimeouts
+from algotrader.common.tasks import STOP_AGAIN_SECONDS, end_task
 from tests.ai_api import GOOD, FakeApi, Verdict, client, error, message
 
 NOW = dt.datetime(2026, 12, 28, 3, 15, tzinfo=dt.UTC)  # 08:45 IST
@@ -309,8 +308,8 @@ class TestTheTimeLimit:
 
         task = asyncio.create_task(fails())
         await asyncio.sleep(0)
-        _stop(task)
-        await asyncio.sleep(3 * STOP_AGAIN_SEC)
+        end_task(task)
+        await asyncio.sleep(3 * STOP_AGAIN_SECONDS)
         assert task.done()
         del task
         gc.collect()

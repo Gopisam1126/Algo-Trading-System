@@ -107,7 +107,7 @@ src/algotrader/
   execution/             Risk engine, sizing, orders, positions  ← risk/ and sizer.py: 100% lines, gated in CI (scripts/coverage_gate.py); composed: python -m algotrader.execution
   orchestrator/          Lifecycle and scheduling              [entrypoint only - refuses]
   api/                   Dashboard: login and shell (127.0.0.1 and WireGuard only, HTTPS); composed: python -m algotrader.api
-  notifier/              Telegram alerts (single recipient)    [entrypoint only - refuses]
+  notifier/              The Telegram bot, for one person (alerts: planned); composed: python -m algotrader.notifier
 tests/
   unit/ property/ integration/ replay/ chaos/ security/
 ops/
@@ -129,7 +129,7 @@ scripts/
 | `make test-safety` | Verify the four invariants above still hold |
 | `make check` | Lint + types + tests (what CI runs) |
 | `make security` | Secret scan + dependency audit + safety tests |
-| `make up` / `make down` | Start / stop the compose stack - **two application services run**: `execution-svc` (paper; it refuses LIVE until a broker session can reach it, E02-S01) and `api-server` (it refuses until the `DASHBOARD_` settings in `.env` are filled in, E17-S01); the other seven exit at start with code 69 and one line naming the story that builds them (E23-S08; `tests/unit/test_service_commands.py`) |
+| `make up` / `make down` | Start / stop the compose stack - **three application services run**: `execution-svc` (paper; it refuses LIVE until a broker session can reach it, E02-S01), `api-server` (it refuses until the `DASHBOARD_` settings in `.env` are filled in, E17-S01) and `notifier` (it refuses until the `TELEGRAM_` settings are, E19-S01); the other six exit at start with code 69 and one line naming the story that builds them (E23-S08; `tests/unit/test_service_commands.py`) |
 
 ---
 

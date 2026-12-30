@@ -1029,7 +1029,8 @@ class AutonomyConfig(_Model):
 
 
 class NotificationConfig(_Model):
-    channels: list[str] = Field(default_factory=lambda: ["telegram"])
+    #: E-mail is E19-S06's. An empty list would be a system that tells nobody.
+    channels: list[Literal["telegram"]] = Field(default=["telegram"], min_length=1, max_length=1)
     premarket_briefing: bool = True
     trade_alerts: bool = True
     risk_breach_alerts: bool = True
@@ -1039,6 +1040,8 @@ class NotificationConfig(_Model):
     #: is no approval channel yet (E16-S03), so while this is true no entry is
     #: sent - which is what an approval that never arrives means.
     require_approval_before_entry: bool = True
+    #: The chat id itself is ``TELEGRAM_CHAT_ID``: personal, and this file is public.
+    #: An entry here must be the same one, or the notifier refuses to start (E19-S01).
     recipients: list[str] = Field(default_factory=list, max_length=1)
 
     @model_validator(mode="after")

@@ -23,7 +23,6 @@ import pytest
 from structlog.testing import capture_logs
 
 from algotrader.ai.client import (
-    _MAX_READ,
     AIClient,
     AIFailure,
     FailureReason,
@@ -31,6 +30,7 @@ from algotrader.ai.client import (
     _excerpt,
 )
 from algotrader.common.config import AIConfig
+from algotrader.common.logging import _MAX_READ
 from algotrader.common.secrets import SecretString
 from tests.ai_api import (
     KEY,
@@ -302,7 +302,7 @@ class TestUntrustedText:
             read.append(len(text))
             return text
 
-        monkeypatch.setattr("algotrader.ai.client.redact", counted)
+        monkeypatch.setattr("algotrader.common.logging.redact", counted)
         got = await ask(client(FakeApi(error(400, "too_long", "word " * 100_000))))
         assert isinstance(got, AIFailure)
         assert read, "control: the text went through the redactor"

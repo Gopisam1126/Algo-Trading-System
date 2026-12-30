@@ -194,7 +194,9 @@ services:
   notifier:
     <<: *app
     command: python -m algotrader.notifier
-    restart: "no"                      # not built: exits 69 naming its story (E23-S08)
+    # Built (E19-S01), so it is restarted: until its two settings are filled in, that
+    # is one refusal in the log each time, as for api-server above.  It asks Telegram
+    # for messages (long polling), so nothing comes in and no port is published.
     networks: [core, notify-egress]
     environment:
       <<: *app-env

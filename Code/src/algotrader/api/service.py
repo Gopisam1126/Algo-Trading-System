@@ -19,7 +19,7 @@ where the heartbeat goes and nothing else, so losing it costs entries, not pages
 is no proxy. Its logging configuration: it installs handlers that bypass the
 redacting pipeline. Its access log: a line per request, with the query string.
 Its signal handlers: the entrypoint's ``stop`` event is the one way to stop. Its
-warning for every request it cannot read stays, within a bound (``logbudget.py``).
+warning for every request it cannot read stays, within a bound (``common/logbudget.py``).
 What it has no setting for - how many connections, and for how long - is in
 ``connections.py``.
 """
@@ -44,7 +44,6 @@ from algotrader.api.assets import Asset, AssetError, load_assets
 from algotrader.api.connections import Connection, Door, Guests, Server
 from algotrader.api.keyring import Keyring, KeyringError
 from algotrader.api.listeners import HostFacts, Listener, ListenRefusedError, plan_listeners
-from algotrader.api.logbudget import LogBudget, budgeted
 from algotrader.api.login import DATABASE_SECONDS, SERVICE, Login
 from algotrader.api.settings import DashboardSettings, SettingsRefusedError
 from algotrader.api.tls import Certificate, TlsRefusedError, server_tls
@@ -52,7 +51,9 @@ from algotrader.api.totp import TotpSecretError, check_secret
 from algotrader.common.audit_ahead import AheadWriter
 from algotrader.common.db.limits import within
 from algotrader.common.health import HEARTBEAT_INTERVAL_SECONDS, HeartbeatWriter, ServiceState
+from algotrader.common.logbudget import LogBudget, budgeted
 from algotrader.common.secrets import SecretsProvider, SecretString
+from algotrader.common.tasks import end_task
 
 __all__ = [
     "SESSION_SECRET",
@@ -288,4 +289,4 @@ async def serve(
                 stop.set()
                 # One that waits for Redis can take half a minute, and the stop
                 # has to be over before Docker ends it.
-                heartbeat.cancel()
+                end_task(heartbeat)

@@ -147,7 +147,8 @@ WIRED: dict[str, str] = {
     "strategy_engine.ai_generation.cadence": "src/algotrader/common/config.py",
     "autonomy.level": "src/algotrader/execution/service.py",
     "notifications.require_approval_before_entry": "src/algotrader/execution/service.py",
-    "notifications.recipients": "src/algotrader/common/config.py",
+    "notifications.recipients": "src/algotrader/notifier/service.py",
+    "notifications.channels": "src/algotrader/common/config.py",  # fixed: Literal
 }
 
 #: leaf prefix -> the story that will read it. Nothing here gates money
@@ -171,11 +172,10 @@ RESERVED: dict[str, str] = {
     "autonomy.max_india_vix": "E16-S02",
     "autonomy.require_symbol_traded_before": "E16-S02",
     "autonomy.escalation_timeout_sec": "E16-S03 - escalation and approval flow",
-    "notifications.channels": "E19-S01 - Telegram bot foundation",
     "notifications.premarket_briefing": "E11-S08 - plan lock and briefing delivery",
-    "notifications.trade_alerts": "E19-S01",
-    "notifications.risk_breach_alerts": "E19-S01",
-    "notifications.eod_report": "E19-S01",
+    "notifications.trade_alerts": "E19-S03 - trade alerts and approval buttons",
+    "notifications.risk_breach_alerts": "E19-S03",
+    "notifications.eod_report": "E19-S03",
 }
 
 

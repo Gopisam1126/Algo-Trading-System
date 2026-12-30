@@ -23,9 +23,9 @@ from algotrader.api import connections
 from algotrader.api import service as service_module
 from algotrader.api.connections import OPEN, SHARE, Door, Guests
 from algotrader.api.gate import HEADERS
-from algotrader.api.logbudget import BURST
 from algotrader.api.service import serve
 from algotrader.api.tls import Certificate, server_tls
+from algotrader.common.logbudget import BURST
 from tests.dashboard import HOSTNAME, make_ca, write_tls
 
 OWNER, STRANGER, ANOTHER = "127.0.0.1", "127.0.0.2", "127.0.0.3"
@@ -64,14 +64,14 @@ class Edge:
         self.stop = asyncio.Event()
 
     @contextlib.asynccontextmanager
-    async def open(self, app: Any = _page) -> AsyncIterator[Edge]:
-        async def beat() -> None:
+    async def open(self, app: Any = _page, beat: Any = None) -> AsyncIterator[Edge]:
+        async def beats() -> None:
             await asyncio.sleep(0)
 
         listening = [socket.create_server((OWNER, 0)) for _ in range(2)]
         self.ports = [one.getsockname()[1] for one in listening]
         serving = asyncio.create_task(
-            serve(app, self._certificate, listening, beat=beat, stop=self.stop)
+            serve(app, self._certificate, listening, beat=beat or beats, stop=self.stop)
         )
         try:
             yield self
@@ -394,6 +394,24 @@ class TestForHowLong:
             begun = time.monotonic()
         assert time.monotonic() - begun < service_module._GRACE_SECONDS - 1
         assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+
+    async def test_nor_for_a_heartbeat_that_loses_its_cancellation(self, edge: Edge) -> None:
+        """One stop in 40 did, inside the Redis library (E19-S01): the service then
+        waited for a Redis that did not answer, past Docker's patience."""
+        told: list[float] = []
+
+        async def beat() -> None:
+            while len(told) < 2:
+                try:
+                    await asyncio.sleep(60)
+                except asyncio.CancelledError:
+                    told.append(time.monotonic())
+
+        async with edge.open(beat=beat):
+            assert await _ask(await edge.connect()) == SERVED
+            begun = time.monotonic()
+        assert time.monotonic() - begun < service_module._GRACE_SECONDS + 2
+        assert len(told) == 2, "control: the first was lost"
 
     async def test_little_is_kept_of_what_a_client_does_not_take(self, edge: Edge) -> None:
         """Half of the memory of the costliest client was this."""
